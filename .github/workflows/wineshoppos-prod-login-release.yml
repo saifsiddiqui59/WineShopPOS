@@ -12,6 +12,8 @@ on:
       - "src/lib/adminData.js"
       - "src/pages/BulkProductImport.jsx"
       - "src/lib/bulkProductEntry.js"
+      - "src/pages/POS.jsx"
+      - "src/lib/posQuickSnacks.js"
   workflow_dispatch:
 
 permissions:
@@ -51,8 +53,8 @@ jobs:
         shell: bash
         run: bash scripts/ops/wsp-prod-login-prepare.sh
 
-      - name: Verify admin and bulk catalogue regression tests before deployment
-        run: node --test tests/adminSettingsDataGuards.test.mjs tests/bulkProductEntry.test.mjs
+      - name: Verify admin, catalogue and POS snack regression tests before deployment
+        run: node --test tests/adminSettingsDataGuards.test.mjs tests/bulkProductEntry.test.mjs tests/posQuickSnacks.test.mjs
 
       - name: Store rollback artifact BEFORE any cloud overwrite
         uses: actions/upload-artifact@v4
