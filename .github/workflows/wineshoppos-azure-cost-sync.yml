@@ -1,7 +1,6 @@
 name: WineShopPOS Azure cost sync
 
-# Reads the real Azure bill (Cost Management, actual cost per service) with the same keyless OIDC
-# login as the PROD release. This repository is PUBLIC, so the log never prints amounts.
+# Reads the real Azure bill (Cost Management, actual cost per service) with keyless OIDC (shared read-only billing app). This repository is PUBLIC, so the log never prints amounts.
 # Stage 1 (this file): probe only - confirms the login can read cost data and lists service names.
 
 on:
@@ -26,10 +25,12 @@ jobs:
     environment: wineshoppos-deploy
     timeout-minutes: 10
     steps:
+      # Shared billing reader app "Azure-Cost-Hub-Reader" (read-only cost access). The client ID is a public
+      # identifier, not a secret. The release login (WineShopPOS-GitHub-Deploy) stays upload-only.
       - name: Azure login (OIDC, no stored keys)
         uses: azure/login@v2
         with:
-          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          client-id: c660a977-05cd-43a4-a744-3e5b312f302e
           tenant-id: ${{ secrets.AZURE_TENANT_ID }}
           subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
 
