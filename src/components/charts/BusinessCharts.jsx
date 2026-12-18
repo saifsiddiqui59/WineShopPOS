@@ -1,7 +1,8 @@
 import { useId } from "react";
 
 // Power BI-inspired categorical palette: strong, readable, restrained.
-const PALETTE = ["#118DFF", "#12239E", "#E66C37", "#6B007B", "#E044A7", "#744EC2", "#D9B300", "#197278", "#D64550"];
+// Category colours (first two follow the wine/gold theme). Distinct enough to tell slices and bars apart.
+const PALETTE = ["#8e244d", "#c9a227", "#197278", "#E66C37", "#744EC2", "#E044A7", "#12239E", "#D9B300", "#D64550"];
 
 function safeNumber(value) {
   const n = Number(value);
@@ -19,7 +20,8 @@ function EmptyChart({ message = "Not enough data yet" }) {
 export function LineChartCard({ title, subtitle, data = [], valueKey = "value", labelKey = "label", formatValue = formatDefault }) {
   const gradientId = useId().replaceAll(":", "");
   const rows = data.filter((row) => Number.isFinite(Number(row?.[valueKey])));
-  if (!rows.length) return <section className="chart-card"><div className="chart-heading"><div><h3>{title}</h3>{subtitle ? <p>{subtitle}</p> : null}</div></div><EmptyChart/></section>;
+  // All-zero data (e.g. no sales yet) would draw a misleading slope from one point, so show it as empty.
+  if (!rows.length || rows.every((row) => Number(row?.[valueKey]) === 0)) return <section className="chart-card"><div className="chart-heading"><div><h3>{title}</h3>{subtitle ? <p>{subtitle}</p> : null}</div></div><EmptyChart/></section>;
 
   const width = 680; const height = 230; const left = 28; const right = 18; const top = 20; const bottom = 34;
   const values = rows.map((row) => safeNumber(row[valueKey]));
@@ -35,7 +37,7 @@ export function LineChartCard({ title, subtitle, data = [], valueKey = "value", 
     <div className="chart-heading"><div><h3>{title}</h3>{subtitle ? <p>{subtitle}</p> : null}</div><strong>{formatValue(last[valueKey])}</strong></div>
     <div className="line-chart" role="img" aria-label={`${title}. Latest value ${formatValue(last[valueKey])}.`}>
       <svg viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none">
-        <defs><linearGradient id={gradientId} x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stopColor="#118DFF" stopOpacity="0.24"/><stop offset="100%" stopColor="#118DFF" stopOpacity="0"/></linearGradient></defs>
+        <defs><linearGradient id={gradientId} x1="0" x2="0" y1="0" y2="1"><stop offset="0%" style={{ stopColor: "var(--ws-accent, #8e244d)" }} stopOpacity="0.24"/><stop offset="100%" style={{ stopColor: "var(--ws-accent, #8e244d)" }} stopOpacity="0"/></linearGradient></defs>
         {[0, .5, 1].map((ratio) => <line key={ratio} x1={left} x2={width-right} y1={top + ratio*(height-top-bottom)} y2={top + ratio*(height-top-bottom)} className="chart-grid-line"/>)}
         <polygon points={areaPoints} fill={`url(#${gradientId})`}/>
         <polyline points={points} className="chart-line-path"/>

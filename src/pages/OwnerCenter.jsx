@@ -133,6 +133,12 @@ export default function OwnerCenter() {
       value: Number(row.value || 0),
     })),
   }), [summary]);
+  // With no sales in the period, the three charts would only show empty boxes. Show one short note instead.
+  const hasChartData = useMemo(() => (
+    chartData.trend.some((row) => Number(row.value) > 0)
+    || chartData.payments.some((row) => Number(row.value) > 0)
+    || chartData.topProducts.some((row) => Number(row.value) > 0)
+  ), [chartData]);
 
   return (
     <div className="dashboard-page">
@@ -179,7 +185,7 @@ export default function OwnerCenter() {
         </div>
       </div>
 
-      <div className="dashboard-chart-grid primary" style={{ marginTop: 16 }}>
+      {hasChartData ? <div className="dashboard-chart-grid primary" style={{ marginTop: 16 }}>
         <LineChartCard
           title={`${label} Sales Trend`}
           subtitle="Daily net sales after approved returns"
@@ -193,20 +199,19 @@ export default function OwnerCenter() {
           formatValue={(value) => money.format(value)}
           centerLabel="Net Sales"
         />
-      </div>
+      </div> : <div className="owner-empty-note" role="status">No sales in {label.toLowerCase()} yet. Sales trend, payment mix and top products appear after the first bill.</div>}
 
-      <div className="dashboard-chart-grid" style={{ marginTop: 16 }}>
-        <HorizontalBarChartCard
+      <div className={hasChartData ? "dashboard-chart-grid" : "dashboard-chart-grid owner-attention-only"} style={{ marginTop: 16 }}>
+        {hasChartData ? <HorizontalBarChartCard
           title={`Top Products · ${label}`}
           subtitle="Net product sales after discounts and approved returns"
           data={chartData.topProducts}
           formatValue={(value) => money.format(value)}
-        />
+        /> : null}
         <section className="chart-card attention-card">
           <div className="chart-heading">
             <div>
               <h3>Business Attention</h3>
-              <p>Period metrics, current state and 30-day intelligence are labelled separately</p>
             </div>
           </div>
           <div className="attention-metrics">
@@ -216,16 +221,15 @@ export default function OwnerCenter() {
             <div><span>Cash Variance · {label}</span><strong>{money.format(summary.cash_variance || 0)}</strong></div>
             <Link className="attention-metric-link" to="/owner/exceptions" title="Open Loss & Exceptions"><span>Requires Review · 30D</span><strong>{exceptions.length}</strong></Link>
           </div>
-          <p className="muted-text" style={{ marginTop: 10 }}>
-            Sales and profit values already account for discounts and approved returns. Do not deduct them again.
-          </p>
+          <p className="muted-text" style={{ marginTop: 10 }}>Sales and profit already include discounts and approved returns.</p>
         </section>
       </div>
 
       <div className="settings-grid" style={{ marginTop: 16 }}>
         <section className="panel">
-          <div className="section-row"><h3>What Should I Do Next? · 30D Intelligence</h3><Link to="/owner/recommendations">View all</Link></div>
-          {recommendations.slice(0, 6).map((row, index) => (
+          <div className="section-row"><h3>What Should I Do Next?</h3><Link to="/owner/recommendations">View all{recommendations.length > 4 ? ` (${recommendations.length})` : ""}</Link></div>
+          {recommendations.length === 0 ? <p className="muted-text">Nothing needs action right now.</p> : null}
+          {recommendations.slice(0, 4).map((row, index) => (
             <Link
               to={row.action_path || "/owner"}
               className="recommendation-row"
@@ -237,12 +241,13 @@ export default function OwnerCenter() {
           ))}
         </section>
         <section className="panel">
-          <div className="section-row"><h3>Requires Review · 30D</h3><Link to="/owner/exceptions">Open Loss & Exceptions</Link></div>
-          {exceptions.slice(0, 6).map((row, index) => (
-            <div className="recommendation-row" key={`${row.entity_id}-${index}`}>
-              <div><strong>{row.exception_type.replaceAll("_", " ")}</strong><p>{row.summary}</p></div>
+          <div className="section-row"><h3>Requires Review · 30D</h3><Link to="/owner/exceptions">Open all{exceptions.length > 4 ? ` (${exceptions.length})` : ""}</Link></div>
+          {exceptions.length === 0 ? <p className="muted-text">No losses or exceptions to review.</p> : null}
+          {exceptions.slice(0, 4).map((row, index) => (
+            <Link to="/owner/exceptions" className="recommendation-row" key={`${row.entity_id}-${index}`}>
+              <div><strong>{String(row.exception_type || "").replaceAll("_", " ")}</strong><p>{row.summary}</p></div>
               <span className={`priority ${String(row.severity).toLowerCase()}`}>{row.severity}</span>
-            </div>
+            </Link>
           ))}
         </section>
       </div>
