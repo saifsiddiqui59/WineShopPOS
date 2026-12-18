@@ -1,0 +1,89 @@
+/* WineShop theme v1: warm ivory + burgundy + antique gold.
+   Colours come from the Lovable project "WineShop POS Studio" design tokens. Every text and
+   button pair below was checked against WCAG contrast (body text 15:1, muted text 6:1, white on
+   the primary button 11:1 light / 4.8:1 dark).
+   LIGHT theme gets the full ivory/burgundy look. DARK keeps its existing true-black look (it is
+   built from many hard-coded rules, left alone on purpose) and only gets the burgundy accent and
+   tuned text/status colours.
+   VALUES ONLY. This file re-points the existing --ws-* variables and replaces a few hard-coded
+   blues. No layout, size, font or behaviour changes. It must stay the LAST css import. To go
+   back to the previous look, remove its import from src/main.jsx. */
+
+html[data-theme="light"],
+html:not([data-theme]) {
+  --ws-bg: #f7f2e9;
+  --ws-surface: #fffcf7;
+  --ws-surface-muted: #f4ebdd;
+  --ws-surface-raised: #ffffff;
+  --ws-text: #241a1c;
+  --ws-muted: #68575b;
+  --ws-border: #d8cbbb;
+  --ws-accent: #6e1734;
+  --ws-accent-strong: #571027;
+  --ws-accent-soft: #f1dfe2;
+  --ws-success: #176b45;
+  --ws-warning: #7a4b00;
+  --ws-danger: #a52734;
+  --ws-sidebar: #2a0815;
+  --ws-sidebar-muted: #d9bfc5;
+  --ws-sidebar-active: #4b1026;
+  --ws-focus-ring: #8b5e13;
+  --ws-shadow: 0 8px 26px rgba(58, 31, 39, .08);
+  --ws-shadow-soft: 0 2px 10px rgba(58, 31, 39, .06);
+  --ws-button-glow: rgba(110, 23, 52, .22);
+}
+
+html[data-theme="dark"] {
+  --ws-bg: #100d0f;
+  --ws-surface: #181316;
+  --ws-surface-muted: #21191d;
+  --ws-surface-raised: #21191d;
+  --ws-text: #f8f0e7;
+  --ws-muted: #c4b5b3;
+  --ws-border: #403237;
+  --ws-accent: #c04a66;
+  --ws-accent-strong: #d96b84;
+  --ws-accent-soft: #351b25;
+  --ws-success: #6ed7a4;
+  --ws-warning: #f4c56a;
+  --ws-danger: #ff929b;
+  --ws-sidebar: #2a0815;
+  --ws-sidebar-muted: #d9bfc5;
+  --ws-sidebar-active: #4b1026;
+  --ws-focus-ring: #f2c66d;
+  --ws-shadow: 0 12px 32px rgba(0, 0, 0, .4);
+  --ws-shadow-soft: 0 4px 12px rgba(0, 0, 0, .32);
+  --ws-button-glow: rgba(0, 0, 0, .35);
+}
+
+/* Hard-coded blues in the earlier stylesheets, replaced to match the palette. */
+.brand-icon {
+  background: var(--ws-wine-bright, #b62f5f) !important;
+  box-shadow: 0 5px 16px rgba(0, 0, 0, .3);
+}
+.nav-item { color: #e6d3d8 !important; }
+.nav-item.active { box-shadow: inset 3px 0 0 #d7b56d; }
+.sidebar-collapse { color: var(--ws-sidebar-muted); }
+.theme-toggle:hover { border-color: var(--ws-accent); }
+.primary-button { box-shadow: 0 3px 10px var(--ws-button-glow); }
+.metric-card::before { background: var(--metric-accent, var(--ws-accent)); }
+.chart-line-path { stroke: var(--ws-accent); }
+.chart-line-point { stroke: var(--ws-accent); }
+
+/* Loss rows (Invoice Profit) use the theme's loss colour. The table sets its text colour with
+   !important, so this must too (the earlier plain rule never showed). */
+.data-table tr.row-loss td { color: var(--ws-danger) !important; font-weight: 600; }
+
+/* Table header text: warm grey instead of the old cool slate. */
+html[data-theme="light"] .data-table th,
+html:not([data-theme]) .data-table th { color: var(--ws-muted) !important; }
+
+/* Dark mode: active tab text stays readable on the dark tab background. */
+html[data-theme="dark"] .module-tab.active { color: #f1b8c6; }
+
+/* Visible keyboard focus (counter staff use keyboard and scanner). Zero specificity so any
+   focus style a component already defines still wins. */
+:where(a, button, [role="button"], [role="tab"], summary, [tabindex]):focus-visible {
+  outline: 3px solid var(--ws-focus-ring, #8b5e13);
+  outline-offset: 2px;
+}
