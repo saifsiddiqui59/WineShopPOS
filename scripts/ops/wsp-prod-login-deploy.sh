@@ -31,9 +31,15 @@ trap on_error ERR
 current_main() {
   local sha="" attempt
   for attempt in 1 2 3 4 5; do
-    sha=$(git ls-remote "https://github.com/saifsiddiqui59/WineShopPOS.git" refs/heads/main 2>/dev/null | awk '{print $1}') || sha=""
+    # Authenticated with the job's own token when present (required once the repository is private).
+    if [[ -n "${GH_TOKEN:-}" ]]; then
+      sha=$(git -c "http.extraheader=AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)" \
+        ls-remote "https://github.com/saifsiddiqui59/WineShopPOS.git" refs/heads/main 2>/dev/null | awk '{print $1}') || sha=""
+    else
+      sha=$(git ls-remote "https://github.com/saifsiddiqui59/WineShopPOS.git" refs/heads/main 2>/dev/null | awk '{print $1}') || sha=""
+    fi
     if [[ "$sha" =~ ^[0-9a-f]{40}$ ]]; then echo "$sha"; return 0; fi
-    sha=$(curl -fLsS --max-time 20 "https://api.github.com/repos/saifsiddiqui59/WineShopPOS/commits/main" 2>/dev/null \
+    sha=$(curl -fLsS --max-time 20 ${GH_TOKEN:+-H "Authorization: Bearer $GH_TOKEN"} "https://api.github.com/repos/saifsiddiqui59/WineShopPOS/commits/main" 2>/dev/null \
       | python3 -c 'import json,sys;print(json.load(sys.stdin)["sha"])' 2>/dev/null) || sha=""
     if [[ "$sha" =~ ^[0-9a-f]{40}$ ]]; then echo "$sha"; return 0; fi
     sleep $((attempt * 3))
