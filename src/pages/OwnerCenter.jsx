@@ -6,6 +6,7 @@ import PageHeader from "../components/ui/PageHeader";
 import PeriodSelector from "../components/ui/PeriodSelector";
 import { DonutChartCard, HorizontalBarChartCard, LineChartCard } from "../components/charts/BusinessCharts";
 import { indiaPeriodLabel, indiaPeriodRange } from "../lib/businessDate";
+import SmartPurchaseAssistant from "../components/SmartPurchaseAssistant";
 
 const money = new Intl.NumberFormat("en-IN", {
   style: "currency",
@@ -225,6 +226,8 @@ export default function OwnerCenter() {
         </section>
       </div>
 
+      <div style={{ marginTop: 16 }}><SmartPurchaseAssistant/></div>
+
       <div className="settings-grid" style={{ marginTop: 16 }}>
         <section className="panel">
           <div className="section-row"><h3>What Should I Do Next?</h3><Link to="/owner/recommendations">View all{recommendations.length > 4 ? ` (${recommendations.length})` : ""}</Link></div>
@@ -255,7 +258,7 @@ export default function OwnerCenter() {
       <div className="quick-action-grid">
         <Link className="quick-action" to="/owner/profit"><strong>Profit Intelligence</strong><span>Net revenue → FIFO COGS → expenses → operating profit</span></Link>
         <Link className="quick-action" to="/inventory/intelligence"><strong>Inventory Health</strong><span>Dead stock, stockout risk and return-adjusted reordering</span></Link>
-        <Link className="quick-action" to="/purchasing/intelligence"><strong>Purchase Intelligence</strong><span>Supplier pricing and landed-cost margin impact</span></Link>
+        <Link className="quick-action" to="/purchasing/planner"><strong>Purchase Planner</strong><span>What to order, how much and by when, with dry days and festivals</span></Link>
         <Link className="quick-action" to="/owner/share"><strong>Share with Owner</strong><span>Prepare a reconciled WhatsApp operating summary</span></Link>
       </div>
     </div>

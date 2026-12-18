@@ -15,7 +15,7 @@ test("Smart Purchase Alerts are optional, owner-only and global",()=>{
   assert.ok(center.includes("snooze_all_purchase_alerts_v1"));
   assert.ok(center.includes("dismiss_all_purchase_alerts_v1"));
   assert.ok(center.includes("60 * 60 * 1000"));
-  assert.ok(center.includes('/purchasing/intelligence'));
+  assert.ok(center.includes('/purchasing/planner'));
 });
 
 test("alert layer never creates a PO directly",()=>{

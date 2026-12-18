@@ -100,7 +100,7 @@ export default function PurchaseAlertCenter() {
   function reviewPlan() {
     setToastOpen(false);
     setPanelOpen(false);
-    navigate("/purchasing/intelligence");
+    navigate("/purchasing/planner");
   }
 
   if (!isAdmin || !snapshot?.enabled) return null;
