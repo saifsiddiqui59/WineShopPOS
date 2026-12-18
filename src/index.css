@@ -7513,6 +7513,12 @@ html[data-theme="dark"] .global-phone-setup p { color:#d1d5db; }
 /* F02 invoice profit: highlight loss-making invoices */
 .data-table tr.row-loss td{color:#b3261e}
 
+/* Counter floater: control box inside the POS page (the floating window has its own styles) */
+.counter-float-panel{margin-top:12px;padding:14px;display:grid;gap:10px}
+.counter-float-head{display:grid;gap:4px}
+.counter-float-head > span{color:#5f6878;line-height:1.5;font-size:.92rem}
+.counter-float-idle{display:inline-flex;align-items:center;gap:8px;font-size:.92rem}
+.counter-float-idle select{min-height:40px}
 /* Quick Add buttons (10 / 15 / 20 / 30) on the billing screen */
 .pos-quick-add{padding:10px 0;border-top:1px solid var(--border,#666)}
 .pos-quick-add-title{display:block;margin-bottom:6px}

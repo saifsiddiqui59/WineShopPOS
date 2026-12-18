@@ -7,16 +7,14 @@ export default function QuickAddButtons({ items, disabled, message, onPress }) {
       <div className="pos-v5h-payment-methods pos-quick-add-grid">
         {items.map((item) => {
           const ready = item.status === "READY";
-          const stocked = item.source === "STOCK";
           let sub = "Not set up";
           if (item.status === "AMBIGUOUS") sub = "Several match";
-          else if (ready && stocked) sub = `${item.stock} left · ${item.product.name}`;
-          else if (ready) sub = "No stock tracking";
+          else if (ready) sub = `${item.stock} left · ${item.product.name}`;
           const className = [
             "pos-v5h-payment-button",
             "pos-quick-add-button",
             ready ? "" : "is-unavailable",
-            ready && stocked && item.low ? "is-low" : "",
+            ready && item.low ? "is-low" : "",
           ]
             .filter(Boolean)
             .join(" ");

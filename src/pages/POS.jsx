@@ -13,6 +13,8 @@ import QuickAddButtons from "../components/QuickAddButtons";
 import ProductThumb from "../components/ui/ProductThumb";
 import ShiftRequiredDialog from "../components/ui/ShiftRequiredDialog";
 import MobileBarcodeScanner from "../components/MobileBarcodeScanner";
+import { CounterFloatPanel } from "../components/CounterFloat";
+import { useCounterFloat } from "../components/useCounterFloat";
 import Receipt80mm from "../components/Receipt80mm";
 import { loadAuthoritativeReceipt } from "../lib/receipt";
 import {
@@ -27,7 +29,7 @@ const money=new Intl.NumberFormat("en-IN",{style:"currency",currency:"INR",maxim
 export default function POS(){
   const{products:regularProducts,quickSnackProducts,getStock,completeSale,stockSyncStatus}=useShop();
   const products=useMemo(()=>[...regularProducts,...(quickSnackProducts||[])],[regularProducts,quickSnackProducts]);
-  const{lastScan,successBeep,errorBeep}=useScanner();
+  const{lastScan,successBeep,errorBeep,settings:scannerSettings}=useScanner();
   const { profile } = useAuth();
   const navigate=useNavigate();
 
@@ -290,21 +292,17 @@ export default function POS(){
 
   function addQuickButton(button){
     if(checkoutPhase!=="EDITING"||busy||postSale)return;
-    const match=resolveQuickButton(regularProducts,quickSnackProducts,button);
+    const match=resolveQuickButton(regularProducts,button);
     if(match.status==="AMBIGUOUS"){
       setSnackMessage(`More than one active product matches ₹${button.price} ${button.label}. Keep only one active.`);
       return;
     }
     if(match.status!=="READY"){
-      setSnackMessage(button.price<=15
-        ?"Quick snacks are not available yet. Refresh after the shop data syncs."
-        :`Add an active product with "${button.keyword}" in its name and selling price ₹${button.price} to use this button.`);
+      setSnackMessage(`Add an active product with "${button.keyword}" in its name and selling price ₹${button.price} to use this button.`);
       return;
     }
     if(add(match.product))setSnackMessage("");
-    else setSnackMessage(match.source==="STOCK"
-      ?"Not added. Check stock, the open shift and checkout status."
-      :"Snack was not added. Verify the current shift and checkout status.");
+    else setSnackMessage("Not added. Check stock, the open shift and checkout status.");
   }
 
   function processBarcode(code){
@@ -784,6 +782,55 @@ export default function POS(){
   const displayProducts=search.trim()?results:quickProducts;
   const cartUnits=cart.reduce((sum,item)=>sum+Number(item.quantity||0),0);
 
+  // Same resets as the Clear Bill button (kept in step by tests/counter_float.test.mjs).
+  function clearIdleBill(){
+    sessionStorage.removeItem(cartStorageKey);
+    setCart([]);
+    setDiscount(0);
+    setPaymentMethod("CASH");
+    setPaymentReference("");
+    setCustomerId("");
+    setCustomerSummary(null);
+    setReasonCodeId("");
+    setReasonNote("");
+    clearApproval();
+    setCouponCode("");
+    setLoyaltyPoints(0);
+    setStoreCreditAmount(0);
+    setGiftVoucherCode("");
+    setQuote(null);
+    setUnknown("");
+    setSearch("");
+    setMessage("Idle bill cleared.");
+  }
+
+  // Brings back the items of an idle-cleared bill; only onto an empty, editable bill.
+  function restoreFloatRows(rows){
+    if(checkoutPhase!=="EDITING"||postSale||cart.length||!Array.isArray(rows))return false;
+    const restored=rows.map((row)=>{
+      const product=products.find((p)=>p.id===row.productId&&p.active);
+      if(!product)return null;
+      return {product,quantity:Math.max(1,Number(row.quantity||1)),unitPrice:Number(row.unitPrice??product.price)};
+    }).filter(Boolean);
+    if(!restored.length)return false;
+    setCart(restored);
+    pricingChanged();
+    setMessage("Last bill restored.");
+    return true;
+  }
+
+  const counterFloat=useCounterFloat({
+    cart,
+    discount,
+    locked:checkoutPhase!=="EDITING"||Boolean(postSale)||busy,
+    donePhase:Boolean(postSale),
+    scannerSettings,
+    onScan:processBarcode,
+    onClearBill:clearIdleBill,
+    onRestoreRows:restoreFloatRows,
+    onNewSale:startNewSale,
+  });
+
   if(postSale){
     return <div className="invoice-page pos-page">
       <div className="page-heading no-print">
@@ -800,6 +847,7 @@ export default function POS(){
       {postSale.receipt
         ?<Receipt80mm sale={postSale.receipt}/>
         :<div className="panel"><h3>Sale confirmed</h3><p>{postSale.receiptError||"Receipt details are temporarily unavailable."}</p><p><strong>Do not repeat payment.</strong></p></div>}
+      {counterFloat.portal}
     </div>;
   }
 
@@ -1120,6 +1168,8 @@ export default function POS(){
           </div>
         </section>
 
+        <CounterFloatPanel float={counterFloat}/>
+
         <details className="panel pos-v5h-customer-tools">
           <summary>
             <span><strong>Customer & Offers</strong><small>Optional loyalty, coupon, store credit and gift voucher</small></span>
@@ -1208,7 +1258,7 @@ export default function POS(){
         </div>:null}
 
         <QuickAddButtons
-          items={QUICK_BUTTONS.map((button)=>quickButtonView(regularProducts,quickSnackProducts,button,getStock))}
+          items={QUICK_BUTTONS.map((button)=>quickButtonView(regularProducts,button,getStock))}
           disabled={checkoutPhase!=="EDITING"||busy||Boolean(postSale)}
           message={snackMessage}
           onPress={addQuickButton}
@@ -1230,5 +1280,6 @@ export default function POS(){
         </div>
       </aside>
     </div>
+    {counterFloat.portal}
   </div>
 }
