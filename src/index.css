@@ -7509,3 +7509,24 @@ html[data-theme="dark"] .global-phone-setup p { color:#d1d5db; }
 .light .ocr-smart-suggestion strong {
   color: #765400;
 }
+
+/* F02 invoice profit: highlight loss-making invoices */
+.data-table tr.row-loss td{color:#b3261e}
+
+/* Counter floater: control box inside the POS page (the floating window has its own styles) */
+.counter-float-panel{margin-top:12px;padding:14px;display:grid;gap:10px}
+.counter-float-head{display:grid;gap:4px}
+.counter-float-head > span{color:#5f6878;line-height:1.5;font-size:.92rem}
+.counter-float-idle{display:inline-flex;align-items:center;gap:8px;font-size:.92rem}
+.counter-float-idle select{min-height:40px}
+/* Quick Add buttons (10 / 15 / 20 / 30) on the billing screen */
+.pos-quick-add{padding:10px 0;border-top:1px solid var(--border,#666)}
+.pos-quick-add-title{display:block;margin-bottom:6px}
+.pos-quick-add-grid{grid-template-columns:repeat(2,minmax(0,1fr));margin-top:0}
+.pos-quick-add-button{display:grid;gap:1px;justify-items:center;align-content:center;min-height:54px;padding:6px 8px;text-align:center}
+.pos-quick-add-price{font-size:1.05rem;font-weight:850}
+.pos-quick-add-sub{font-size:.72rem;font-weight:600;opacity:.8;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pos-quick-add-button.is-unavailable{opacity:.55}
+.pos-quick-add-button.is-low{border-color:#d9534f}
+.pos-quick-add-button.is-low .pos-quick-add-sub{color:#d9534f;opacity:1}
+.pos-quick-add-message{margin-top:6px}

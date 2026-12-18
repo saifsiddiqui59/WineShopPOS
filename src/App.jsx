@@ -10,6 +10,7 @@ import RequirePlatformAdmin from "./components/RequirePlatformAdmin";
 import LegalNoticeBoundary from "./components/LegalNoticeBoundary";
 import DemoWorkspace from "./pages/DemoWorkspace";
 import PlatformAdmin from "./pages/PlatformAdmin";
+import PlatformInfraCosts from "./pages/PlatformInfraCosts";
 import { MODULE_TABS } from "./config/navigation";
 
 import Login from "./pages/Login";
@@ -44,6 +45,7 @@ import CustomerCredit from "./pages/CustomerCredit";
 import OfflineQueue from "./pages/OfflineQueue";
 import OwnerCenter from "./pages/OwnerCenter";
 import OwnerProfit from "./pages/OwnerProfit";
+import OwnerInvoiceProfit from "./pages/OwnerInvoiceProfit";
 import OwnerExceptions from "./pages/OwnerExceptions";
 import Recommendations from "./pages/Recommendations";
 import OwnerWhatsApp from "./pages/OwnerWhatsApp";
@@ -76,7 +78,7 @@ export default function App() {
     <Route element={<RequireAuth/>}>
       <Route element={<SaaSAccessBoundary/>}>
         <Route path="demo" element={<DemoWorkspace/>}/>
-        <Route element={<RequirePlatformAdmin/>}><Route path="platform-admin" element={<PlatformAdmin/>}/></Route>
+        <Route element={<RequirePlatformAdmin/>}><Route path="platform-admin" element={<PlatformAdmin/>}/><Route path="platform-admin/infra-costs" element={<PlatformInfraCosts/>}/></Route>
         <Route element={<LegalNoticeBoundary/>}>
         <Route element={<Layout/>}>
         <Route index element={<HomeRedirect/>}/>
@@ -142,6 +144,7 @@ export default function App() {
             <Route path="recommendations" element={<Recommendations/>}/>
             <Route path="share" element={<OwnerWhatsApp/>}/>
             <Route path="profit" element={<OwnerProfit/>}/>
+            <Route path="invoice-profit" element={<OwnerInvoiceProfit/>}/>
             <Route path="exceptions" element={<OwnerExceptions/>}/>
             <Route path="ask" element={<OwnerAI/>}/>
           </Route>
