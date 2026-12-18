@@ -1,0 +1,163 @@
+// Predictive Purchase Planning helpers (pure, no network). The forecast maths lives in the
+// database (predictive_purchase_plan_v1); these only group, label and build the supplier order.
+
+export const BUCKETS = Object.freeze(["ORDER_NOW", "ORDER_7D", "ORDER_14D", "LATER", "OK", "AVOID"]);
+export const BUCKET_LABELS = Object.freeze({
+  ORDER_NOW: "Order now",
+  ORDER_7D: "Order within 7 days",
+  ORDER_14D: "Order within 14 days",
+  LATER: "Order later",
+  OK: "Stock is fine",
+  AVOID: "Avoid buying",
+});
+export const ORDERABLE = Object.freeze(["ORDER_NOW", "ORDER_7D", "ORDER_14D"]);
+
+export const DEMAND_LEVELS = Object.freeze([
+  { value: "NORMAL", label: "Normal demand" },
+  { value: "MODERATE", label: "Moderately higher (+30%)" },
+  { value: "HIGH", label: "Much higher (+60%)" },
+  { value: "LOWER", label: "Lower demand (-20%)" },
+]);
+export const EVENT_TYPES = Object.freeze([
+  { value: "DRY_DAY", label: "Dry day (shop closed)" },
+  { value: "FESTIVAL", label: "Festival" },
+  { value: "LOCAL_EVENT", label: "Local event" },
+]);
+export function levelLabel(level) {
+  if (level === "UNKNOWN") return "Not answered";
+  return DEMAND_LEVELS.find((l) => l.value === level)?.label || level || "";
+}
+
+const rupee = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 });
+export function money(value) {
+  const n = Number(value);
+  return Number.isFinite(n) ? rupee.format(n) : "—";
+}
+
+// "2026-12-25" -> "25 Dec" (or "25 Dec 2027" with year)
+export function shortDate(value, withYear = false) {
+  const m = String(value || "").match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (!m) return "—";
+  const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
+  return d.toLocaleDateString("en-IN", { day: "numeric", month: "short", ...(withYear ? { year: "numeric" } : {}), timeZone: "UTC" });
+}
+
+export function orderWhen(item) {
+  if (!item || item.order_in_days == null) return "—";
+  const n = Number(item.order_in_days);
+  if (n <= 0) return "Today";
+  if (n === 1) return "Tomorrow";
+  return `In ${n} days (${shortDate(item.order_by)})`;
+}
+
+export function daysLeftText(item) {
+  if (!item) return "—";
+  if (Number(item.current_stock) <= 0) return "Out of stock";
+  if (item.days_left == null) return item.bucket === "AVOID" ? "Not selling" : "90+ days";
+  const n = Number(item.days_left);
+  return n <= 0 ? "Runs out today" : `${n} day${n === 1 ? "" : "s"}`;
+}
+
+// True when nothing was billed in the last 30 days: every product then looks "not selling".
+export function noRecentSales(items) {
+  const list = Array.isArray(items) ? items : [];
+  return list.length > 0 && list.every((it) => !(Number(it.sold_30d) > 0));
+}
+
+export function filterItems(items, bucket, query) {
+  const q = String(query || "").trim().toLowerCase();
+  return (Array.isArray(items) ? items : []).filter((it) => {
+    if (bucket === "TO_ORDER" && !ORDERABLE.includes(it.bucket)) return false;
+    if (bucket && bucket !== "ALL" && bucket !== "TO_ORDER" && it.bucket !== bucket) return false;
+    if (!q) return true;
+    return [it.product_name, it.brand, it.supplier_name].some((v) => String(v || "").toLowerCase().includes(q));
+  });
+}
+
+// Group the chosen lines by supplier, with case quantities the owner may have edited.
+// quantities: { [product_id]: cases }
+export function supplierOrders(items, selected, quantities = {}) {
+  const groups = new Map();
+  for (const it of Array.isArray(items) ? items : []) {
+    if (!selected?.has?.(it.product_id)) continue;
+    const cases = Math.max(0, Math.floor(Number(quantities[it.product_id] ?? it.order_cases) || 0));
+    if (cases <= 0) continue;
+    const key = it.supplier_id || "NONE";
+    if (!groups.has(key)) {
+      groups.set(key, { supplierId: it.supplier_id || null, supplierName: it.supplier_name || "No supplier yet", mobile: it.supplier_mobile || "", lines: [], total: 0, missingCost: 0 });
+    }
+    const g = groups.get(key);
+    const upc = Math.max(1, Number(it.units_per_case) || 1);
+    const units = cases * upc;
+    const cost = it.unit_cost == null ? null : Number(it.unit_cost);
+    g.lines.push({ productId: it.product_id, name: it.product_name, sizeMl: it.size_ml, cases, upc, units, unitCost: cost, lineTotal: cost == null ? null : cost * units });
+    if (cost == null) g.missingCost += 1; else g.total += cost * units;
+  }
+  return [...groups.values()].sort((a, b) => (a.supplierId ? 0 : 1) - (b.supplierId ? 0 : 1) || a.supplierName.localeCompare(b.supplierName));
+}
+
+// Arguments for the existing create_purchase_order RPC (a DRAFT PO; approval flow unchanged).
+export function draftPoArgs(group, notes = "Predictive purchase plan") {
+  if (!group?.supplierId) return { error: "Choose a supplier for these products before creating a PO." };
+  if (!group.lines?.length) return { error: "No lines to order." };
+  return {
+    args: {
+      p_supplier_id: group.supplierId,
+      p_items: group.lines.map((l) => ({ product_id: l.productId, quantity: l.units, purchase_price: l.unitCost ?? 0 })),
+      p_expected_date: null,
+      p_notes: notes,
+    },
+  };
+}
+
+// Plain text for WhatsApp / SMS / copy.
+export function supplierOrderText({ shopName, group, date }) {
+  const lines = group.lines.map((l, i) => `${i + 1}. ${l.name}${l.sizeMl ? ` ${l.sizeMl}ml` : ""} — ${l.cases} case${l.cases === 1 ? "" : "s"} (${l.units} btl)`);
+  return [
+    `Purchase order from ${shopName || "our shop"}`,
+    date ? `Date: ${shortDate(date, true)}` : null,
+    `To: ${group.supplierName}`,
+    "",
+    ...lines,
+    "",
+    `Total: ${group.lines.reduce((s, l) => s + l.cases, 0)} cases`,
+    "Please confirm availability and delivery date.",
+  ].filter((x) => x !== null).join("\n");
+}
+
+export function whatsappLink(mobile, text) {
+  let digits = String(mobile || "").replace(/\D/g, "");
+  if (digits.length === 10) digits = `91${digits}`;
+  const base = digits.length >= 11 ? `https://wa.me/${digits}` : "https://wa.me/";
+  return `${base}?text=${encodeURIComponent(text)}`;
+}
+
+// mailto: link with the order as the body (opens the owner's mail app; nothing is sent by the server).
+export function emailLink(email, { shopName, group, date }) {
+  const subject = `Purchase order from ${shopName || "our shop"}${date ? ` · ${shortDate(date, true)}` : ""}`;
+  const body = supplierOrderText({ shopName, group, date });
+  return `mailto:${encodeURIComponent(String(email || "").trim())}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+}
+
+function esc(value) {
+  return String(value ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
+// A self-contained printable purchase order. Every value is escaped.
+export function supplierOrderHtml({ shopName, group, date, showCost = true }) {
+  const rows = group.lines.map((l, i) => `<tr><td>${i + 1}</td><td>${esc(l.name)}${l.sizeMl ? ` ${esc(l.sizeMl)}ml` : ""}</td><td>${esc(l.cases)}</td><td>${esc(l.units)}</td>${showCost ? `<td>${l.unitCost == null ? "—" : esc(money(l.unitCost))}</td><td>${l.lineTotal == null ? "—" : esc(money(l.lineTotal))}</td>` : ""}</tr>`).join("");
+  return `<!doctype html><html><head><meta charset="utf-8"><title>Purchase order ${esc(group.supplierName)}</title>
+<style>body{font-family:system-ui,Segoe UI,Arial,sans-serif;color:#241a1c;max-width:760px;margin:24px auto;padding:0 16px}
+h1{font-size:20px;margin:0}h2{font-size:15px;margin:4px 0 18px;color:#68575b;font-weight:600}
+table{width:100%;border-collapse:collapse;margin:10px 0}th,td{padding:7px 6px;border-bottom:1px solid #e6dccf;text-align:left}
+th{font-size:12px;text-transform:uppercase;color:#68575b}td:nth-child(n+3),th:nth-child(n+3){text-align:right}
+.total td{font-weight:800;border-top:2px solid #241a1c;border-bottom:0}.meta{color:#68575b;font-size:13px}
+.sign{display:flex;justify-content:space-between;margin-top:48px;font-size:13px;color:#68575b}@media print{button{display:none}}</style></head><body>
+<h1>${esc(shopName || "WineShop")}</h1><h2>Purchase order · ${esc(shortDate(date, true))}</h2>
+<p><strong>To: ${esc(group.supplierName)}</strong>${group.mobile ? `<br><span class="meta">${esc(group.mobile)}</span>` : ""}</p>
+<table><thead><tr><th>#</th><th>Product</th><th>Cases</th><th>Bottles</th>${showCost ? "<th>Unit cost</th><th>Amount</th>" : ""}</tr></thead><tbody>${rows}
+<tr class="total"><td></td><td>Total</td><td>${esc(group.lines.reduce((s, l) => s + l.cases, 0))}</td><td>${esc(group.lines.reduce((s, l) => s + l.units, 0))}</td>${showCost ? `<td></td><td>${esc(money(group.total))}${group.missingCost ? " + items without cost" : ""}</td>` : ""}</tr></tbody></table>
+<p class="meta">Please confirm availability and delivery date.</p>
+<div class="sign"><span>Prepared by</span><span>Supplier acknowledgement</span></div>
+<p><button onclick="window.print()">Print</button></p></body></html>`;
+}

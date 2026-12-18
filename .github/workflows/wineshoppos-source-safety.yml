@@ -66,7 +66,7 @@ jobs:
         run: npm run lint
 
       - name: Run offline, read-only regression tests
-        run: node --test tests/pos_clear_bill_state_reset.test.mjs tests/v5EnvironmentBadgeProdSafety.test.mjs tests/login_brand_orbit.test.mjs tests/adminSettingsDataGuards.test.mjs tests/bulkProductEntry.test.mjs tests/posQuickSnacks.test.mjs tests/platformInfraCosts.test.mjs tests/invoiceProfit.test.mjs tests/counterFloat.test.mjs tests/wineshopTheme.test.mjs tests/accountThemeAndReview.test.mjs tests/payroll.test.mjs tests/declutter.test.mjs tests/shopAlerts.test.mjs
+        run: node --test tests/pos_clear_bill_state_reset.test.mjs tests/v5EnvironmentBadgeProdSafety.test.mjs tests/login_brand_orbit.test.mjs tests/adminSettingsDataGuards.test.mjs tests/bulkProductEntry.test.mjs tests/posQuickSnacks.test.mjs tests/platformInfraCosts.test.mjs tests/invoiceProfit.test.mjs tests/counterFloat.test.mjs tests/wineshopTheme.test.mjs tests/accountThemeAndReview.test.mjs tests/payroll.test.mjs tests/declutter.test.mjs tests/shopAlerts.test.mjs tests/smartPurchaseAlerts.test.mjs tests/predictivePurchasePlan.test.mjs
 
       - name: Test quick snack financial functions in disposable PostgreSQL
         shell: bash
@@ -120,6 +120,23 @@ jobs:
           docker exec wsp-payroll-test-db pg_isready -U postgres
           for file in tests/sql/payrollFixture.sql supabase/migrations/20261219030000_payroll_v1.sql tests/sql/payrollAssertions.sql; do
             docker exec -i wsp-payroll-test-db psql -X -U postgres -v ON_ERROR_STOP=1 < "$file"
+          done
+
+      - name: Test predictive purchase planning in disposable PostgreSQL
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker run --detach --name wsp-purchase-plan-test-db -e POSTGRES_PASSWORD=disposable postgres:17-alpine
+          trap 'docker rm -f wsp-purchase-plan-test-db >/dev/null 2>&1 || true' EXIT
+          ready=0
+          for attempt in $(seq 1 90); do
+            if docker logs wsp-purchase-plan-test-db 2>&1 | grep -q 'PostgreSQL init process complete' && docker exec wsp-purchase-plan-test-db pg_isready -U postgres >/dev/null 2>&1; then ready=$((ready+1)); else ready=0; fi
+            if [ "$ready" -ge 3 ]; then break; fi
+            sleep 1
+          done
+          docker exec wsp-purchase-plan-test-db pg_isready -U postgres
+          for file in tests/sql/predictivePurchaseFixture.sql supabase/migrations/20261219070000_predictive_purchase_planning_v1.sql tests/sql/predictivePurchaseAssertions.sql; do
+            docker exec -i wsp-purchase-plan-test-db psql -X -U postgres -v ON_ERROR_STOP=1 < "$file"
           done
 
       - name: Test invoice profit report in disposable PostgreSQL

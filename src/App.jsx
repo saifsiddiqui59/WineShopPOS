@@ -28,6 +28,7 @@ import ShopImport from "./pages/ShopImport";
 import EditProduct from "./pages/EditProduct";
 import BarcodeLabels from "./pages/BarcodeLabels";
 import Purchases from "./pages/Purchases";
+import PurchasePlanner from "./pages/PurchasePlanner";
 import PurchaseDetails from "./pages/PurchaseDetails";
 import AutomationHub from "./pages/AutomationHub";
 import InvoiceInbox from "./pages/InvoiceInbox";
@@ -115,6 +116,7 @@ export default function App() {
             <Route path="suppliers" element={<Suppliers/>}/>
             <Route path="procurement" element={<Procurement/>}/>
             <Route path="intelligence" element={<PurchaseIntelligence/>}/>
+            <Route path="planner" element={<PurchasePlanner/>}/>
           </Route>
 
           <Route path="inventory" element={module("Inventory", "Current stock, physical count, inter-branch movement and inventory intelligence.", MODULE_TABS.inventory)}>

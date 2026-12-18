@@ -38,6 +38,7 @@ export const MODULE_TABS = {
     { path: "/purchasing/ocr", label: "Invoice OCR", roles: ["ADMIN", "MANAGER"], tier: "PLUS" },
     { path: "/purchasing/invoices", label: "Invoice Inbox", roles: ["ADMIN", "MANAGER"], tier: "PLUS" },
     { path: "/purchasing/suppliers", label: "Suppliers", roles: ["ADMIN", "MANAGER"] },
+    { path: "/purchasing/planner", label: "Purchase Planner", roles: ["ADMIN", "MANAGER"], tier: "PRO" },
     { path: "/purchasing/procurement", label: "Procurement", roles: ["ADMIN", "MANAGER"], tier: "PLUS" },
     { path: "/purchasing/intelligence", label: "Purchase Intelligence", roles: ["ADMIN", "MANAGER"], tier: "PRO" },
   ],
