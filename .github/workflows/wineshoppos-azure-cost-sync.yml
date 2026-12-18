@@ -1,0 +1,74 @@
+name: WineShopPOS Azure cost sync
+
+# Reads the real Azure bill (Cost Management, actual cost per service) with the same keyless OIDC
+# login as the PROD release. This repository is PUBLIC, so the log never prints amounts.
+# Stage 1 (this file): probe only - confirms the login can read cost data and lists service names.
+
+on:
+  workflow_dispatch:
+    inputs:
+      month:
+        description: "Month to read (YYYY-MM). Empty = current month."
+        required: false
+        default: ""
+
+permissions:
+  id-token: write
+  contents: read
+
+concurrency:
+  group: wineshoppos-azure-cost-sync
+  cancel-in-progress: false
+
+jobs:
+  cost:
+    runs-on: ubuntu-latest
+    environment: wineshoppos-deploy
+    timeout-minutes: 10
+    steps:
+      - name: Azure login (OIDC, no stored keys)
+        uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Read actual cost by service (no amounts printed)
+        shell: bash
+        env:
+          MONTH_INPUT: ${{ github.event.inputs.month }}
+        run: |
+          set -euo pipefail
+          SUB=$(az account show --query id -o tsv)
+          MONTH="${MONTH_INPUT:-$(date -u +%Y-%m)}"
+          [[ "$MONTH" =~ ^[0-9]{4}-[0-9]{2}$ ]] || { echo "::error::month must be YYYY-MM"; exit 1; }
+          FROM="${MONTH}-01T00:00:00Z"
+          TO=$(date -u -d "${MONTH}-01 +1 month -1 day" +%Y-%m-%dT23:59:59Z)
+          cat > body.json <<JSON
+          {"type":"ActualCost","timeframe":"Custom","timePeriod":{"from":"$FROM","to":"$TO"},
+           "dataset":{"granularity":"None","aggregation":{"totalCost":{"name":"Cost","function":"Sum"}},
+           "grouping":[{"type":"Dimension","name":"ServiceName"},{"type":"Dimension","name":"ResourceGroupName"}]}}
+          JSON
+          if ! az rest --method post \
+              --url "https://management.azure.com/subscriptions/$SUB/providers/Microsoft.CostManagement/query?api-version=2023-11-01" \
+              --body @body.json > cost.json 2> err.txt; then
+            if grep -qi "AuthorizationFailed\|does not have authorization\|RBACAccessDenied\|403" err.txt; then
+              echo "COST_READ=DENIED"
+              echo "::warning::The deploy identity cannot read Azure cost data. Grant it the 'Cost Management Reader' role on the subscription."
+            else
+              echo "COST_READ=ERROR"; sed -E 's/[0-9a-f]{8}-[0-9a-f-]{27}/<id>/g' err.txt | head -5
+            fi
+            exit 0
+          fi
+          python3 - <<'PY'
+          import json
+          d = json.load(open("cost.json"))
+          cols = [c["name"] for c in d["properties"]["columns"]]
+          rows = d["properties"]["rows"]
+          si = cols.index("ServiceName"); ci = [c.lower() for c in cols].index("currency") if "Currency" in cols else None
+          print("COST_READ=OK")
+          print("rows:", len(rows))
+          print("columns:", cols)
+          print("services:", sorted({r[si] for r in rows}))
+          if ci is not None: print("currency:", sorted({r[ci] for r in rows}))
+          PY
