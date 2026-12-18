@@ -58,6 +58,18 @@ export function daysLeftText(item) {
   return n <= 0 ? "Runs out today" : `${n} day${n === 1 ? "" : "s"}`;
 }
 
+// The India calendar is added once per shop automatically (owner can still remove rows).
+// Returns true when it ran. seedFn calls seed_demand_calendar_v1; storage defaults to localStorage.
+export async function ensureCalendarSeeded({ shopId, isAdmin, hasEvents, seedFn, storage = globalThis.localStorage }) {
+  if (!isAdmin || !shopId || hasEvents || typeof seedFn !== "function") return false;
+  const key = `wsp-demand-calendar-seeded-v1:${shopId}`;
+  try { if (storage?.getItem(key)) return false; } catch { /* private mode */ }
+  const { error } = await seedFn();
+  if (error) return false;
+  try { storage?.setItem(key, new Date().toISOString()); } catch { /* ignore */ }
+  return true;
+}
+
 // True when nothing was billed in the last 30 days: every product then looks "not selling".
 export function noRecentSales(items) {
   const list = Array.isArray(items) ? items : [];
