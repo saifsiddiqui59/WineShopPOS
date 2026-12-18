@@ -14,6 +14,7 @@ on:
       - "src/lib/bulkProductEntry.js"
       - "src/pages/POS.jsx"
       - "src/lib/posQuickSnacks.js"
+      - "scripts/ops/wsp-prod-login-prepare.sh"
   workflow_dispatch:
 
 permissions:

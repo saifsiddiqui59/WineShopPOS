@@ -58,10 +58,23 @@ npm run lint
 node --test tests/login_brand_orbit.test.mjs
 npm run build
 unset VITE_SUPABASE_ANON_KEY
-JS_FILE=$(find dist/assets -maxdepth 1 -type f -name '*.js' | head -n 1)
-[[ -n "$JS_FILE" ]] || { echo "::error::Missing production JS"; exit 1; }
-grep -q "$PROD_REF" "$JS_FILE" || { echo "::error::PROD ref missing"; exit 1; }
-if grep -q "$DEV_REF" "$JS_FILE"; then echo "::error::DEV ref present in PROD build"; exit 1; fi
+# The first file returned by find may be an unrelated lazy-loaded chunk.
+# Resolve the actual entry script from the built index, and inspect all chunks
+# for wrong-environment references (including lazy-loaded scripts).
+JS_FILE=$(node --input-type=module <<'NODE'
+import fs from 'node:fs';
+const html=fs.readFileSync('dist/index.html','utf8');
+const scripts=[...html.matchAll(/<script\b[^>]*\bsrc=["'](\/assets\/[A-Za-z0-9_.-]+\.js)["']/g)].map(m=>m[1]);
+if(scripts.length!==1) throw Error('Expected exactly one built JavaScript entry');
+const entry='dist'+scripts[0];
+if(!fs.statSync(entry).isFile()) throw Error('Built entry is not a file');
+process.stdout.write(entry);
+NODE
+)
+[[ -n "$JS_FILE" && -s "$JS_FILE" ]] || { echo "::error::Missing production JS"; exit 1; }
+grep -Fq "$PROD_REF" "$JS_FILE" || { echo "::error::PROD ref missing in built entry"; exit 1; }
+if grep -rFl "$DEV_REF" dist/assets --include='*.js'; then echo "::error::DEV ref present in PROD build"; exit 1; fi
+echo "Verified built production entry: $JS_FILE"
 for required in "wineshoppos-ai-1a61d5885c.azurewebsites.net" "wsp-v3-invoice-53b6e9a1.azurewebsites.net"; do
   grep -q "$required" "$JS_FILE" || { echo "::error::Build missing PROD endpoint: $required"; exit 1; }
 done
