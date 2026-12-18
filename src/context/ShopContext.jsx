@@ -6,6 +6,7 @@ import { useSaaS } from "./SaaSContext";
 import { listOfflineSales, queueOfflineSale, removeOfflineSale, setOfflineSaleStatus } from "../lib/offlineQueue";
 import { productImageUrl, removeProductImage, uploadProductImage } from "../lib/productImages";
 import { purchaseIdentityIssues } from "../lib/purchaseIdentity";
+import { isQuickSnack, SNACK_PRICES } from "../lib/posQuickSnacks.js";
 import { getTerminalId, nextTerminalSequence } from "../lib/terminalIdentity";
 
 const ShopContext = createContext(null);
@@ -140,13 +141,21 @@ export function ShopProvider({ children }) {
     if (!canUseShop) return { ok: false, message: "Shop session is not active." };
     setLoadingData(true); setDataError("");
     try {
-      const [categoriesResult, suppliersResult, productsResult, inventoryResult, productImagesResult] = await Promise.all([
+      const [categoriesResult, suppliersResult, initialProductsResult, inventoryResult, productImagesResult] = await Promise.all([
         supabase.from("categories").select("id,name,active").order("name"),
         profile?.role === "CASHIER" ? Promise.resolve({ data: [], error: null }) : supabase.from("suppliers").select("id,supplier_name,active").order("supplier_name"),
         supabase.rpc("get_products"),
         supabase.from("inventory").select("product_id,quantity,reserved_quantity"),
         supabase.rpc("get_product_images"),
       ]);
+      let productsResult=initialProductsResult;
+      if(!productsResult.error&&Array.isArray(productsResult.data)&&SNACK_PRICES.some(price=>!productsResult.data.some(row=>row.sku==="WSP-SNACK-"+price))){
+        const ensured=await supabase.rpc("ensure_quick_snacks_v1");
+        if(!ensured.error){
+          const refreshed=await supabase.rpc("get_products");
+          if(!refreshed.error&&Array.isArray(refreshed.data))productsResult=refreshed;
+        }
+      }
       for (const r of [categoriesResult, suppliersResult, productsResult, inventoryResult, productImagesResult]) if (r.error) throw r.error;
       const imagePathById = Object.fromEntries(
         (productImagesResult.data || []).map((row) => [row.product_id, row.image_path || ""]),
@@ -371,7 +380,7 @@ export function ShopProvider({ children }) {
         await queueOfflineSale(payload);
         setInventory((current)=>{
           const next={...current};
-          for(const item of cart)next[item.product.id]=Math.max(0,num(next[item.product.id])-Number(item.quantity));
+          for(const item of cart)if(!isQuickSnack(item.product))next[item.product.id]=Math.max(0,num(next[item.product.id])-Number(item.quantity));
           return next;
         });
         const subtotal=cart.reduce((sum,i)=>sum+Number(i.unitPrice ?? i.product.price)*Number(i.quantity),0);
@@ -662,9 +671,11 @@ export function ShopProvider({ children }) {
   }
   async function adjustStock({productId,adjustmentType,quantityChange,reason,notes=""}){try{const{data,error}=await supabase.rpc("adjust_stock",{p_product_id:productId,p_adjustment_type:adjustmentType,p_quantity_change:Number(quantityChange),p_reason:String(reason||"").trim(),p_notes:notes||null});if(error)throw error;await refreshAll();return{ok:true,quantity:data,message:"Stock adjusted."}}catch(e){return{ok:false,message:e.message||String(e)}}}
   function createBackup(){return{meta:{app:"WineShopPOS",mode:"SUPABASE_CLOUD",exportedAt:new Date().toISOString()},data:{products,inventory,sales,purchases}}}
-  const lowStockProducts=useMemo(()=>products.filter((p)=>p.active&&getStock(p.id)<=p.minimumStock),[products,inventory]);
+  const regularProducts=useMemo(()=>products.filter(p=>!isQuickSnack(p)),[products]);
+  const quickSnackProducts=useMemo(()=>products.filter(isQuickSnack),[products]);
+  const lowStockProducts=useMemo(()=>regularProducts.filter((p)=>p.active&&getStock(p.id)<=p.minimumStock),[regularProducts,inventory]);
 
-  return <ShopContext.Provider value={{products,inventory,sales,purchases,categories,suppliers,loadingData,dataError,stockSyncStatus,lowStockProducts,getStock,refreshAll,addProduct,updateProduct,deactivateProduct,activateProduct,completeSale,receiveStock,adjustStock,createBackup,syncOfflineSales}}>{children}</ShopContext.Provider>;
+  return <ShopContext.Provider value={{products:regularProducts,quickSnackProducts,inventory,sales,purchases,categories,suppliers,loadingData,dataError,stockSyncStatus,lowStockProducts,getStock,refreshAll,addProduct,updateProduct,deactivateProduct,activateProduct,completeSale,receiveStock,adjustStock,createBackup,syncOfflineSales}}>{children}</ShopContext.Provider>;
 }
 
 export function useShop(){const c=useContext(ShopContext);if(!c)throw new Error("useShop must be used inside ShopProvider");return c;}
