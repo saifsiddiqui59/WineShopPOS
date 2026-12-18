@@ -74,8 +74,11 @@ jobs:
           set -euo pipefail
           docker run --detach --name wsp-snack-test-db -e POSTGRES_PASSWORD=disposable postgres:17-alpine
           trap 'docker rm -f wsp-snack-test-db >/dev/null 2>&1 || true' EXIT
-          for attempt in $(seq 1 45); do
-            if docker exec wsp-snack-test-db pg_isready -U postgres >/dev/null 2>&1; then break; fi
+          # The image restarts the server after initialising; wait for init, then 3 consecutive ready checks.
+          ready=0
+          for attempt in $(seq 1 90); do
+            if docker logs wsp-snack-test-db 2>&1 | grep -q 'PostgreSQL init process complete' && docker exec wsp-snack-test-db pg_isready -U postgres >/dev/null 2>&1; then ready=$((ready+1)); else ready=0; fi
+            if [ "$ready" -ge 3 ]; then break; fi
             sleep 1
           done
           docker exec wsp-snack-test-db pg_isready -U postgres
@@ -89,8 +92,11 @@ jobs:
           set -euo pipefail
           docker run --detach --name wsp-infra-cost-test-db -e POSTGRES_PASSWORD=disposable postgres:17-alpine
           trap 'docker rm -f wsp-infra-cost-test-db >/dev/null 2>&1 || true' EXIT
-          for attempt in $(seq 1 45); do
-            if docker exec wsp-infra-cost-test-db pg_isready -U postgres >/dev/null 2>&1; then break; fi
+          # The image restarts the server after initialising; wait for init, then 3 consecutive ready checks.
+          ready=0
+          for attempt in $(seq 1 90); do
+            if docker logs wsp-infra-cost-test-db 2>&1 | grep -q 'PostgreSQL init process complete' && docker exec wsp-infra-cost-test-db pg_isready -U postgres >/dev/null 2>&1; then ready=$((ready+1)); else ready=0; fi
+            if [ "$ready" -ge 3 ]; then break; fi
             sleep 1
           done
           docker exec wsp-infra-cost-test-db pg_isready -U postgres
