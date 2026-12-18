@@ -12,6 +12,7 @@ import { watchThemePreference } from "../lib/theme";
 import { MAIN_MODULES } from "../config/navigation";
 import GlobalPhoneScannerHost from "./GlobalPhoneScannerHost";
 import PurchaseAlertCenter from "./PurchaseAlertCenter";
+import ShopAlertCenter from "./ShopAlertCenter";
 
 const COLLAPSE_KEY = "wineshop_sidebar_collapsed_v1";
 
@@ -137,7 +138,7 @@ export default function Layout() {
           </div>
         </div>
         <div className="topbar-shop-hero"><ShopSelector/></div>
-        <div className="topbar-actions"><PurchaseAlertCenter/><OfflineStatus/><UserMenu/></div>
+        <div className="topbar-actions"><ShopAlertCenter/><PurchaseAlertCenter/><OfflineStatus/><UserMenu/></div>
       </header>
       <SaaSBanner/>
       <div className="page-area"><Outlet/></div>
