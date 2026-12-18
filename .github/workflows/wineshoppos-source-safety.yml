@@ -66,7 +66,7 @@ jobs:
         run: npm run lint
 
       - name: Run offline, read-only regression tests
-        run: node --test tests/pos_clear_bill_state_reset.test.mjs tests/v5EnvironmentBadgeProdSafety.test.mjs tests/login_brand_orbit.test.mjs tests/adminSettingsDataGuards.test.mjs tests/bulkProductEntry.test.mjs tests/posQuickSnacks.test.mjs tests/platformInfraCosts.test.mjs
+        run: node --test tests/pos_clear_bill_state_reset.test.mjs tests/v5EnvironmentBadgeProdSafety.test.mjs tests/login_brand_orbit.test.mjs tests/adminSettingsDataGuards.test.mjs tests/bulkProductEntry.test.mjs tests/posQuickSnacks.test.mjs tests/platformInfraCosts.test.mjs tests/invoiceProfit.test.mjs
 
       - name: Test quick snack financial functions in disposable PostgreSQL
         shell: bash
@@ -102,6 +102,27 @@ jobs:
           docker exec wsp-infra-cost-test-db pg_isready -U postgres
           for file in tests/sql/platformInfraCostFixture.sql supabase/migrations/20261218220000_platform_infra_cost_tracking_v1.sql tests/sql/platformInfraCostAssertions.sql; do
             docker exec -i wsp-infra-cost-test-db psql -X -U postgres -v ON_ERROR_STOP=1 < "$file"
+          done
+
+      - name: Test invoice profit report in disposable PostgreSQL
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker run --detach --name wsp-invoice-profit-test-db -e POSTGRES_PASSWORD=disposable postgres:17-alpine
+          trap 'docker rm -f wsp-invoice-profit-test-db >/dev/null 2>&1 || true' EXIT
+          # The image restarts the server after initialising; wait for init, then 3 consecutive ready checks.
+          ready=0
+          for attempt in $(seq 1 90); do
+            if docker logs wsp-invoice-profit-test-db 2>&1 | grep -q 'PostgreSQL init process complete' && docker exec wsp-invoice-profit-test-db pg_isready -U postgres >/dev/null 2>&1; then ready=$((ready+1)); else ready=0; fi
+            if [ "$ready" -ge 3 ]; then break; fi
+            sleep 1
+          done
+          docker exec wsp-invoice-profit-test-db pg_isready -U postgres
+          # Reconcile against the repository's own profit_by_product definition.
+          awk '/^create or replace function public.profit_by_product\(/{p=1} p{print} p&&/^\$\$;/{exit}' supabase/migrations/20260915040745_financial_india_business_dates_v2.sql > "$RUNNER_TEMP/profit_by_product.sql"
+          test -s "$RUNNER_TEMP/profit_by_product.sql"
+          for file in tests/sql/invoiceProfitFixture.sql "$RUNNER_TEMP/profit_by_product.sql" supabase/migrations/20261218213000_invoice_profit_report_v1.sql tests/sql/invoiceProfitAssertions.sql; do
+            docker exec -i wsp-invoice-profit-test-db psql -X -U postgres -v ON_ERROR_STOP=1 < "$file"
           done
 
       - name: Compile app without live credentials

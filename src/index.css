@@ -7509,3 +7509,6 @@ html[data-theme="dark"] .global-phone-setup p { color:#d1d5db; }
 .light .ocr-smart-suggestion strong {
   color: #765400;
 }
+
+/* F02 invoice profit: highlight loss-making invoices */
+.data-table tr.row-loss td{color:#b3261e}
