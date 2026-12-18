@@ -199,7 +199,7 @@ export default function OwnerCenter() {
           formatValue={(value) => money.format(value)}
           centerLabel="Net Sales"
         />
-      </div> : <div className="owner-empty-note" role="status">No sales in {label.toLowerCase()} yet. Sales trend, payment mix and top products appear after the first bill.</div>}
+      </div> : <div className="owner-empty-note" role="status">No sales yet for this period ({label}). Sales trend, payment mix and top products appear after the first bill.</div>}
 
       <div className={hasChartData ? "dashboard-chart-grid" : "dashboard-chart-grid owner-attention-only"} style={{ marginTop: 16 }}>
         {hasChartData ? <HorizontalBarChartCard

@@ -22,3 +22,8 @@ test("duplicate titles: module heading kept for screen readers, breadcrumb only 
   assert.match(read("../src/components/ModuleLayout.jsx"), /<div className="module-heading">/);
   assert.match(read("../src/components/Layout.jsx"), /meta\.crumbs\.length > 1 \|\| meta\.crumbs\[0\] !== meta\.title \?/);
 });
+
+test("the app no longer recreates the legacy built-in snack rows", () => {
+  const src = read("../src/context/ShopContext.jsx");
+  assert.ok(!src.includes("ensure_quick_snacks_v1"));
+});
