@@ -292,21 +292,17 @@ export default function POS(){
 
   function addQuickButton(button){
     if(checkoutPhase!=="EDITING"||busy||postSale)return;
-    const match=resolveQuickButton(regularProducts,quickSnackProducts,button);
+    const match=resolveQuickButton(regularProducts,button);
     if(match.status==="AMBIGUOUS"){
       setSnackMessage(`More than one active product matches ₹${button.price} ${button.label}. Keep only one active.`);
       return;
     }
     if(match.status!=="READY"){
-      setSnackMessage(button.price<=15
-        ?"Quick snacks are not available yet. Refresh after the shop data syncs."
-        :`Add an active product with "${button.keyword}" in its name and selling price ₹${button.price} to use this button.`);
+      setSnackMessage(`Add an active product with "${button.keyword}" in its name and selling price ₹${button.price} to use this button.`);
       return;
     }
     if(add(match.product))setSnackMessage("");
-    else setSnackMessage(match.source==="STOCK"
-      ?"Not added. Check stock, the open shift and checkout status."
-      :"Snack was not added. Verify the current shift and checkout status.");
+    else setSnackMessage("Not added. Check stock, the open shift and checkout status.");
   }
 
   function processBarcode(code){
@@ -1262,7 +1258,7 @@ export default function POS(){
         </div>:null}
 
         <QuickAddButtons
-          items={QUICK_BUTTONS.map((button)=>quickButtonView(regularProducts,quickSnackProducts,button,getStock))}
+          items={QUICK_BUTTONS.map((button)=>quickButtonView(regularProducts,button,getStock))}
           disabled={checkoutPhase!=="EDITING"||busy||Boolean(postSale)}
           message={snackMessage}
           onPress={addQuickButton}
