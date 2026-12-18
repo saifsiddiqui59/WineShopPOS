@@ -126,13 +126,14 @@ export default function Layout() {
           </button>
           <div>
             <h1>{meta.title}</h1>
-            <div className="breadcrumbs">
+            {/* Breadcrumb only when it adds something (not "POS & Billing" under "POS & Billing"). */}
+            {meta.crumbs.length > 1 || meta.crumbs[0] !== meta.title ? <div className="breadcrumbs">
               {meta.crumbs.map((crumb, index) => (
                 <span key={`${crumb}-${index}`}>
                   {index ? <ChevronRight size={13}/> : null}{crumb}
                 </span>
               ))}
-            </div>
+            </div> : null}
           </div>
         </div>
         <div className="topbar-shop-hero"><ShopSelector/></div>

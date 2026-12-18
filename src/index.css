@@ -7555,3 +7555,15 @@ html[data-theme="dark"] .global-phone-setup p { color:#d1d5db; }
 .payroll-advance-form input[type=number]{max-width:130px}
 .payroll-page .link-button{background:none;border:0;padding:0 2px;color:var(--ws-accent);font-weight:600;cursor:pointer;text-decoration:underline}
 .payroll-page .link-button.danger{color:var(--ws-danger)}
+
+/* Owner Center: one short note instead of three empty chart boxes; attention card full width then. */
+.owner-empty-note{margin-top:16px;padding:12px 16px;border:1px solid var(--ws-border);border-radius:10px;background:var(--ws-surface);color:var(--ws-muted);font-size:13px}
+.dashboard-chart-grid.owner-attention-only{grid-template-columns:minmax(0,1fr)!important}
+.dashboard-chart-grid.owner-attention-only .attention-metrics{grid-template-columns:repeat(auto-fit,minmax(180px,1fr))}
+.dashboard-chart-grid.owner-attention-only .attention-card{min-height:0}
+/* Empty charts elsewhere: a slim line instead of a tall dashed box. */
+.chart-empty{min-height:72px!important;border-style:solid!important;font-size:13px}
+
+/* Declutter: the top bar already shows the module name, so the module's own big title and
+   description are kept for screen readers only. Tabs stay right under the top bar. */
+.module-shell > .module-heading{position:absolute!important;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap;margin:0!important;padding:0!important;border:0!important}
