@@ -126,6 +126,13 @@ export function whatsappLink(mobile, text) {
   return `${base}?text=${encodeURIComponent(text)}`;
 }
 
+// mailto: link with the order as the body (opens the owner's mail app; nothing is sent by the server).
+export function emailLink(email, { shopName, group, date }) {
+  const subject = `Purchase order from ${shopName || "our shop"}${date ? ` · ${shortDate(date, true)}` : ""}`;
+  const body = supplierOrderText({ shopName, group, date });
+  return `mailto:${encodeURIComponent(String(email || "").trim())}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+}
+
 function esc(value) {
   return String(value ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 }

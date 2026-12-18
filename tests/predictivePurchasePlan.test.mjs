@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { daysLeftText, draftPoArgs, filterItems, orderWhen, shortDate, supplierOrderHtml, supplierOrderText, supplierOrders, whatsappLink } from "../src/lib/purchasePlan.js";
+import { emailLink, daysLeftText, draftPoArgs, filterItems, orderWhen, shortDate, supplierOrderHtml, supplierOrderText, supplierOrders, whatsappLink } from "../src/lib/purchasePlan.js";
 const read = (p) => fs.readFileSync(new URL(p, import.meta.url), "utf8");
 
 const items = [
@@ -43,6 +43,9 @@ test("supplier order text, WhatsApp link and escaped print view", () => {
   assert.match(text, /Total: 9 cases/);
   assert.match(whatsappLink("98765 43210", "hi"), /^https:\/\/wa\.me\/919876543210\?text=hi$/);
   assert.match(whatsappLink("", "hi"), /^https:\/\/wa\.me\/\?text=hi$/);
+  const mail = emailLink("orders@depot.example", { shopName: "My Shop", group: g, date: "2026-12-19" });
+  assert.match(mail, /^mailto:orders%40depot\.example\?subject=Purchase%20order%20from%20My%20Shop/);
+  assert.ok(decodeURIComponent(mail.split("&body=")[1]).includes("Steady 750 750ml — 7 cases"));
   const html = supplierOrderHtml({ shopName: "<b>Shop</b>", group: g, date: "2026-12-19" });
   assert.ok(!html.includes("<b>Shop</b>") && html.includes("&lt;b&gt;Shop&lt;/b&gt;"));
   assert.ok(html.includes("Fast &lt;180&gt;"));

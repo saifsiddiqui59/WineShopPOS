@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { CalendarDays, ClipboardCopy, FileText, MessageCircle, Printer, RefreshCw } from "lucide-react";
+import { CalendarDays, ClipboardCopy, FileText, Mail, MessageCircle, Printer, RefreshCw } from "lucide-react";
 import { supabase } from "../lib/supabase";
 import { useAuth } from "../context/AuthContext";
 import PageHeader from "../components/ui/PageHeader";
@@ -8,7 +8,7 @@ import LoadingState from "../components/ui/LoadingState";
 import { OwnerQuestions } from "../components/SmartPurchaseAssistant";
 import {
   BUCKET_LABELS, DEMAND_LEVELS, EVENT_TYPES, ORDERABLE, daysLeftText, draftPoArgs, filterItems, levelLabel,
-  money, orderWhen, shortDate, supplierOrderHtml, supplierOrderText, supplierOrders, whatsappLink,
+  emailLink, money, orderWhen, shortDate, supplierOrderHtml, supplierOrderText, supplierOrders, whatsappLink,
 } from "../lib/purchasePlan";
 
 const FILTERS = [
@@ -41,7 +41,7 @@ export default function PurchasePlanner() {
     const [p, e, s, st] = await Promise.all([
       supabase.rpc("predictive_purchase_plan_v1", { p_horizon_days: 90 }),
       supabase.rpc("demand_events_v1", { p_from: null, p_to: null }),
-      supabase.from("suppliers").select("id,supplier_name,lead_time_days,active").order("supplier_name"),
+      supabase.from("suppliers").select("id,supplier_name,lead_time_days,active,email,mobile").order("supplier_name"),
       supabase.rpc("purchase_plan_settings_v1"),
     ]);
     setLoading(false);
@@ -101,6 +101,14 @@ export default function PurchasePlanner() {
     const text = supplierOrderText({ shopName: profile?.shop_name, group, date: plan?.generated_on });
     try { await navigator.clipboard.writeText(text); say(true, `Order for ${group.supplierName} copied.`); }
     catch { say(false, "Copy is blocked by the browser. Use Print or WhatsApp instead."); }
+  }
+
+  function supplierEmail(group) {
+    return suppliers.find((s) => s.id === group.supplierId)?.email || "";
+  }
+
+  function emailOrder(group) {
+    window.location.href = emailLink(supplierEmail(group), { shopName: profile?.shop_name, group, date: plan?.generated_on });
   }
 
   function shareOrder(group) {
@@ -211,6 +219,7 @@ export default function PurchasePlanner() {
           <div className="button-row">
             <button type="button" className="primary-button" disabled={busy || !g.supplierId} onClick={() => createPo(g)}>Create draft PO</button>
             <button type="button" className="secondary-button" onClick={() => shareOrder(g)}><MessageCircle size={15}/> WhatsApp</button>
+            <button type="button" className="secondary-button" onClick={() => emailOrder(g)} title={supplierEmail(g) ? `Email ${supplierEmail(g)}` : "No email saved for this supplier; your mail app opens without a recipient"}><Mail size={15}/> Email</button>
             <button type="button" className="secondary-button" onClick={() => printOrder(g)}><Printer size={15}/> Print / PDF</button>
             <button type="button" className="secondary-button" onClick={() => copyOrder(g)}><ClipboardCopy size={15}/> Copy</button>
             {!g.supplierId ? <small className="muted-text">No purchase history with a supplier yet. Receive stock once from a supplier, or order these manually in Procurement.</small> : null}
