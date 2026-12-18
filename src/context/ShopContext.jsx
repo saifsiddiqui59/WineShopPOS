@@ -6,7 +6,7 @@ import { useSaaS } from "./SaaSContext";
 import { listOfflineSales, queueOfflineSale, removeOfflineSale, setOfflineSaleStatus } from "../lib/offlineQueue";
 import { productImageUrl, removeProductImage, uploadProductImage } from "../lib/productImages";
 import { purchaseIdentityIssues } from "../lib/purchaseIdentity";
-import { isQuickSnack, SNACK_PRICES } from "../lib/posQuickSnacks.js";
+import { isQuickSnack } from "../lib/posQuickSnacks.js";
 import { getTerminalId, nextTerminalSequence } from "../lib/terminalIdentity";
 
 const ShopContext = createContext(null);
@@ -148,14 +148,9 @@ export function ShopProvider({ children }) {
         supabase.from("inventory").select("product_id,quantity,reserved_quantity"),
         supabase.rpc("get_product_images"),
       ]);
-      let productsResult=initialProductsResult;
-      if(!productsResult.error&&Array.isArray(productsResult.data)&&SNACK_PRICES.some(price=>!productsResult.data.some(row=>row.sku==="WSP-SNACK-"+price))){
-        const ensured=await supabase.rpc("ensure_quick_snacks_v1");
-        if(!ensured.error){
-          const refreshed=await supabase.rpc("get_products");
-          if(!refreshed.error&&Array.isArray(refreshed.data))productsResult=refreshed;
-        }
-      }
+      // The old built-in "Snacks Rs10/Rs15" rows are no longer recreated here: Quick Add bills real stocked
+      // products (posQuickSnacks.resolveQuickButton), and the legacy rows were switched off on 2026-12-19.
+      const productsResult=initialProductsResult;
       for (const r of [categoriesResult, suppliersResult, productsResult, inventoryResult, productImagesResult]) if (r.error) throw r.error;
       const imagePathById = Object.fromEntries(
         (productImagesResult.data || []).map((row) => [row.product_id, row.image_path || ""]),
