@@ -7567,3 +7567,16 @@ html[data-theme="dark"] .global-phone-setup p { color:#d1d5db; }
 /* Declutter: the top bar already shows the module name, so the module's own big title and
    description are kept for screen readers only. Tabs stay right under the top bar. */
 .module-shell > .module-heading{position:absolute!important;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap;margin:0!important;padding:0!important;border:0!important}
+
+/* High-priority shop alerts (owner bell) */
+.topbar-actions .shop-alert-host{margin-right:8px}
+.shop-alert-bell.is-hot{border-color:var(--ws-danger);color:var(--ws-danger);animation:shop-alert-pulse 2s ease-in-out 3}
+@keyframes shop-alert-pulse{0%,100%{box-shadow:0 0 0 0 transparent}50%{box-shadow:0 0 0 5px color-mix(in srgb,var(--ws-danger) 25%,transparent)}}
+@media (prefers-reduced-motion:reduce){.shop-alert-bell.is-hot{animation:none}}
+.shop-alert-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+.shop-alert-list{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.shop-alert-list button{width:100%;text-align:left;display:grid;gap:2px;padding:10px;border:1px solid var(--ws-border);border-left:3px solid var(--ws-danger);border-radius:10px;background:var(--ws-surface);color:var(--ws-text);cursor:pointer}
+.shop-alert-list li.is-seen button{border-left-color:var(--ws-border);opacity:.8}
+.shop-alert-list small{color:var(--ws-muted)}
+.shop-alert-tag{font-size:10px;font-weight:800;color:var(--ws-danger)}
+.shop-alert-seen{margin-top:10px;width:100%}
