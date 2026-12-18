@@ -61,6 +61,7 @@ export const MODULE_TABS = {
     { path: "/owner", label: "Overview", roles: ["ADMIN"], tier: "PRO" },
     { path: "/owner/profit", label: "Profit Intelligence", roles: ["ADMIN"], tier: "PRO" },
     { path: "/owner/invoice-profit", label: "Invoice Profit", roles: ["ADMIN"], tier: "PRO" },
+    { path: "/owner/payroll", label: "Payroll", roles: ["ADMIN"] },
     { path: "/owner/exceptions", label: "Loss & Exceptions", roles: ["ADMIN"], tier: "PRO" },
     { path: "/owner/ask", label: "Ask WineShopPOS", roles: ["ADMIN"], tier: "PRO" },
     { path: "/owner/recommendations", label: "Recommendations", roles: ["ADMIN"], tier: "PLUS" },
