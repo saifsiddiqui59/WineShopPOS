@@ -1,15 +1,16 @@
 name: WineShopPOS Azure cost sync
 
-# Reads the real Azure bill (Cost Management, actual cost per service) with keyless OIDC (shared read-only billing app). This repository is PUBLIC, so the log never prints amounts.
-# Stage 1 (this file): probe only - confirms the login can read cost data and lists service names.
+# Daily: reads the real Azure bill (Cost Management, actual cost per resource) for this month and last
+# month, keeps only the `wineshoppos` resource group, and saves it as shared infrastructure cost that the
+# database splits per shop by real usage (see scripts/ops/azure_cost_lines.py).
+# Azure login: shared read-only billing app "Azure-Cost-Hub-Reader" (keyless OIDC).
+# Saving: Edge Function `azure-cost-ingest`, which accepts only GitHub's signed token for this exact
+# repository / branch / environment / workflow. No stored secrets. The log never prints amounts.
 
 on:
-  workflow_dispatch:
-    inputs:
-      month:
-        description: "Month to read (YYYY-MM). Empty = current month."
-        required: false
-        default: ""
+  schedule:
+    - cron: "17 3 * * *" # 08:47 IST daily
+  workflow_dispatch: {}
 
 permissions:
   id-token: write
@@ -21,12 +22,16 @@ concurrency:
 
 jobs:
   cost:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     environment: wineshoppos-deploy
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
-      # Shared billing reader app "Azure-Cost-Hub-Reader" (read-only cost access). The client ID is a public
-      # identifier, not a secret. The release login (WineShopPOS-GitHub-Deploy) stays upload-only.
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      # Client ID is a public identifier of the read-only billing app, not a secret.
       - name: Azure login (OIDC, no stored keys)
         uses: azure/login@v2
         with:
@@ -34,59 +39,61 @@ jobs:
           tenant-id: ${{ secrets.AZURE_TENANT_ID }}
           subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
 
-      - name: Read actual cost by service (no amounts printed)
+      - name: Read actual cost and save per shop (no amounts printed)
         shell: bash
-        env:
-          MONTH_INPUT: ${{ github.event.inputs.month }}
         run: |
           set -euo pipefail
           SUB=$(az account show --query id -o tsv)
-          MONTH="${MONTH_INPUT:-$(date -u +%Y-%m)}"
-          [[ "$MONTH" =~ ^[0-9]{4}-[0-9]{2}$ ]] || { echo "::error::month must be YYYY-MM"; exit 1; }
-          FROM="${MONTH}-01T00:00:00Z"
-          TO=$(date -u -d "${MONTH}-01 +1 month -1 day" +%Y-%m-%dT23:59:59Z)
-          cat > body.json <<JSON
+          THIS=$(TZ=Asia/Kolkata date +%Y-%m)
+          LAST=$(TZ=Asia/Kolkata date -d "$THIS-01 -1 month" +%Y-%m)
+          echo '{"months":[]}' > payload.json
+          for MONTH in "$LAST" "$THIS"; do
+            FROM="${MONTH}-01T00:00:00Z"
+            TO=$(date -u -d "${MONTH}-01 +1 month -1 day" +%Y-%m-%dT23:59:59Z)
+            cat > body.json <<JSON
           {"type":"ActualCost","timeframe":"Custom","timePeriod":{"from":"$FROM","to":"$TO"},
            "dataset":{"granularity":"None","aggregation":{"totalCost":{"name":"Cost","function":"Sum"}},
            "grouping":[{"type":"Dimension","name":"ServiceName"},{"type":"Dimension","name":"ResourceGroupName"},{"type":"Dimension","name":"ResourceId"}]}}
           JSON
-          # Cost Management throttles (HTTP 429) easily; retry with growing waits.
-          ok=0
-          for attempt in 1 2 3 4 5 6; do
-            if az rest --method post \
-                --url "https://management.azure.com/subscriptions/$SUB/providers/Microsoft.CostManagement/query?api-version=2023-11-01" \
-                --body @body.json > cost.json 2> err.txt; then ok=1; break; fi
-            grep -qi "429\|Too many requests" err.txt || break
-            echo "throttled (attempt $attempt), waiting"; sleep $((attempt * 20))
-          done
-          if [ "$ok" != "1" ]; then
-            if grep -qi "AuthorizationFailed\|does not have authorization\|RBACAccessDenied\|403" err.txt; then
-              echo "COST_READ=DENIED"
-              # Azure's reason, with every GUID hidden (this log may be public).
-              sed -E 's/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}/<id>/g' err.txt | grep -oiE "(code\"?:\"?[A-Za-z]+|does not have authorization[^.]*|scope '[^']*')" | head -4
-              echo "subscription_name: $(az account show --query name -o tsv)"
-              echo "::warning::The deploy identity cannot read Azure cost data. Grant it the 'Cost Management Reader' role on the subscription."
-            else
-              echo "COST_READ=ERROR"; sed -E 's/[0-9a-f]{8}-[0-9a-f-]{27}/<id>/g' err.txt | head -5
+            ok=0
+            for attempt in 1 2 3 4 5 6; do
+              if az rest --method post \
+                  --url "https://management.azure.com/subscriptions/$SUB/providers/Microsoft.CostManagement/query?api-version=2023-11-01" \
+                  --body @body.json > cost.json 2> err.txt; then ok=1; break; fi
+              grep -qi "429\|Too many requests" err.txt || break
+              echo "throttled (attempt $attempt), waiting"; sleep $((attempt * 20))
+            done
+            if [ "$ok" != "1" ]; then
+              echo "::error::Could not read Azure cost for $MONTH"
+              sed -E 's/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}/<id>/g' err.txt | grep -oiE "(code\"?:\"?[A-Za-z]+|does not have authorization[^.]*)" | head -3 || true
+              exit 1
             fi
-            exit 0
-          fi
-          python3 - <<'PY'
-          import json
-          d = json.load(open("cost.json"))
-          cols = [c["name"] for c in d["properties"]["columns"]]
-          rows = d["properties"]["rows"]
-          si = cols.index("ServiceName"); ci = [c.lower() for c in cols].index("currency") if "Currency" in cols else None
-          print("COST_READ=OK")
-          print("rows:", len(rows))
-          print("columns:", cols)
-          print("services:", sorted({r[si] for r in rows}))
-          gi = cols.index("ResourceGroupName")
-          pairs = sorted({(str(r[gi] or "").lower(), r[si]) for r in rows})
-          ri = cols.index("ResourceId")
-          for r in rows:
-              g = str(r[gi] or "").lower()
-              if g == "wineshoppos" or g.startswith("flex-"):
-                  print("resource:", g[:20], "|", r[si], "|", str(r[ri]).rsplit("/", 1)[-1])
-          if ci is not None: print("currency:", sorted({r[ci] for r in rows}))
+            python3 -c "import json;r=json.load(open('cost.json'));c=[x['name'] for x in r['properties']['columns']];cur={row[c.index('Currency')] for row in r['properties']['rows']} if 'Currency' in c else set();assert cur<= {'INR'}, 'Expected INR, got '+','.join(sorted(cur))"
+            python3 scripts/ops/azure_cost_lines.py cost.json > lines.json
+            python3 - "$MONTH" <<'PY'
+          import json, sys
+          p = json.load(open("payload.json")); lines = json.load(open("lines.json"))["lines"]
+          p["months"].append({"month": sys.argv[1] + "-01", "lines": lines})
+          json.dump(p, open("payload.json", "w"))
+          print(f"{sys.argv[1]}: {len(lines)} WineShopPOS cost lines")
           PY
+            sleep 5
+          done
+          # GitHub's signed identity token for the ingest function (audience must match).
+          TOKEN=$(curl -fsS -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=wineshoppos-cost-ingest" | python3 -c "import json,sys;print(json.load(sys.stdin)['value'])")
+          echo "::add-mask::$TOKEN"
+          code=$(curl -sS -o result.json -w '%{http_code}' -X POST \
+            -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+            --data @payload.json "https://uiurgplnsgmawvxhjzzp.supabase.co/functions/v1/azure-cost-ingest")
+          python3 - "$code" <<'PY'
+          import json, sys
+          code = sys.argv[1]
+          try: r = json.load(open("result.json"))
+          except Exception: r = {}
+          if code != "200" or not r.get("ok"):
+              print(f"::error::Saving failed (HTTP {code}): {r.get('error', 'no detail')}"); sys.exit(1)
+          for m in r["results"]:
+              print(f"saved {m['month']}: inserted={m['inserted']} unchanged={m['unchanged']} voided={m['voided']} skipped={m['skipped']}")
+          PY
+          rm -f cost.json lines.json payload.json result.json body.json err.txt
