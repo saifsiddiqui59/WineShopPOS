@@ -74,3 +74,31 @@ export function indiaPeriodLabel(preset, from, to) {
       return from === to ? String(from || "") : `${from || ""} → ${to || ""}`;
   }
 }
+
+// The period to compare against: for month-to-date, the same days of the previous month; otherwise the
+// same number of days immediately before. Returns { from, to, label }.
+export function previousPeriod(preset, from, to) {
+  if (!from || !to) return null;
+  const days = Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86400000) + 1;
+  if (!(days > 0)) return null;
+  if (preset === "MTD") {
+    const [y, m] = from.split("-").map(Number);
+    const prevStart = new Date(Date.UTC(m === 1 ? y - 1 : y, m === 1 ? 11 : m - 2, 1));
+    const prevMonthEnd = new Date(Date.UTC(y, m - 1, 0));
+    const start = prevStart.toISOString().slice(0, 10);
+    const end = shiftDateKey(start, days - 1);
+    const lastDay = prevMonthEnd.toISOString().slice(0, 10);
+    return { from: start, to: end > lastDay ? lastDay : end, label: "same days last month" };
+  }
+  const prevTo = shiftDateKey(from, -1);
+  const label = preset === "TODAY" ? "yesterday" : preset === "YESTERDAY" ? "day before" : `previous ${days} days`;
+  return { from: shiftDateKey(prevTo, -(days - 1)), to: prevTo, label };
+}
+
+// Percentage change for a card. null when there is nothing fair to compare (previous was zero).
+export function percentChange(current, previous) {
+  const c = Number(current) || 0;
+  const p = Number(previous) || 0;
+  if (p === 0) return null;
+  return Math.round(((c - p) / Math.abs(p)) * 1000) / 10;
+}
