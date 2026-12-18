@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { CalendarDays } from "lucide-react";
 import { supabase } from "../lib/supabase";
 import { useAuth } from "../context/AuthContext";
-import { DEMAND_LEVELS, levelLabel, money, noRecentSales, shortDate } from "../lib/purchasePlan";
+import { DEMAND_LEVELS, ensureCalendarSeeded, levelLabel, money, noRecentSales, shortDate } from "../lib/purchasePlan";
 
 export function OwnerQuestions({ questions, canAnswer, onAnswer, busy }) {
   if (!questions?.length) return null;
@@ -31,9 +31,16 @@ export default function SmartPurchaseAssistant() {
   const [note, setNote] = useState("");
 
   const load = useCallback(async () => {
+    await ensureCalendarSeeded({ shopId: profile?.shop_id, isAdmin, hasEvents: false,
+      seedFn: async () => {
+        const existing = await supabase.rpc("demand_events_v1", { p_from: null, p_to: null });
+        if (existing.error) return existing;
+        if ((existing.data || []).length) return { error: null };
+        return supabase.rpc("seed_demand_calendar_v1");
+      } });
     const { data, error } = await supabase.rpc("predictive_purchase_plan_v1", { p_horizon_days: 90 });
     if (!error) setPlan(data || null);
-  }, []);
+  }, [isAdmin, profile?.shop_id]);
   useEffect(() => { void load(); }, [load]);
 
   async function answer(q, level) {

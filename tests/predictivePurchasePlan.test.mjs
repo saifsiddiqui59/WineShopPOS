@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { emailLink, noRecentSales, daysLeftText, draftPoArgs, filterItems, orderWhen, shortDate, supplierOrderHtml, supplierOrderText, supplierOrders, whatsappLink } from "../src/lib/purchasePlan.js";
+import { ensureCalendarSeeded, emailLink, noRecentSales, daysLeftText, draftPoArgs, filterItems, orderWhen, shortDate, supplierOrderHtml, supplierOrderText, supplierOrders, whatsappLink } from "../src/lib/purchasePlan.js";
 const read = (p) => fs.readFileSync(new URL(p, import.meta.url), "utf8");
 
 const items = [
@@ -73,4 +73,15 @@ test("migration is additive and locked down", () => {
   assert.match(sql, /revoke all on table public\.shop_demand_events from public, anon, authenticated/);
   assert.match(sql, /quick_snack_price is null/);
   assert.match(sql, /status<>'VOID'/);
+});
+
+test("India calendar is added once per shop, only for the owner", async () => {
+  const mem = new Map(); const storage = { getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, v) };
+  let calls = 0; const seedFn = async () => { calls += 1; return { error: null }; };
+  assert.equal(await ensureCalendarSeeded({ shopId: "s", isAdmin: false, seedFn, storage }), false);
+  assert.equal(await ensureCalendarSeeded({ shopId: "s", isAdmin: true, seedFn, storage }), true);
+  assert.equal(await ensureCalendarSeeded({ shopId: "s", isAdmin: true, seedFn, storage }), false, "not twice");
+  assert.equal(calls, 1);
+  assert.equal(await ensureCalendarSeeded({ shopId: "t", isAdmin: true, seedFn: async () => ({ error: { message: "x" } }), storage }), false);
+  assert.equal(mem.has("wsp-demand-calendar-seeded-v1:t"), false, "failed seed retried next time");
 });

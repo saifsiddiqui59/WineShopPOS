@@ -7,7 +7,7 @@ import EmptyState from "../components/ui/EmptyState";
 import LoadingState from "../components/ui/LoadingState";
 import { OwnerQuestions } from "../components/SmartPurchaseAssistant";
 import {
-  BUCKET_LABELS, DEMAND_LEVELS, noRecentSales, EVENT_TYPES, ORDERABLE, daysLeftText, draftPoArgs, filterItems, levelLabel,
+  BUCKET_LABELS, DEMAND_LEVELS, ensureCalendarSeeded, noRecentSales, EVENT_TYPES, ORDERABLE, daysLeftText, draftPoArgs, filterItems, levelLabel,
   emailLink, money, orderWhen, shortDate, supplierOrderHtml, supplierOrderText, supplierOrders, whatsappLink,
 } from "../lib/purchasePlan";
 
@@ -38,6 +38,13 @@ export default function PurchasePlanner() {
 
   const load = useCallback(async () => {
     setLoading(true);
+    await ensureCalendarSeeded({ shopId: profile?.shop_id, isAdmin, hasEvents: false,
+      seedFn: async () => {
+        const existing = await supabase.rpc("demand_events_v1", { p_from: null, p_to: null });
+        if (existing.error) return existing;
+        if ((existing.data || []).length) return { error: null };
+        return supabase.rpc("seed_demand_calendar_v1");
+      } });
     const [p, e, s, st] = await Promise.all([
       supabase.rpc("predictive_purchase_plan_v1", { p_horizon_days: 90 }),
       supabase.rpc("demand_events_v1", { p_from: null, p_to: null }),
@@ -53,7 +60,7 @@ export default function PurchasePlanner() {
     const items = Array.isArray(p.data?.items) ? p.data.items : [];
     setSelected(new Set(items.filter((it) => ORDERABLE.includes(it.bucket) && Number(it.order_cases) > 0).map((it) => it.product_id)));
     setCases({});
-  }, []);
+  }, [isAdmin, profile?.shop_id]);
 
   useEffect(() => { void load(); }, [load]);
 
