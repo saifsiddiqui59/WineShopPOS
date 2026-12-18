@@ -14,6 +14,7 @@ import "./masterConsolidation.css";
 import "./aiOwnerAssistant.css";
 import "./globalError.css";
 import "./v4MobileProdHotfix.css";
+import "./screenFit.css"; // large-monitor fit; keep before wineshopTheme.css
 import "./wineshopTheme.css"; // keep LAST: re-points --ws-* colours (ivory/burgundy theme)
 
 // V5_PREVIEW_SERVICE_WORKER_ISOLATION
