@@ -6,6 +6,7 @@ import { useAuth } from "../context/AuthContext";
 import PageHeader from "../components/ui/PageHeader";
 import StatusBadge from "../components/ui/StatusBadge";
 import EmptyState from "../components/ui/EmptyState";
+import { requireUserList } from "../lib/adminData.js";
 
 export default function Users() {
   const { profile } = useAuth();
@@ -24,7 +25,7 @@ export default function Users() {
 
   async function loadUsers() {
     if (!isAdmin) return;
-    try { const data = await callFunction({ action: "list" }); setUsers(data.users || []); }
+    try { const data = await callFunction({ action: "list" }); setUsers(requireUserList(data)); }
     catch (error) { setMessage(error.message || "Unable to load users."); }
   }
 

@@ -9,6 +9,7 @@ on:
       - "src/pages/bottle-vortex-lite.js"
       - "src/pages/LoginBrandOrbit.jsx"
       - "public/login-brands/packshots/atlas.webp"
+      - "src/lib/adminData.js"
   workflow_dispatch:
 
 permissions:
@@ -47,6 +48,9 @@ jobs:
       - name: Recover public PROD config, build and back up existing Azure index
         shell: bash
         run: bash scripts/ops/wsp-prod-login-prepare.sh
+
+      - name: Verify admin Settings hotfix regression tests before deployment
+        run: node --test tests/adminSettingsDataGuards.test.mjs
 
       - name: Store rollback artifact BEFORE any cloud overwrite
         uses: actions/upload-artifact@v4

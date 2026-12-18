@@ -75,6 +75,19 @@ test.describe("authenticated read-only smoke",()=>{
     await expect(page.getByRole("heading",{name:"Scanner Test & Settings",level:2,exact:true})).toBeVisible();
   });
 
+  test("Admin navigation and shop settings open without application errors",async({page})=>{
+    test.skip(!expectAdmin,"Set E2E_EXPECT_ADMIN=1 for an ADMIN test account.");
+    const errors=[];
+    page.on("pageerror",error=>errors.push(error.message));
+    await page.getByRole("navigation",{name:"Main navigation"}).getByRole("link",{name:"Settings & Admin"}).click();
+    await expect(page.getByRole("heading",{name:"Users & Roles",exact:true})).toBeVisible();
+    await page.getByRole("link",{name:"Shop Settings",exact:true}).click();
+    await expect(page.getByRole("heading",{name:"Shop Settings",exact:true})).toBeVisible();
+    await expect(page.getByRole("button",{name:"Save Shop Settings"})).toBeVisible();
+    await expect(page.getByText("Cannot read properties of undefined",{exact:false})).toHaveCount(0);
+    expect(errors).toEqual([]);
+  });
+
   test("Admin Product Cleanup opens without deletion",async({page})=>{
     test.skip(!expectAdmin,"Set E2E_EXPECT_ADMIN=1 for an ADMIN test account.");
     await page.goto("./#/admin/product-cleanup");

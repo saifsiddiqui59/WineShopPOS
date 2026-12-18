@@ -4,6 +4,7 @@ import { useAuth } from "../context/AuthContext";
 import { useShop } from "../context/ShopContext";
 import PageHeader from "../components/ui/PageHeader";
 import LoadingState from "../components/ui/LoadingState";
+import { loadedCount } from "../lib/adminData.js";
 
 const emptyForm = {
   shopName: "", shopSlug: "", storeAddress: "", storePhone: "", taxRegistrationNumber: "",
@@ -249,7 +250,7 @@ export default function Settings() {
       </section> : null}
 
       <div className="settings-action-bar">
-        <div><strong>{products.length}</strong> products · <strong>{sales.length}</strong> sales loaded · <strong>{purchases.length}</strong> purchases loaded</div>
+        <div><strong>{loadedCount(products)}</strong> products · <strong>{loadedCount(sales)}</strong> sales loaded · <strong>{loadedCount(purchases)}</strong> purchases loaded</div>
         <div className="button-row"><button type="button" className="secondary-button" onClick={refreshAll}>Refresh Cloud Data</button><button type="button" className="secondary-button" onClick={exportSnapshot}>Export JSON Snapshot</button><button className="primary-button" disabled={busy}>{busy ? "Saving..." : "Save Shop Settings"}</button></div>
       </div>
     </form>
