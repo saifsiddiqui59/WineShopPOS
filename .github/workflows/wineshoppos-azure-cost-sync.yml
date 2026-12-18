@@ -62,6 +62,9 @@ jobs:
           if [ "$ok" != "1" ]; then
             if grep -qi "AuthorizationFailed\|does not have authorization\|RBACAccessDenied\|403" err.txt; then
               echo "COST_READ=DENIED"
+              # Azure's reason, with every GUID hidden (this log may be public).
+              sed -E 's/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}/<id>/g' err.txt | grep -oiE "(code\"?:\"?[A-Za-z]+|does not have authorization[^.]*|scope '[^']*')" | head -4
+              echo "subscription_name: $(az account show --query name -o tsv)"
               echo "::warning::The deploy identity cannot read Azure cost data. Grant it the 'Cost Management Reader' role on the subscription."
             else
               echo "COST_READ=ERROR"; sed -E 's/[0-9a-f]{8}-[0-9a-f-]{27}/<id>/g' err.txt | head -5
