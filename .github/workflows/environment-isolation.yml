@@ -45,22 +45,14 @@ jobs:
           # Legacy shell executors are allowed to retain historical refs only when protected by the branch guard marker.
           while IFS= read -r file; do
             if grep -q "$WRONG" "$file" && ! grep -q "WSP_ENV_ISOLATION_GUARD_V1" "$file"; then
-              # This historical cross-environment shutdown script is main-only,
-              # has an exact repository/SHA guard, and mentions Supabase only in
-              # informational echo statements. Verify that contract explicitly.
+              # Verify the exact existing main-only shutdown guard; Supabase refs
+              # in this script are permitted solely as informational log lines.
               if [[ "$file" == "scripts/ops/wsp-all-env-low-cost-stop-ci.sh" ]] &&
                  grep -Fxq '[[ "$GITHUB_REPOSITORY" == "saifsiddiqui59/WineShopPOS" ]] || exit 10' "$file" &&
                  grep -Fxq '[[ "$GITHUB_REF" == "refs/heads/main" ]] || exit 11' "$file" &&
                  grep -Fxq '[[ "$GITHUB_SHA" == "$(git rev-parse HEAD)" ]] || exit 12' "$file" &&
-                 ! grep -F "$WRONG" "$file" | grep -vE '^echo "SUPABASE (PROD|DEV) [a-z0-9]+: UNTOUCHED"
-              exit 1
-            fi
-          done < <(git ls-files '*.sh')
-
-          BRANCH_NAME="$BRANCH" VITE_SUPABASE_URL="https://${EXPECTED}.supabase.co" SUPABASE_PROJECT_ID="$EXPECTED" \
-            node scripts/supabase-environment-policy.mjs
-; then
-                echo "Verified existing main-only shutdown guard and informational ref: $file"
+                 ! grep -F "$WRONG" "$file" | grep -vE '^echo "SUPABASE (PROD|DEV) [a-z0-9]+: UNTOUCHED"$'; then
+                echo "Verified main-only shutdown guard and informational ref: $file"
                 continue
               fi
               echo "ENVIRONMENT_ISOLATION_BLOCKED: $file contains wrong-environment ref without branch guard"
