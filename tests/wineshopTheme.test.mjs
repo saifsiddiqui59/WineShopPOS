@@ -102,3 +102,16 @@ test("dark mode's black surfaces are left alone (no sidebar/topbar/page backgrou
 test("the new test file is part of the CI node test list", () => {
   assert.ok(read("../.github/workflows/wineshoppos-source-safety.yml").includes("tests/wineshopTheme.test.mjs"));
 });
+
+test("large-screen fit only applies at 1700px and wider, and loads before the theme", () => {
+  const fit = read("../src/screenFit.css").replace(/\/\*[\s\S]*?\*\//g, "");
+  const queries = [...fit.matchAll(/@media\s*\(([^)]*)\)/g)].map((m) => m[1].replace(/\s/g, ""));
+  assert.ok(queries.length >= 2);
+  for (const q of queries) {
+    const m = q.match(/^min-width:(\d+)px$/);
+    assert.ok(m && Number(m[1]) >= 1700, `unexpected query ${q}`);
+  }
+  assert.equal(fit.replace(/@media[^{]*\{[^{}]*\{[^}]*\}\s*\}/g, "").trim(), "", "every rule sits inside a large-screen query");
+  const imports = [...main.matchAll(/^import\s+"\.\/([^"]+\.css)"/gm)].map((m) => m[1]);
+  assert.equal(imports.indexOf("screenFit.css"), imports.length - 2);
+});
