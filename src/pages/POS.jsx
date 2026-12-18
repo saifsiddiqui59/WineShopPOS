@@ -8,7 +8,8 @@ import { probeBackendConnectivity } from "../lib/connectivity";
 import { getTerminalId } from "../lib/terminalIdentity";
 import { findProductByBarcode, normalizeBarcode } from "../lib/barcode";
 import { getReceiptAutoPrint, setReceiptAutoPrint } from "../lib/receiptPrintPreference";
-import { SNACK_PRICES, resolveSnackProduct, isQuickSnack } from "../lib/posQuickSnacks.js";
+import { QUICK_BUTTONS, quickButtonView, resolveQuickButton, isQuickSnack } from "../lib/posQuickSnacks.js";
+import QuickAddButtons from "../components/QuickAddButtons";
 import ProductThumb from "../components/ui/ProductThumb";
 import ShiftRequiredDialog from "../components/ui/ShiftRequiredDialog";
 import MobileBarcodeScanner from "../components/MobileBarcodeScanner";
@@ -287,15 +288,23 @@ export default function POS(){
     return true;
   }
 
-  function addQuickSnack(price){
+  function addQuickButton(button){
     if(checkoutPhase!=="EDITING"||busy||postSale)return;
-    const match=resolveSnackProduct(quickSnackProducts,price);
+    const match=resolveQuickButton(regularProducts,quickSnackProducts,button);
+    if(match.status==="AMBIGUOUS"){
+      setSnackMessage(`More than one active product matches ₹${button.price} ${button.label}. Keep only one active.`);
+      return;
+    }
     if(match.status!=="READY"){
-      setSnackMessage("Quick snacks are not available yet. Refresh after the shop data syncs.");
+      setSnackMessage(button.price<=15
+        ?"Quick snacks are not available yet. Refresh after the shop data syncs."
+        :`Add an active product with "${button.keyword}" in its name and selling price ₹${button.price} to use this button.`);
       return;
     }
     if(add(match.product))setSnackMessage("");
-    else setSnackMessage("Snack was not added. Verify the current shift and checkout status.");
+    else setSnackMessage(match.source==="STOCK"
+      ?"Not added. Check stock, the open shift and checkout status."
+      :"Snack was not added. Verify the current shift and checkout status.");
   }
 
   function processBarcode(code){
@@ -1198,14 +1207,12 @@ export default function POS(){
           <div><span>Gift Voucher</span><b>{money.format(quote.gift_voucher_used||0)}</b></div>
         </div>:null}
 
-        <section aria-label="Quick snacks" style={{padding:"10px 0",borderTop:"1px solid var(--border, #666)"}}>
-          <strong style={{display:"block",marginBottom:6}}>Quick Snacks</strong>
-          <div className="pos-v5h-payment-methods" style={{gridTemplateColumns:"repeat(2,minmax(0,1fr))"}}>
-            {SNACK_PRICES.map(price=><button key={price} type="button" className="pos-v5h-payment-button" aria-label={`Add ₹${price} snack`} onClick={()=>addQuickSnack(price)} disabled={checkoutPhase!=="EDITING"||busy||Boolean(postSale)}>+ ₹{price}</button>)}
-          </div>
-          {snackMessage?<div role="status" className="muted-text" style={{marginTop:6}}>{snackMessage}</div>:null}
-          <small className="muted-text">No inventory tracking</small>
-        </section>
+        <QuickAddButtons
+          items={QUICK_BUTTONS.map((button)=>quickButtonView(regularProducts,quickSnackProducts,button,getStock))}
+          disabled={checkoutPhase!=="EDITING"||busy||Boolean(postSale)}
+          message={snackMessage}
+          onPress={addQuickButton}
+        />
 
         <div className="pos-v5h-payment">
           <div className="pos-v5h-due"><span>AMOUNT TO COLLECT</span><strong>{money.format(finalDue)}</strong></div>
