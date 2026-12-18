@@ -6,20 +6,20 @@ import { useAuth } from "../context/AuthContext";
 import PageHeader from "../components/ui/PageHeader";
 import StatusBadge from "../components/ui/StatusBadge";
 import EmptyState from "../components/ui/EmptyState";
-import { requireUserList } from "../lib/adminData.js";
+import { requireUserList, shopUserErrorMessage } from "../lib/adminData.js";
 
 export default function Users() {
   const { profile } = useAuth();
   const [users, setUsers] = useState([]);
   const [message, setMessage] = useState("");
   const [busyId, setBusyId] = useState("");
+  const [creating, setCreating] = useState(false);
   const [form, setForm] = useState({ fullName: "", email: "", password: "", role: "CASHIER" });
   const isAdmin = profile?.role === "ADMIN";
 
   async function callFunction(body) {
     const { data, error } = await supabase.functions.invoke("manage-shop-users", { body });
-    if (error) throw error;
-    if (!data?.ok) throw new Error(data?.message || "Operation failed");
+    if (error || !data?.ok) throw new Error(await shopUserErrorMessage(error, data));
     return data;
   }
 
@@ -32,12 +32,15 @@ export default function Users() {
   useEffect(() => { loadUsers(); }, [isAdmin]);
 
   async function createUser(event) {
-    event.preventDefault(); setMessage("");
+    event.preventDefault();
+    if (creating) return;
+    setCreating(true); setMessage("");
     try {
       await callFunction({ action: "create", fullName: form.fullName, email: form.email, password: form.password, role: form.role });
       setForm({ fullName: "", email: "", password: "", role: "CASHIER" });
       setMessage("User created successfully."); await loadUsers();
     } catch (error) { setMessage(error.message || "Unable to create user."); }
+    finally { setCreating(false); }
   }
 
   async function setActive(userId, active) {
@@ -68,7 +71,7 @@ export default function Users() {
           <label>Temporary Password<input type="password" required minLength="8" value={form.password} onChange={(e)=>setForm({...form,password:e.target.value})}/></label>
           <label>Role<select value={form.role} onChange={(e)=>setForm({...form,role:e.target.value})}><option value="CASHIER">Cashier</option><option value="MANAGER">Manager</option></select></label>
         </div>
-        <button className="primary-button">Create User</button>
+        <button className="primary-button" disabled={creating}>{creating ? "Creating user…" : "Create User"}</button>
       </form>
       <section className="panel settings-section">
         <div className="settings-section-heading"><div><h3>Role Principle</h3><p>Give each user the least access needed for their job.</p></div></div>
