@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { CalendarDays } from "lucide-react";
 import { supabase } from "../lib/supabase";
 import { useAuth } from "../context/AuthContext";
-import { DEMAND_LEVELS, levelLabel, money, shortDate } from "../lib/purchasePlan";
+import { DEMAND_LEVELS, levelLabel, money, noRecentSales, shortDate } from "../lib/purchasePlan";
 
 export function OwnerQuestions({ questions, canAnswer, onAnswer, busy }) {
   if (!questions?.length) return null;
@@ -53,7 +53,8 @@ export default function SmartPurchaseAssistant() {
 
   return <section className="panel smart-purchase-assistant">
     <div className="section-row"><h3>Smart Purchase Assistant</h3><Link to="/purchasing/planner">Open purchase plan</Link></div>
-    {nothing ? <p className="muted-text">Nothing needs ordering in the next 14 days.</p> : <div className="spa-counts">
+    {noRecentSales(plan.items) ? <p className="muted-text">No sales billed in the last 30 days yet. Purchase suggestions start once you bill through POS.</p>
+      : nothing ? <p className="muted-text">Nothing needs ordering in the next 14 days.</p> : <div className="spa-counts">
       <Link to="/purchasing/planner" className="spa-count urgent"><strong>{s.order_now || 0}</strong><span>order now</span></Link>
       <Link to="/purchasing/planner" className="spa-count soon"><strong>{s.order_7d || 0}</strong><span>within 7 days</span></Link>
       <Link to="/purchasing/planner" className="spa-count later"><strong>{s.order_14d || 0}</strong><span>within 14 days</span></Link>
@@ -62,7 +63,7 @@ export default function SmartPurchaseAssistant() {
     {urgent.length ? <ul className="spa-urgent">{urgent.map((it) => <li key={it.product_id}><strong>{it.product_name}</strong>
       <span>{it.days_left == null ? "" : `${it.days_left <= 0 ? "runs out today" : `lasts ${it.days_left} day${it.days_left === 1 ? "" : "s"}`} · `}{Number(it.order_in_days) <= 0 ? "order today" : `order by ${shortDate(it.order_by)}`} · {it.order_cases} case{Number(it.order_cases) === 1 ? "" : "s"}</span></li>)}</ul> : null}
     {nextDry ? <p className="spa-dry"><CalendarDays size={14}/> Next dry day: <strong>{nextDry.title}</strong> on {shortDate(nextDry.start_date)}. Stock up the day before.</p> : null}
-    {Number(s.blocked_value) > 0 ? <p className="muted-text">{money(s.blocked_value)} is held in stock that is not selling. Avoid buying {s.avoid} product{Number(s.avoid) === 1 ? "" : "s"}.</p> : null}
+    {Number(s.blocked_value) > 0 && !noRecentSales(plan.items) ? <p className="muted-text">{money(s.blocked_value)} is held in stock that is not selling. Avoid buying {s.avoid} product{Number(s.avoid) === 1 ? "" : "s"}.</p> : null}
     <OwnerQuestions questions={plan.owner_questions} canAnswer={isAdmin} onAnswer={answer} busy={busy}/>
     {note ? <p className="muted-text" role="status">{note}</p> : null}
   </section>;

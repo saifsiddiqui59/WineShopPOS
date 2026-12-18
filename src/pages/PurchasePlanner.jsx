@@ -7,7 +7,7 @@ import EmptyState from "../components/ui/EmptyState";
 import LoadingState from "../components/ui/LoadingState";
 import { OwnerQuestions } from "../components/SmartPurchaseAssistant";
 import {
-  BUCKET_LABELS, DEMAND_LEVELS, EVENT_TYPES, ORDERABLE, daysLeftText, draftPoArgs, filterItems, levelLabel,
+  BUCKET_LABELS, DEMAND_LEVELS, noRecentSales, EVENT_TYPES, ORDERABLE, daysLeftText, draftPoArgs, filterItems, levelLabel,
   emailLink, money, orderWhen, shortDate, supplierOrderHtml, supplierOrderText, supplierOrders, whatsappLink,
 } from "../lib/purchasePlan";
 
@@ -161,7 +161,8 @@ export default function PurchasePlanner() {
       tier="PRO"
       actions={<button type="button" className="secondary-button" onClick={load} disabled={loading || busy}><RefreshCw size={15}/> Refresh</button>}/>
     {message.text ? <div className={message.ok ? "purchase-message" : "purchase-message error"} role="status">{message.text}</div> : null}
-    {Number(plan?.history_days || 0) < 21 ? <div className="purchase-message" role="status">Sales history is short ({plan?.history_days || 0} days), so forecasts are rough. They improve automatically as you bill.</div> : null}
+    {noRecentSales(items) ? <div className="purchase-message" role="status">No sales were billed in the last 30 days, so every product shows as not selling and there is nothing to forecast yet. Bill through POS and the plan fills in automatically.</div> : null}
+    {!noRecentSales(items) && Number(plan?.history_days || 0) < 21 ? <div className="purchase-message" role="status">Sales history is short ({plan?.history_days || 0} days), so forecasts are rough. They improve automatically as you bill.</div> : null}
 
     <div className="plan-tiles">
       {[["ORDER_NOW", summary.order_now, "plan-tile-urgent"], ["ORDER_7D", summary.order_7d, "plan-tile-soon"], ["ORDER_14D", summary.order_14d, "plan-tile-later"], ["AVOID", summary.avoid, "plan-tile-avoid"]].map(([key, count, cls]) =>

@@ -58,6 +58,12 @@ export function daysLeftText(item) {
   return n <= 0 ? "Runs out today" : `${n} day${n === 1 ? "" : "s"}`;
 }
 
+// True when nothing was billed in the last 30 days: every product then looks "not selling".
+export function noRecentSales(items) {
+  const list = Array.isArray(items) ? items : [];
+  return list.length > 0 && list.every((it) => !(Number(it.sold_30d) > 0));
+}
+
 export function filterItems(items, bucket, query) {
   const q = String(query || "").trim().toLowerCase();
   return (Array.isArray(items) ? items : []).filter((it) => {

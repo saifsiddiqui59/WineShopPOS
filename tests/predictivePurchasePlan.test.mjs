@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { emailLink, daysLeftText, draftPoArgs, filterItems, orderWhen, shortDate, supplierOrderHtml, supplierOrderText, supplierOrders, whatsappLink } from "../src/lib/purchasePlan.js";
+import { emailLink, noRecentSales, daysLeftText, draftPoArgs, filterItems, orderWhen, shortDate, supplierOrderHtml, supplierOrderText, supplierOrders, whatsappLink } from "../src/lib/purchasePlan.js";
 const read = (p) => fs.readFileSync(new URL(p, import.meta.url), "utf8");
 
 const items = [
@@ -20,6 +20,9 @@ test("filters and labels", () => {
   assert.equal(daysLeftText(items[3]), "Not selling");
   assert.equal(daysLeftText({ current_stock: 0 }), "Out of stock");
   assert.equal(shortDate("2027-01-26", true), "26 Jan 2027");
+  assert.equal(noRecentSales([{ sold_30d: 0 }, { sold_30d: null }]), true);
+  assert.equal(noRecentSales([{ sold_30d: 0 }, { sold_30d: 3 }]), false);
+  assert.equal(noRecentSales([]), false);
 });
 
 test("supplier orders honour ticks and edited cases", () => {
