@@ -8,6 +8,7 @@ import { probeBackendConnectivity } from "../lib/connectivity";
 import { getTerminalId } from "../lib/terminalIdentity";
 import { findProductByBarcode, normalizeBarcode } from "../lib/barcode";
 import { getReceiptAutoPrint, setReceiptAutoPrint } from "../lib/receiptPrintPreference";
+import { SNACK_PRICES, resolveSnackProduct, snackProductName } from "../lib/posQuickSnacks.js";
 import ProductThumb from "../components/ui/ProductThumb";
 import ShiftRequiredDialog from "../components/ui/ShiftRequiredDialog";
 import MobileBarcodeScanner from "../components/MobileBarcodeScanner";
@@ -31,6 +32,7 @@ export default function POS(){
   const[search,setSearch]=useState("");
   const[categoryFilter,setCategoryFilter]=useState("ALL");
   const[cart,setCart]=useState([]);
+  const[snackMessage,setSnackMessage]=useState("");
   const cartStorageKey=useMemo(()=>`wineshop_pos_cart_v3_${profile?.shop_id||"unknown"}`,[profile?.shop_id]);
   const loadedCartKeyRef=useRef("");
   const posMountedAtRef=useRef(Date.now());
@@ -282,6 +284,27 @@ export default function POS(){
     setMessage(`${p.name} added.`);
     successBeep();
     return true;
+  }
+
+  function addQuickSnack(price){
+    if(checkoutPhase!=="EDITING"||busy||postSale)return;
+    const match=resolveSnackProduct(products,price);
+    if(match.status!=="READY"){
+      const reason=match.status==="AMBIGUOUS"?"Multiple matching products. Keep one active.":match.status==="PRICE_MISMATCH"?"Check its selling price.":match.status==="INACTIVE"?"Activate the product first.":"Create the snack product first.";
+      setSnackMessage(snackProductName(price)+": "+reason);
+      return;
+    }
+    if(Number(getStock(match.product.id))<=qty(match.product.id)){
+      setSnackMessage(snackProductName(price)+": insufficient stock. Receive snack stock first.");
+      return;
+    }
+    const existing=cart.find(item=>item.product.id===match.product.id);
+    if(existing&&Number(existing.unitPrice??existing.product.price)!==price){
+      setSnackMessage("The snack already in this bill has a price override. Restore its listed price before adding another.");
+      return;
+    }
+    if(add(match.product))setSnackMessage("");
+    else setSnackMessage("Snack was not added. Verify the current shift and checkout status.");
   }
 
   function processBarcode(code){
@@ -1183,6 +1206,15 @@ export default function POS(){
           <div><span>Store Credit</span><b>{money.format(quote.store_credit_used||0)}</b></div>
           <div><span>Gift Voucher</span><b>{money.format(quote.gift_voucher_used||0)}</b></div>
         </div>:null}
+
+        <section aria-label="Quick snacks" style={{padding:"10px 0",borderTop:"1px solid var(--border, #666)"}}>
+          <strong style={{display:"block",marginBottom:6}}>Quick Snacks</strong>
+          <div className="pos-v5h-payment-methods" style={{gridTemplateColumns:"repeat(3,minmax(0,1fr))"}}>
+            {SNACK_PRICES.map(price=><button key={price} type="button" className="pos-v5h-payment-button" aria-label={`Add ₹${price} snack`} onClick={()=>addQuickSnack(price)} disabled={checkoutPhase!=="EDITING"||busy||Boolean(postSale)}>+ ₹{price}</button>)}
+          </div>
+          {snackMessage?<div role="status" className="muted-text" style={{marginTop:6}}>{snackMessage}</div>:null}
+          {profile?.role==="ADMIN"||profile?.role==="MANAGER"?SNACK_PRICES.some(price=>resolveSnackProduct(products,price).status!=="READY")?<button type="button" className="table-action" onClick={()=>navigate("/products")} disabled={checkoutPhase!=="EDITING"||busy}>Configure snack products</button>:null:null}
+        </section>
 
         <div className="pos-v5h-payment">
           <div className="pos-v5h-due"><span>AMOUNT TO COLLECT</span><strong>{money.format(finalDue)}</strong></div>
