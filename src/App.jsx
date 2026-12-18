@@ -10,6 +10,7 @@ import RequirePlatformAdmin from "./components/RequirePlatformAdmin";
 import LegalNoticeBoundary from "./components/LegalNoticeBoundary";
 import DemoWorkspace from "./pages/DemoWorkspace";
 import PlatformAdmin from "./pages/PlatformAdmin";
+import PlatformInfraCosts from "./pages/PlatformInfraCosts";
 import { MODULE_TABS } from "./config/navigation";
 
 import Login from "./pages/Login";
@@ -76,7 +77,7 @@ export default function App() {
     <Route element={<RequireAuth/>}>
       <Route element={<SaaSAccessBoundary/>}>
         <Route path="demo" element={<DemoWorkspace/>}/>
-        <Route element={<RequirePlatformAdmin/>}><Route path="platform-admin" element={<PlatformAdmin/>}/></Route>
+        <Route element={<RequirePlatformAdmin/>}><Route path="platform-admin" element={<PlatformAdmin/>}/><Route path="platform-admin/infra-costs" element={<PlatformInfraCosts/>}/></Route>
         <Route element={<LegalNoticeBoundary/>}>
         <Route element={<Layout/>}>
         <Route index element={<HomeRedirect/>}/>

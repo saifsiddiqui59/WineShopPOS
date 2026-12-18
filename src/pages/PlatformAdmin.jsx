@@ -153,6 +153,9 @@ export default function PlatformAdmin() {
         <button type="button" className="secondary-button" onClick={() => navigate("/")} aria-label="Back to WineShopPOS">← Back to WineShopPOS</button>
         <span style={{color:"#94a3b8",fontSize:12}}>Provider controls · {environment.label}</span>
       </div>
+      <div style={{marginBottom:10}}>
+        <button type="button" className="secondary-button" onClick={() => navigate("/platform-admin/infra-costs")}>Infrastructure cost per shop →</button>
+      </div>
 
       <div style={{display:"flex",gap:10,alignItems:"center",flexWrap:"wrap"}}>
         <h1 style={{margin:"0 0 6px"}}>WineShopPOS Platform Control</h1>
