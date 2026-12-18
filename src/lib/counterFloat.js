@@ -71,6 +71,19 @@ export function createKeyScanBuffer(settings = {}) {
 
 // cart rows look like { product: { id, name, price }, quantity, unitPrice? } (see POS.jsx).
 // Total uses the same arithmetic as POS: sum(unitPrice x quantity) - discount, never below 0.
+// The floating window starts at FLOAT_BASE_HEIGHT, which fits about 3 bill lines. Each extra
+// distinct product adds one line of height, up to a cap (then the list scrolls).
+export const FLOAT_BASE_HEIGHT = 260;
+export const FLOAT_LINE_HEIGHT = 21;
+export const FLOAT_BASE_LINES = 3;
+export const FLOAT_MAX_HEIGHT = 560;
+
+export function floatWindowHeight(lineCount, maxHeight = FLOAT_MAX_HEIGHT) {
+  const lines = Math.max(0, Math.floor(Number(lineCount) || 0));
+  const cap = Math.max(FLOAT_BASE_HEIGHT, Math.min(FLOAT_MAX_HEIGHT, Number(maxHeight) || FLOAT_MAX_HEIGHT));
+  return Math.min(cap, FLOAT_BASE_HEIGHT + Math.max(0, lines - FLOAT_BASE_LINES) * FLOAT_LINE_HEIGHT);
+}
+
 export function summarizeFloatBill(cart, discount = 0) {
   const rows = Array.isArray(cart) ? cart : [];
   const lines = [];

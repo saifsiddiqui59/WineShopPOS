@@ -87,3 +87,6 @@ html[data-theme="dark"] .module-tab.active { color: #f1b8c6; }
   outline: 3px solid var(--ws-focus-ring, #8b5e13);
   outline-offset: 2px;
 }
+
+.attention-metrics > .attention-metric-link:hover { border-color: var(--ws-accent); }
+.attention-metrics > .attention-metric-link strong { color: var(--ws-accent); }

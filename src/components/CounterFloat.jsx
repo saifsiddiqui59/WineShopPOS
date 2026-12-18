@@ -13,7 +13,7 @@ html,body{margin:0;height:100%;background:#180b12;color:#fff7ea;font-family:syst
 .cf-sub{font-size:12px;color:#d9c4b0}
 .cf-count{font-size:14px;font-weight:600;color:#d9c4b0}
 .cf-total{font-size:34px;font-weight:800;color:#f3c969;font-variant-numeric:tabular-nums;line-height:1.05}
-.cf-list{margin:4px 0 0;padding:0;list-style:none;overflow-y:auto;max-height:64px;font-size:12px}
+.cf-list{margin:4px 0 0;padding:0;list-style:none;overflow-y:auto;max-height:max(64px,calc(100vh - 196px));font-size:12px}
 .cf-list li{display:flex;justify-content:space-between;gap:8px;padding:2px 0;border-bottom:1px solid rgba(255,255,255,.08)}
 .cf-list span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .cf-fb{min-height:16px;font-size:12px;font-weight:600}
@@ -31,7 +31,8 @@ export function FloatView({ mode, phase, summary, feedback, listening, countdown
     event.currentTarget.blur();
     action?.();
   };
-  const latest = [...summary.lines].reverse().slice(0, 6);
+  // Newest first. All lines are listed; the window grows to fit them and scrolls past its cap.
+  const latest = [...summary.lines].reverse();
   const done = phase === "DONE";
 
   return (
