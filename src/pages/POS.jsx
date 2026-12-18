@@ -8,7 +8,7 @@ import { probeBackendConnectivity } from "../lib/connectivity";
 import { getTerminalId } from "../lib/terminalIdentity";
 import { findProductByBarcode, normalizeBarcode } from "../lib/barcode";
 import { getReceiptAutoPrint, setReceiptAutoPrint } from "../lib/receiptPrintPreference";
-import { SNACK_PRICES, resolveSnackProduct, snackProductName } from "../lib/posQuickSnacks.js";
+import { SNACK_PRICES, resolveSnackProduct, isQuickSnack } from "../lib/posQuickSnacks.js";
 import ProductThumb from "../components/ui/ProductThumb";
 import ShiftRequiredDialog from "../components/ui/ShiftRequiredDialog";
 import MobileBarcodeScanner from "../components/MobileBarcodeScanner";
@@ -24,7 +24,8 @@ import {
 const money=new Intl.NumberFormat("en-IN",{style:"currency",currency:"INR",maximumFractionDigits:2});
 
 export default function POS(){
-  const{products,getStock,completeSale,stockSyncStatus}=useShop();
+  const{products:regularProducts,quickSnackProducts,getStock,completeSale,stockSyncStatus}=useShop();
+  const products=useMemo(()=>[...regularProducts,...(quickSnackProducts||[])],[regularProducts,quickSnackProducts]);
   const{lastScan,successBeep,errorBeep}=useScanner();
   const { profile } = useAuth();
   const navigate=useNavigate();
@@ -73,7 +74,7 @@ export default function POS(){
   const[giftVoucherCode,setGiftVoucherCode]=useState("");
   const[quote,setQuote]=useState(null);
 
-  const active=products.filter((p)=>p.active);
+  const active=regularProducts.filter((p)=>p.active);
   const checkoutUserId=profile?.user_id||profile?.id||"";
   const shiftStorageKey=useMemo(
     ()=>`wineshop_open_shift_v1_${profile?.shop_id||"shop"}_${profile?.user_id||"user"}`,
@@ -268,7 +269,7 @@ export default function POS(){
     if(!requireOpenShift())return false;
     if(Number(p.price)<=0){errorBeep();setMessage(`${p.name} has no selling price. Edit the product before billing.`);return false;}
     const stock=getStock(p.id);
-    if(qty(p.id)>=stock){
+    if(!isQuickSnack(p)&&qty(p.id)>=stock){
       errorBeep();
       setMessage(`Only ${stock} unit(s) available for ${p.name}.`);
       return false;
@@ -288,19 +289,9 @@ export default function POS(){
 
   function addQuickSnack(price){
     if(checkoutPhase!=="EDITING"||busy||postSale)return;
-    const match=resolveSnackProduct(products,price);
+    const match=resolveSnackProduct(quickSnackProducts,price);
     if(match.status!=="READY"){
-      const reason=match.status==="AMBIGUOUS"?"Multiple matching products. Keep one active.":match.status==="PRICE_MISMATCH"?"Check its selling price.":match.status==="INACTIVE"?"Activate the product first.":"Create the snack product first.";
-      setSnackMessage(snackProductName(price)+": "+reason);
-      return;
-    }
-    if(Number(getStock(match.product.id))<=qty(match.product.id)){
-      setSnackMessage(snackProductName(price)+": insufficient stock. Receive snack stock first.");
-      return;
-    }
-    const existing=cart.find(item=>item.product.id===match.product.id);
-    if(existing&&Number(existing.unitPrice??existing.product.price)!==price){
-      setSnackMessage("The snack already in this bill has a price override. Restore its listed price before adding another.");
+      setSnackMessage("Quick snacks are not available yet. Refresh after the shop data syncs.");
       return;
     }
     if(add(match.product))setSnackMessage("");
@@ -363,13 +354,13 @@ export default function POS(){
     if(!item)return;
     const next=item.quantity+d;
     if(next<=0){pricingChanged();return setCart((rows)=>rows.filter((x)=>x.product.id!==id))}
-    if(next>getStock(id)){errorBeep();setMessage(`Only ${getStock(id)} unit(s) available.`);return}
+    if(!isQuickSnack(item.product)&&next>getStock(id)){errorBeep();setMessage(`Only ${getStock(id)} unit(s) available.`);return}
     pricingChanged();
     setCart((rows)=>rows.map((x)=>x.product.id===id?{...x,quantity:next}:x));
   }
 
   function setUnitPrice(id,value){
-    if(checkoutPhase!=="EDITING")return;
+    if(checkoutPhase!=="EDITING"||isQuickSnack(cart.find(x=>x.product.id===id)?.product))return;
     pricingChanged();
     setCart((rows)=>rows.map((x)=>x.product.id===id?{...x,unitPrice:Math.max(0,Number(value||0))}:x));
   }
@@ -1161,14 +1152,14 @@ export default function POS(){
             return <article className="pos-v5h-cart-line" key={item.product.id}>
               <div className="pos-v5h-cart-product">
                 <ProductThumb product={item.product} size="sm"/>
-                <div><strong>{item.product.name}</strong><span>{item.product.size}{changed?` · Normal ${money.format(item.product.price)}`:""}</span></div>
+                <div><strong>{item.product.name}</strong><span>{isQuickSnack(item.product)?"No stock tracking":item.product.size}{changed?` · Normal ${money.format(item.product.price)}`:""}</span></div>
                 <button type="button" className="pos-v5h-remove" aria-label={`Remove ${item.product.name}`} onClick={()=>removeItem(item.product.id)}>×</button>
               </div>
               <div className="pos-v5h-cart-controls">
                 <div className="pos-v5h-quantity">
                   <button type="button" onClick={()=>change(item.product.id,-1)}>−</button><strong>{item.quantity}</strong><button type="button" onClick={()=>change(item.product.id,1)}>+</button>
                 </div>
-                <label className="pos-v5h-price"><span>Sale price</span><input type="number" min="0" step="0.01" value={item.unitPrice} onChange={(e)=>setUnitPrice(item.product.id,e.target.value)}/></label>
+                <label className="pos-v5h-price"><span>Sale price</span><input type="number" min="0" step="0.01" readOnly={isQuickSnack(item.product)} value={item.unitPrice} onChange={(e)=>setUnitPrice(item.product.id,e.target.value)}/></label>
                 <strong className="pos-v5h-line-total">{money.format(Number(item.unitPrice??item.product.price)*item.quantity)}</strong>
               </div>
             </article>
@@ -1209,11 +1200,11 @@ export default function POS(){
 
         <section aria-label="Quick snacks" style={{padding:"10px 0",borderTop:"1px solid var(--border, #666)"}}>
           <strong style={{display:"block",marginBottom:6}}>Quick Snacks</strong>
-          <div className="pos-v5h-payment-methods" style={{gridTemplateColumns:"repeat(3,minmax(0,1fr))"}}>
+          <div className="pos-v5h-payment-methods" style={{gridTemplateColumns:"repeat(2,minmax(0,1fr))"}}>
             {SNACK_PRICES.map(price=><button key={price} type="button" className="pos-v5h-payment-button" aria-label={`Add ₹${price} snack`} onClick={()=>addQuickSnack(price)} disabled={checkoutPhase!=="EDITING"||busy||Boolean(postSale)}>+ ₹{price}</button>)}
           </div>
           {snackMessage?<div role="status" className="muted-text" style={{marginTop:6}}>{snackMessage}</div>:null}
-          {profile?.role==="ADMIN"||profile?.role==="MANAGER"?SNACK_PRICES.some(price=>resolveSnackProduct(products,price).status!=="READY")?<button type="button" className="table-action" onClick={()=>navigate("/products")} disabled={checkoutPhase!=="EDITING"||busy}>Configure snack products</button>:null:null}
+          <small className="muted-text">No inventory tracking</small>
         </section>
 
         <div className="pos-v5h-payment">

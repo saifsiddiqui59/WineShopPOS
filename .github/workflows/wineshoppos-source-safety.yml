@@ -68,6 +68,21 @@ jobs:
       - name: Run offline, read-only regression tests
         run: node --test tests/pos_clear_bill_state_reset.test.mjs tests/v5EnvironmentBadgeProdSafety.test.mjs tests/login_brand_orbit.test.mjs tests/adminSettingsDataGuards.test.mjs tests/bulkProductEntry.test.mjs tests/posQuickSnacks.test.mjs
 
+      - name: Test quick snack financial functions in disposable PostgreSQL
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker run --detach --name wsp-snack-test-db -e POSTGRES_PASSWORD=disposable postgres:17-alpine
+          trap 'docker rm -f wsp-snack-test-db >/dev/null 2>&1 || true' EXIT
+          for attempt in $(seq 1 45); do
+            if docker exec wsp-snack-test-db pg_isready -U postgres >/dev/null 2>&1; then break; fi
+            sleep 1
+          done
+          docker exec wsp-snack-test-db pg_isready -U postgres
+          for file in tests/sql/quickSnacksFixture.sql supabase/migrations/20261218120000_default_untracked_quick_snacks.sql tests/sql/quickSnacksAssertions.sql; do
+            docker exec -i wsp-snack-test-db psql -X -U postgres -v ON_ERROR_STOP=1 < "$file"
+          done
+
       - name: Compile app without live credentials
         shell: bash
         env:

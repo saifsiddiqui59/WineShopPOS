@@ -1,0 +1,34 @@
+-- Disposable PostgreSQL fixture. No hosted credentials, production rows or payments.
+create role anon;
+create role authenticated;
+create schema auth;
+create function auth.uid() returns uuid language sql stable as $$select '00000000-0000-0000-0000-000000000001'::uuid$$;
+create table public.shops(id uuid primary key);
+create table public.products(id uuid primary key default gen_random_uuid(), shop_id uuid not null references shops(id), sku text not null, product_name text not null, barcode text, size_ml integer not null check(size_ml>0), units_per_case integer not null check(units_per_case>0), minimum_stock integer not null, purchase_price numeric not null, mrp numeric not null, selling_price numeric not null, active boolean not null default true, unique(shop_id,sku));
+create table public.inventory(shop_id uuid not null, product_id uuid not null references products(id), quantity integer not null check(quantity>=0), reserved_quantity integer default 0, primary key(shop_id,product_id));
+create table public.stock_movements(id uuid primary key default gen_random_uuid(),shop_id uuid,product_id uuid,movement_type text,quantity_change integer,quantity_before integer,quantity_after integer,reference_type text,reference_id uuid,reason text,created_by uuid);
+create table public.reason_codes(id uuid primary key,category text,code text);
+create table public.sale_override_requests(id uuid primary key,shop_id uuid,requested_by uuid,status text,request_fingerprint text,used_at timestamptz);
+create table public.cashier_shifts(id uuid primary key default gen_random_uuid(),shop_id uuid,cashier_id uuid,status text,business_date date,opened_at timestamptz,closed_at timestamptz);
+create table public.sales(id uuid primary key default gen_random_uuid(),shop_id uuid,invoice_number text,cashier_id uuid,status text,payment_status text,shift_id uuid,client_sale_id uuid,offline_created_at timestamptz,terminal_id uuid,client_sequence bigint,economic_fingerprint text,created_at timestamptz default now(),subtotal numeric,discount numeric,manual_discount numeric,grand_total numeric,notes text, unique(shop_id,client_sale_id));
+create table public.sale_items(id uuid primary key default gen_random_uuid(),shop_id uuid,sale_id uuid,product_id uuid,product_name_snapshot text,barcode_snapshot text,quantity integer,unit_price numeric,discount numeric,line_total numeric,fifo_line_cost numeric,fifo_unit_cost numeric);
+create table public.payments(id uuid primary key default gen_random_uuid(),shop_id uuid,sale_id uuid,payment_method text,amount numeric,reference_number text,payment_type text,return_request_id uuid,shift_id uuid);
+create table public.inventory_reconciliation_exceptions(shop_id uuid,business_date date,terminal_id uuid,sale_id uuid,product_id uuid,exception_type text,expected_delta integer,applied_delta integer,shortage_qty integer);
+create table public.sale_return_requests(id uuid primary key default gen_random_uuid(),shop_id uuid,sale_id uuid,status text,refund_method text,total_refund numeric,refund_reference text,approved_by uuid,reviewed_at timestamptz);
+create table public.sale_return_items(return_request_id uuid,product_id uuid,quantity integer);
+create function public.assert_shop_access() returns uuid language sql stable as $$select current_setting('wsp.test_shop')::uuid$$;
+create function public.current_user_role() returns text language sql stable as $$select 'ADMIN'::text$$;
+create function public.assert_manager_or_admin() returns void language plpgsql as $$begin return; end$$;
+create function public.sale_override_requirement(jsonb,numeric) returns jsonb language sql as $$select '{"approval_required":false,"has_price_override":false}'::jsonb$$;
+create function public.v3_validate_reason(uuid,text[],text) returns public.reason_codes language sql as $$select null::public.reason_codes$$;
+create function public.v3_pricing_fingerprint(jsonb,numeric) returns text language sql as $$select md5($1::text)$$;
+create function public.next_sale_number(uuid) returns text language sql as $$select gen_random_uuid()::text$$;
+create function public.write_audit(uuid,text,text,text,jsonb,jsonb,jsonb) returns void language plpgsql as $$begin return; end$$;
+create function public.register_terminal_v1(uuid,text,jsonb) returns void language plpgsql as $$begin return; end$$;
+create function public.wsp_business_date(timestamptz,timestamptz) returns date language sql stable as $$select (coalesce($2,$1) at time zone 'Asia/Kolkata')::date$$;
+create function public.canonical_offline_sale_payload_v1(jsonb,text,numeric,text,timestamptz) returns jsonb language sql as $$select jsonb_build_array($1,$2,$3,$4,$5)$$;
+create function public.terminal_heartbeat_v1(uuid,date,bigint,boolean) returns void language plpgsql as $$begin return; end$$;
+insert into public.shops values ('00000000-0000-0000-0000-000000000010');
+insert into public.products(id,shop_id,sku,product_name,barcode,size_ml,units_per_case,minimum_stock,purchase_price,mrp,selling_price)
+values('00000000-0000-0000-0000-000000000020','00000000-0000-0000-0000-000000000010','NORMAL','Tracked test item','123',650,12,0,60,100,100);
+insert into public.inventory(shop_id,product_id,quantity) values('00000000-0000-0000-0000-000000000010','00000000-0000-0000-0000-000000000020',10);
