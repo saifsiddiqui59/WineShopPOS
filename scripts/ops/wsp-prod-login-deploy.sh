@@ -26,7 +26,21 @@ on_error() {
 }
 trap on_error ERR
 
-CURRENT_MAIN=$(curl -fLsS --max-time 20 "https://api.github.com/repos/saifsiddiqui59/WineShopPOS/commits/main" | python3 -c 'import json,sys;print(json.load(sys.stdin)["sha"])')
+# Where is main now? Ask git first (no API rate limit), with retries; the REST API is the fallback.
+# The unauthenticated REST call alone failed releases with HTTP 403 (shared-runner rate limit) on 2026-12-18/19.
+current_main() {
+  local sha="" attempt
+  for attempt in 1 2 3 4 5; do
+    sha=$(git ls-remote "https://github.com/saifsiddiqui59/WineShopPOS.git" refs/heads/main 2>/dev/null | awk '{print $1}') || sha=""
+    if [[ "$sha" =~ ^[0-9a-f]{40}$ ]]; then echo "$sha"; return 0; fi
+    sha=$(curl -fLsS --max-time 20 "https://api.github.com/repos/saifsiddiqui59/WineShopPOS/commits/main" 2>/dev/null \
+      | python3 -c 'import json,sys;print(json.load(sys.stdin)["sha"])' 2>/dev/null) || sha=""
+    if [[ "$sha" =~ ^[0-9a-f]{40}$ ]]; then echo "$sha"; return 0; fi
+    sleep $((attempt * 3))
+  done
+  return 1
+}
+CURRENT_MAIN=$(current_main) || { echo "::error::Could not read the current main commit from GitHub"; false; }
 [[ "$CURRENT_MAIN" == "$GITHUB_SHA" ]] || { echo "::error::Main moved since checkout"; false; }
 [[ "$(cat artifacts/prod-login-backup/new-source-sha.txt)" == "$GITHUB_SHA" ]] || { echo "::error::Release/source mismatch"; false; }
 OLD_SHA=$(cat artifacts/prod-login-backup/prior-index-sha256.txt)
