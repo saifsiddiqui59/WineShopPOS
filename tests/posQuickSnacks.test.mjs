@@ -118,3 +118,8 @@ test("button view reports live stock and flags low stock at or under the minimum
   assert.deepEqual([out.status,out.stock,out.low],["READY",0,true]);
   assert.equal(quickButtonView(items,button(20),undefined).stock,null);
 });
+
+test("Quick Add buttons sit in one row of four", () => {
+  const css = readFileSync(new URL("../src/index.css", import.meta.url), "utf8");
+  assert.match(css, /\.pos-quick-add-grid\{grid-template-columns:repeat\(4,minmax\(0,1fr\)\)/);
+});

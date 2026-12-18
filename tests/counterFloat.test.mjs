@@ -216,3 +216,24 @@ test("the new test file is part of the CI node test list", () => {
   const workflow = read("../.github/workflows/wineshoppos-source-safety.yml");
   assert.ok(workflow.includes("tests/counterFloat.test.mjs"));
 });
+
+test("floating window grows one line per extra product and stops at the cap", async () => {
+  const m = await import("../src/lib/counterFloat.js");
+  assert.equal(m.floatWindowHeight(0), m.FLOAT_BASE_HEIGHT);
+  assert.equal(m.floatWindowHeight(3), m.FLOAT_BASE_HEIGHT);
+  assert.equal(m.floatWindowHeight(5), m.FLOAT_BASE_HEIGHT + 2 * m.FLOAT_LINE_HEIGHT);
+  assert.equal(m.floatWindowHeight(500), m.FLOAT_MAX_HEIGHT);
+  assert.equal(m.floatWindowHeight(500, 400), 400);
+  assert.equal(m.floatWindowHeight(500, 100), m.FLOAT_BASE_HEIGHT, "never smaller than the start size");
+  assert.equal(m.floatWindowHeight("x"), m.FLOAT_BASE_HEIGHT);
+});
+
+test("the hook resizes the window from the bill line count and the list uses the window height", () => {
+  const hook = fs.readFileSync(new URL("../src/components/useCounterFloat.jsx", import.meta.url), "utf8");
+  const view = fs.readFileSync(new URL("../src/components/CounterFloat.jsx", import.meta.url), "utf8");
+  assert.match(hook, /floatWindowHeight\(floatLineCount\)/);
+  assert.ok(!/reverse\(\)\.slice\(/.test(view), "float lists every line");
+  assert.match(hook, /pip\.resizeBy\(0, target - inner\)/);
+  assert.match(hook, /\}, \[pip, floatLineCount\]\);/);
+  assert.match(view, /max-height:max\(64px,calc\(100vh - 196px\)\)/);
+});

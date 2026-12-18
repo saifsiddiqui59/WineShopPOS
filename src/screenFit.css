@@ -1,0 +1,13 @@
+/* Large monitors. The older stylesheets only have rules for SMALLER screens, so on a wide or
+   2K/4K counter monitor everything stretched and text looked tiny. Here:
+   1. Content width is capped and centred so cards and tables don't stretch edge to edge.
+   2. On very wide screens the whole app is scaled up a little (like browser zoom), so it reads
+      like a normal 1920px screen.
+   Phones, tablets and normal laptops (below 1700px) are not affected. Browser zoom (Ctrl + / Ctrl -)
+   still works on top of this. */
+@media (min-width: 1700px) {
+  .page-area { max-width: 1760px; width: 100%; margin-left: auto; margin-right: auto; box-sizing: border-box; }
+}
+@media (min-width: 2200px) { html { zoom: 1.15; } }
+@media (min-width: 2800px) { html { zoom: 1.35; } }
+@media (min-width: 3600px) { html { zoom: 1.7; } }
