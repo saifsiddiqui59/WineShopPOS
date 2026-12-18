@@ -289,7 +289,7 @@ begin
 
   return v_sale_id;
 end;
-$function$
+$function$;
 CREATE OR REPLACE FUNCTION public.sync_offline_sale_v2(p_terminal_id uuid, p_client_sequence bigint, p_client_sale_id uuid, p_offline_created_at timestamp with time zone, p_items jsonb, p_payment_method text, p_discount numeric DEFAULT 0, p_payment_reference text DEFAULT NULL::text)
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -567,7 +567,7 @@ begin
     'reconciliation_required',v_reconciliation_required
   );
 end;
-$function$
+$function$;
 CREATE OR REPLACE FUNCTION public.approve_return_request(p_request_id uuid)
  RETURNS void
  LANGUAGE plpgsql
@@ -618,7 +618,7 @@ begin
 
   perform public.write_audit(v_shop,'RETURN_APPROVED','sale_return_request',p_request_id::text,null,to_jsonb(v_req),jsonb_build_object('refund',v_req.total_refund));
 end;
-$function$
+$function$;
 CREATE OR REPLACE FUNCTION public.void_sale(p_sale_id uuid, p_reason text, p_refund_method text DEFAULT 'CASH'::text, p_refund_reference text DEFAULT NULL::text)
  RETURNS void
  LANGUAGE plpgsql
@@ -655,7 +655,7 @@ begin
   values(v_shop,p_sale_id,p_refund_method,v_sale.grand_total,p_refund_reference,'REFUND',v_sale.shift_id);
   perform public.write_audit(v_shop,'SALE_VOIDED','sale',p_sale_id::text,to_jsonb(v_sale),null,jsonb_build_object('reason',p_reason,'refund',v_sale.grand_total));
 end;
-$function$
+$function$;
 
 -- Current shops receive defaults; new shops are provisioned by the authenticated
 -- ensure RPC only when missing, without inventing any stock or cost.
