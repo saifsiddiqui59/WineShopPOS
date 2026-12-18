@@ -66,7 +66,7 @@ jobs:
         run: npm run lint
 
       - name: Run offline, read-only regression tests
-        run: node --test tests/pos_clear_bill_state_reset.test.mjs tests/v5EnvironmentBadgeProdSafety.test.mjs tests/login_brand_orbit.test.mjs tests/adminSettingsDataGuards.test.mjs tests/bulkProductEntry.test.mjs tests/posQuickSnacks.test.mjs tests/platformInfraCosts.test.mjs tests/invoiceProfit.test.mjs tests/counterFloat.test.mjs tests/wineshopTheme.test.mjs tests/accountThemeAndReview.test.mjs tests/payroll.test.mjs tests/declutter.test.mjs tests/shopAlerts.test.mjs tests/smartPurchaseAlerts.test.mjs tests/predictivePurchasePlan.test.mjs tests/azureCostLines.test.mjs
+        run: node --test tests/pos_clear_bill_state_reset.test.mjs tests/v5EnvironmentBadgeProdSafety.test.mjs tests/login_brand_orbit.test.mjs tests/adminSettingsDataGuards.test.mjs tests/bulkProductEntry.test.mjs tests/posQuickSnacks.test.mjs tests/platformInfraCosts.test.mjs tests/invoiceProfit.test.mjs tests/counterFloat.test.mjs tests/wineshopTheme.test.mjs tests/accountThemeAndReview.test.mjs tests/payroll.test.mjs tests/declutter.test.mjs tests/shopAlerts.test.mjs tests/smartPurchaseAlerts.test.mjs tests/predictivePurchasePlan.test.mjs tests/azureCostLines.test.mjs tests/f04PeriodCompare.test.mjs
 
       - name: Test quick snack financial functions in disposable PostgreSQL
         shell: bash

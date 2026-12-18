@@ -5,7 +5,7 @@ import { useAuth } from "../context/AuthContext";
 import PageHeader from "../components/ui/PageHeader";
 import PeriodSelector from "../components/ui/PeriodSelector";
 import { DonutChartCard, HorizontalBarChartCard, LineChartCard } from "../components/charts/BusinessCharts";
-import { indiaPeriodLabel, indiaPeriodRange } from "../lib/businessDate";
+import { indiaPeriodLabel, indiaPeriodRange, percentChange, previousPeriod } from "../lib/businessDate";
 import SmartPurchaseAssistant from "../components/SmartPurchaseAssistant";
 
 const money = new Intl.NumberFormat("en-IN", {
@@ -20,6 +20,15 @@ const dayLabel = (date) =>
     month: "short",
   });
 
+// "▲ 12.5% vs yesterday" under a card value. Hidden when there is nothing fair to compare.
+function ChangeLine({ current, previous, label }) {
+  if (!label || previous === undefined || previous === null) return null;
+  const pct = percentChange(current, previous);
+  if (pct === null) return <small className="change-line muted">No sales {label} to compare</small>;
+  const dir = pct > 0 ? "up" : pct < 0 ? "down" : "flat";
+  return <small className={`change-line ${dir}`}>{dir === "up" ? "▲" : dir === "down" ? "▼" : "■"} {Math.abs(pct)}% vs {label}</small>;
+}
+
 export default function OwnerCenter() {
   const { profile } = useAuth();
   const [period, setPeriod] = useState(() => ({
@@ -28,6 +37,7 @@ export default function OwnerCenter() {
   }));
   const [summary, setSummary] = useState({});
   const [recommendations, setRecommendations] = useState([]);
+  const [prevSummary, setPrevSummary] = useState(null);
   const [exceptions, setExceptions] = useState([]);
   const [summaryMessage, setSummaryMessage] = useState("");
   const [intelligenceMessage, setIntelligenceMessage] = useState("");
@@ -45,12 +55,15 @@ export default function OwnerCenter() {
     setSummaryMessage("");
 
     try {
-      const { data, error } = await supabase.rpc("owner_center_summary", {
-        p_from: period.from,
-        p_to: period.to,
-      });
+      const prev = previousPeriod(period.preset, period.from, period.to);
+      const [{ data, error }, prevResult] = await Promise.all([
+        supabase.rpc("owner_center_summary", { p_from: period.from, p_to: period.to }),
+        prev ? supabase.rpc("owner_center_summary", { p_from: prev.from, p_to: prev.to }) : Promise.resolve({ data: null }),
+      ]);
       if (seq !== summarySeq.current) return;
       if (error) throw error;
+      // Comparison is a bonus: if it fails, the cards simply show no change line.
+      setPrevSummary(prev && !prevResult?.error && prevResult?.data ? { ...prevResult.data, __label: prev.label } : null);
 
       const next = data || {};
       setSummary(next);
@@ -68,7 +81,7 @@ export default function OwnerCenter() {
     } finally {
       if (seq === summarySeq.current) setLoading(false);
     }
-  }, [period.from, period.to]);
+  }, [period.from, period.to, period.preset]);
 
   useEffect(() => {
     void loadSummary();
@@ -167,16 +180,19 @@ export default function OwnerCenter() {
         <div className="metric-card metric-accent-blue">
           <span>Net Revenue · {label}</span>
           <strong>{money.format(summary.revenue || 0)}</strong>
+          <ChangeLine current={summary.revenue} previous={prevSummary?.revenue} label={prevSummary?.__label}/>
           <small>{summary.bills || 0} bills · {money.format(summary.returns || 0)} approved returns</small>
         </div>
         <div className="metric-card metric-accent-indigo">
           <span>Gross Profit · {label}</span>
           <strong>{money.format(summary.gross_profit || 0)}</strong>
+          <ChangeLine current={summary.gross_profit} previous={prevSummary?.gross_profit} label={prevSummary?.__label}/>
           <small>After FIFO Cost of Goods Sold</small>
         </div>
         <div className="metric-card metric-accent-green">
           <span>Operating Profit · {label}</span>
           <strong>{money.format(summary.operating_profit || 0)}</strong>
+          <ChangeLine current={summary.operating_profit} previous={prevSummary?.operating_profit} label={prevSummary?.__label}/>
           <small>After operating expenses</small>
         </div>
         <div className="metric-card metric-accent-orange">
