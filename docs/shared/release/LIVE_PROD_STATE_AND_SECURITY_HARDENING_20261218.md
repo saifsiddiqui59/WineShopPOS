@@ -90,9 +90,39 @@ Decide whether the new work is V6 or V7 before creating version folders or migra
 
 ## 6. Not verified in this check
 
-- Which frontend build is currently deployed to PROD, and whether today's PROD frontend release runs succeeded.
+- Which frontend build was deployed to PROD when this record was first written; section 7 lists the releases since.
 - Authenticated end-to-end behaviour of any flow; the full test suite was not run.
 - Backup or point-in-time-recovery status of the PROD Supabase plan.
+
+## 7. Changes after this record (2026-12-19, checked against the live PROD ledger)
+
+Migrations. The PROD ledger now also holds `platform_infra_cost_tracking_v1` (SaaS-owner infrastructure cost per
+shop) and `invoice_profit_report_v1` (invoice-wise profit). Their repository files carry later timestamps
+(`20261218220000_...`, `20261218213000_...`) than the ledger versions, so compare these by name.
+
+**`20261218210000_snack_purchase_cost_integration.sql` is in the repository but is NOT applied to PROD and is not
+going to be.** The owner chose real stocked products instead (below). Do not run a "push all migrations" while this
+file is present; apply migrations from an explicit allowlist only.
+
+Snacks and cigarettes. The POS now has four Quick Add buttons (₹10, ₹15, ₹20, ₹30). Each bills a normal, active,
+stocked product whose name contains "snack" (₹10, ₹15) or "cigarette" (₹20, ₹30) and whose selling price equals the
+button amount, so stock, FIFO cost and profit work as for any other product. A button shows "Not set up" until that
+product exists, and "Several match" if more than one does. The old system rows `WSP-SNACK-10` and `WSP-SNACK-15`
+still exist untouched but no longer feed the buttons. The zero-cost property in section 3 therefore applies only to
+those legacy rows.
+
+Counter floater. The POS can open a small always-on-top window (Document Picture-in-Picture, Chrome and Edge 116+)
+that shows scanned items and the running total. A keyboard-style scanner types only into the window that has focus.
+Not yet tested with the counter scanner model.
+
+Theme. An ivory, burgundy and gold theme (colour values only) is applied through `src/wineshopTheme.css`, imported last
+in `src/main.jsx`. Removing that import restores the previous look.
+
+Frontend releases. The PROD frontend workflow runs on its own only for a fixed list of paths. A CSS-only change does
+not start it, so run it by hand with `gh workflow run wineshoppos-prod-login-release.yml --ref main`. Successful
+pipeline runs (login verification markers present): `50361058278` (Quick Add and floater) and `50364080903` (theme).
+A first theme run, `50363752226`, failed before uploading anything because GitHub returned a temporary 403.
+These are pipeline results; a signed-in look at the live screens has not been done.
 
 ## Appendix — ledger entries without a source file in `supabase/migrations/` (28)
 
