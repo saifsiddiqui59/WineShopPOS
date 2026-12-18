@@ -124,6 +124,19 @@ pipeline runs (login verification markers present): `50361058278` (Quick Add and
 A first theme run, `50363752226`, failed before uploading anything because GitHub returned a temporary 403.
 These are pipeline results; a signed-in look at the live screens has not been done.
 
+## 8. Later on 2026-12-19
+
+Payroll (F01) is live. Migration `20261219030000_payroll_v1.sql` is applied to PROD (ledger name `payroll_v1`,
+version `20261218212335`). All 13 function bodies were compared by MD5 with the copy tested in disposable Postgres
+and match. A smoke test in PROD inside a transaction that was rolled back gave the expected figures, and a cashier
+was refused. The tables were left empty. Owner only: tables are readable by the shop's ADMIN through RLS, and all
+writes go through SECURITY DEFINER functions that check ADMIN. Paid salary (net) and advances are recorded as
+`Salary` expenses, so total expense equals gross salary.
+
+Other frontend releases: PR #23 (the floater grows with the bill; Quick Add in one row; the Account theme saves when
+picked; the Requires Review tile links to Loss & Exceptions), PR #24 (large-monitor fit, `src/screenFit.css`) and
+PR #25 (payroll). Each was released through `workflow_dispatch` with `PROD_LOGIN_DEPLOYMENT_SUCCEEDED`.
+
 ## Appendix — ledger entries without a source file in `supabase/migrations/` (28)
 
 ```text
