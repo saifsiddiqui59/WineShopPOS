@@ -79,7 +79,7 @@ jobs:
             sleep 1
           done
           docker exec wsp-snack-test-db pg_isready -U postgres
-          for file in tests/sql/quickSnacksFixture.sql supabase/migrations/20261218120000_default_untracked_quick_snacks.sql tests/sql/quickSnacksAssertions.sql; do
+          for file in tests/sql/quickSnacksFixture.sql supabase/migrations/20261218120000_default_untracked_quick_snacks.sql tests/sql/quickSnacksAssertions.sql supabase/migrations/20261218210000_snack_purchase_cost_integration.sql tests/sql/quickSnacksAssertions.sql tests/sql/quickSnackCostAssertions.sql; do
             docker exec -i wsp-snack-test-db psql -X -U postgres -v ON_ERROR_STOP=1 < "$file"
           done
 
