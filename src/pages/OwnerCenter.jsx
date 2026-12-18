@@ -214,7 +214,7 @@ export default function OwnerCenter() {
             <div><span>Discount · {label}</span><strong>{money.format(summary.discounts || 0)}</strong></div>
             <div><span>Low Stock · Current</span><strong>{summary.low_stock_count || 0}</strong></div>
             <div><span>Cash Variance · {label}</span><strong>{money.format(summary.cash_variance || 0)}</strong></div>
-            <div><span>Requires Review · 30D</span><strong>{exceptions.length}</strong></div>
+            <Link className="attention-metric-link" to="/owner/exceptions" title="Open Loss & Exceptions"><span>Requires Review · 30D</span><strong>{exceptions.length}</strong></Link>
           </div>
           <p className="muted-text" style={{ marginTop: 10 }}>
             Sales and profit values already account for discounts and approved returns. Do not deduct them again.

@@ -28,6 +28,23 @@ export default function Account() {
     setBusy(false);
   }
 
+  // Theme is saved the moment it is picked (same as the top-bar toggle), so it cannot be lost
+  // by leaving the page without pressing Save.
+  async function changeTheme(theme) {
+    const previous = form.theme;
+    setForm((f) => ({ ...f, theme }));
+    notifyThemePreference(theme);
+    const { error } = await supabase.rpc("update_my_theme", { p_theme: theme });
+    if (error) {
+      setForm((f) => ({ ...f, theme: previous }));
+      notifyThemePreference(previous);
+      setMessage("Unable to save the theme. Please retry.");
+      return;
+    }
+    setMessage(theme === "SYSTEM" ? "Theme saved: follows this device." : `Theme saved: ${theme.toLowerCase()}.`);
+    await refreshAccess();
+  }
+
   async function changePassword(event) {
     event.preventDefault(); setMessage("");
     if (password.next.length < 8) return setMessage("Use a password with at least 8 characters.");
@@ -48,7 +65,7 @@ export default function Account() {
     {tab === "profile" ? <div className="settings-grid"><section className="panel profile-summary-card"><UserAvatar profile={profile} size="xl"/><div><h3>{profile?.full_name}</h3><p>{profile?.email || user?.email}</p><StatusBadge status={profile?.role}/><p><strong>Shop:</strong> {profile?.shop_name}</p><p><strong>Organization:</strong> {profile?.organization_name || "-"}</p><p><strong>Account:</strong> {profile?.active ? "Active" : "Inactive"}</p><p><strong>Last login:</strong> {lastLogin}</p></div></section>
       <form className="panel" onSubmit={saveProfile}><h3>Editable profile</h3><div className="settings-fields"><label>Display Name<input required value={form.fullName} onChange={(e)=>setForm({...form,fullName:e.target.value})}/></label><label>Phone<input value={form.phone} onChange={(e)=>setForm({...form,phone:e.target.value})}/></label><label>Profile Image URL<input type="url" value={form.avatarUrl} onChange={(e)=>setForm({...form,avatarUrl:e.target.value})} placeholder="https://..."/></label></div><p className="muted-text">Email, role and shop security assignments cannot be changed here.</p><button className="primary-button" disabled={busy}>{busy?"Saving...":"Save Profile"}</button></form></div> : null}
 
-    {tab === "settings" ? <form className="panel compact-form" onSubmit={saveProfile}><h3>UI Preferences</h3><label>Theme<select value={form.theme} onChange={(e)=>{ const theme=e.target.value; setForm({...form,theme}); notifyThemePreference(theme); }}><option value="SYSTEM">System</option><option value="LIGHT">Light</option><option value="DARK">Dark</option></select></label><p className="muted-text">Theme changes preview immediately and are saved to your account. System follows your device light/dark preference.</p><button className="primary-button" disabled={busy}>Save Preferences</button></form> : null}
+    {tab === "settings" ? <form className="panel compact-form" onSubmit={saveProfile}><h3>UI Preferences</h3><label>Theme<select value={form.theme} onChange={(e)=>changeTheme(e.target.value)}><option value="SYSTEM">System</option><option value="LIGHT">Light</option><option value="DARK">Dark</option></select></label><p className="muted-text">Theme is saved as soon as you pick it. Light and Dark ignore the device setting; System follows it.</p><button className="primary-button" disabled={busy}>Save Preferences</button></form> : null}
 
     {tab === "security" ? <form className="panel compact-form" onSubmit={changePassword}><h3>Change Password</h3><label>New Password<input type="password" minLength="8" value={password.next} onChange={(e)=>setPassword({...password,next:e.target.value})} required/></label><label>Confirm Password<input type="password" minLength="8" value={password.confirm} onChange={(e)=>setPassword({...password,confirm:e.target.value})} required/></label><button className="primary-button" disabled={busy}>Change Password</button><p className="muted-text">Role changes remain Admin/Platform-controlled. Never share passwords or service keys.</p></form> : null}
 

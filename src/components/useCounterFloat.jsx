@@ -11,6 +11,8 @@ import {
   shouldAutoClear,
   stashIsRestorable,
   summarizeFloatBill,
+  FLOAT_BASE_HEIGHT,
+  floatWindowHeight,
 } from "../lib/counterFloat";
 import { FLOAT_CSS, FloatView } from "./CounterFloat";
 
@@ -58,6 +60,7 @@ export function useCounterFloat({ cart, discount, locked, donePhase, scannerSett
   const [now, setNow] = useState(() => Date.now());
 
   const cartRef = useRef(cart);
+  const autoHeightRef = useRef(FLOAT_BASE_HEIGHT);
   const lockedRef = useRef(locked);
   const idleRef = useRef(idleMinutes);
   const settingsRef = useRef(scannerSettings);
@@ -214,7 +217,8 @@ export function useCounterFloat({ cart, discount, locked, donePhase, scannerSett
     if (!supported) return;
     try {
       window.documentPictureInPicture.window?.close();
-      const w = await window.documentPictureInPicture.requestWindow({ width: 340, height: 260 });
+      const w = await window.documentPictureInPicture.requestWindow({ width: 340, height: FLOAT_BASE_HEIGHT });
+      autoHeightRef.current = FLOAT_BASE_HEIGHT;
       const style = w.document.createElement("style");
       style.textContent = FLOAT_CSS;
       w.document.head.appendChild(style);
@@ -273,6 +277,25 @@ export function useCounterFloat({ cart, discount, locked, donePhase, scannerSett
 
   const summary = summarizeFloatBill(cart, discount);
   const mode = floatMode({ cartLength: summary.lines.length, locked });
+  const floatLineCount = summary.lines.length;
+
+  // Grow (or shrink back) the floating window to fit the bill. The browser allows this only
+  // shortly after a key press or click in that window, which a scan into the window provides;
+  // otherwise the list simply scrolls. A window the cashier made bigger by hand is left alone.
+  useEffect(() => {
+    if (!pip) return;
+    const target = floatWindowHeight(floatLineCount);
+    const inner = pip.innerHeight;
+    const resizedByHand = Math.abs(inner - autoHeightRef.current) > 12;
+    if (resizedByHand && inner >= target) return;
+    if (Math.abs(inner - target) < 4) return;
+    try {
+      pip.resizeBy(0, target - inner);
+      autoHeightRef.current = target;
+    } catch {
+      /* no recent key press or click in the window; the list scrolls instead */
+    }
+  }, [pip, floatLineCount]);
   const ms = msUntilAutoClear({
     cartLength: summary.lines.length,
     lastActivityAt: lastActivityRef.current,
