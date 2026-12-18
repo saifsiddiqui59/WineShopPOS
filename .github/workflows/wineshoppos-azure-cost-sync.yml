@@ -81,5 +81,8 @@ jobs:
           print("rows:", len(rows))
           print("columns:", cols)
           print("services:", sorted({r[si] for r in rows}))
+          gi = cols.index("ResourceGroupName")
+          pairs = sorted({(str(r[gi] or "").lower(), r[si]) for r in rows})
+          for g, sv in pairs: print("rg_service:", g or "(none)", "|", sv)
           if ci is not None: print("currency:", sorted({r[ci] for r in rows}))
           PY
