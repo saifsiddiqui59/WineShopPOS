@@ -48,7 +48,7 @@ jobs:
           cat > body.json <<JSON
           {"type":"ActualCost","timeframe":"Custom","timePeriod":{"from":"$FROM","to":"$TO"},
            "dataset":{"granularity":"None","aggregation":{"totalCost":{"name":"Cost","function":"Sum"}},
-           "grouping":[{"type":"Dimension","name":"ServiceName"},{"type":"Dimension","name":"ResourceGroupName"}]}}
+           "grouping":[{"type":"Dimension","name":"ServiceName"},{"type":"Dimension","name":"ResourceGroupName"},{"type":"Dimension","name":"ResourceId"}]}}
           JSON
           # Cost Management throttles (HTTP 429) easily; retry with growing waits.
           ok=0
@@ -83,6 +83,10 @@ jobs:
           print("services:", sorted({r[si] for r in rows}))
           gi = cols.index("ResourceGroupName")
           pairs = sorted({(str(r[gi] or "").lower(), r[si]) for r in rows})
-          for g, sv in pairs: print("rg_service:", g or "(none)", "|", sv)
+          ri = cols.index("ResourceId")
+          for r in rows:
+              g = str(r[gi] or "").lower()
+              if g == "wineshoppos" or g.startswith("flex-"):
+                  print("resource:", g[:20], "|", r[si], "|", str(r[ri]).rsplit("/", 1)[-1])
           if ci is not None: print("currency:", sorted({r[ci] for r in rows}))
           PY
