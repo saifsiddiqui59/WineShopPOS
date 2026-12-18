@@ -2,6 +2,10 @@
 
 **Current product/documentation generation: V3**
 
+> Note (2026-12-18): this generation label is stale. `docs/CURRENT_VERSION` says `v5` and the live PROD ledger
+> already contains `v6_*` migrations. See
+> `docs/shared/release/LIVE_PROD_STATE_AND_SECURITY_HARDENING_20261218.md` for the verified live state.
+
 WineShopPOS is an existing production multi-shop Wine Shop POS application
 covering POS, barcode scanning, payments, inventory, purchasing, receiving,
 returns, cashier operations, stock controls, owner intelligence, reporting,

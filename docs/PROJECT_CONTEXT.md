@@ -2,6 +2,10 @@
 
 **Current product/documentation generation: V2**
 
+> Note (2026-12-18): this generation label is stale. `docs/CURRENT_VERSION` says `v5` and the live PROD ledger
+> already contains `v6_*` migrations. See
+> `docs/shared/release/LIVE_PROD_STATE_AND_SECURITY_HARDENING_20261218.md` for the verified live state.
+
 This is the canonical current-state reference.
 
 Old Chapters 1–26 remain implementation history and must not be used as the
