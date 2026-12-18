@@ -50,9 +50,16 @@ jobs:
            "dataset":{"granularity":"None","aggregation":{"totalCost":{"name":"Cost","function":"Sum"}},
            "grouping":[{"type":"Dimension","name":"ServiceName"},{"type":"Dimension","name":"ResourceGroupName"}]}}
           JSON
-          if ! az rest --method post \
-              --url "https://management.azure.com/subscriptions/$SUB/providers/Microsoft.CostManagement/query?api-version=2023-11-01" \
-              --body @body.json > cost.json 2> err.txt; then
+          # Cost Management throttles (HTTP 429) easily; retry with growing waits.
+          ok=0
+          for attempt in 1 2 3 4 5 6; do
+            if az rest --method post \
+                --url "https://management.azure.com/subscriptions/$SUB/providers/Microsoft.CostManagement/query?api-version=2023-11-01" \
+                --body @body.json > cost.json 2> err.txt; then ok=1; break; fi
+            grep -qi "429\|Too many requests" err.txt || break
+            echo "throttled (attempt $attempt), waiting"; sleep $((attempt * 20))
+          done
+          if [ "$ok" != "1" ]; then
             if grep -qi "AuthorizationFailed\|does not have authorization\|RBACAccessDenied\|403" err.txt; then
               echo "COST_READ=DENIED"
               echo "::warning::The deploy identity cannot read Azure cost data. Grant it the 'Cost Management Reader' role on the subscription."
