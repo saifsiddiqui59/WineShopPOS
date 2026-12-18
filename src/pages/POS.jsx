@@ -12,6 +12,8 @@ import { SNACK_PRICES, resolveSnackProduct, isQuickSnack } from "../lib/posQuick
 import ProductThumb from "../components/ui/ProductThumb";
 import ShiftRequiredDialog from "../components/ui/ShiftRequiredDialog";
 import MobileBarcodeScanner from "../components/MobileBarcodeScanner";
+import ScanBillChip from "../components/ScanBillChip";
+import { describeScanResult, summarizeScanBill } from "../lib/scanBill";
 import Receipt80mm from "../components/Receipt80mm";
 import { loadAuthoritativeReceipt } from "../lib/receipt";
 import {
@@ -45,6 +47,9 @@ export default function POS(){
   const[unknown,setUnknown]=useState("");
   const[busy,setBusy]=useState(false);
   const[mobileScannerOpen,setMobileScannerOpen]=useState(false);
+  // Floating mini bill: keep the camera open for several items (remembered on this device only).
+  const[keepCameraOpen,setKeepCameraOpen]=useState(()=>{try{return localStorage.getItem("wsp.pos.keepCameraOpen")!=="0"}catch{return true}});
+  const[scanFeedback,setScanFeedback]=useState(null);
   const[scannerTab,setScannerTab]=useState("USB");
   const[autoPrint,setAutoPrint]=useState(false);
   const[shiftOpen,setShiftOpen]=useState(false);
@@ -774,6 +779,8 @@ export default function POS(){
     .slice(0,18);
   const displayProducts=search.trim()?results:quickProducts;
   const cartUnits=cart.reduce((sum,item)=>sum+Number(item.quantity||0),0);
+  const scanBillSummary=mobileScannerOpen&&keepCameraOpen?summarizeScanBill(cart,disc):null;
+  function toggleKeepCameraOpen(next){setKeepCameraOpen(next);try{localStorage.setItem("wsp.pos.keepCameraOpen",next?"1":"0")}catch{}}
 
   if(postSale){
     return <div className="invoice-page pos-page">
@@ -1037,10 +1044,13 @@ export default function POS(){
         <MobileBarcodeScanner
           open={mobileScannerOpen}
           title="Camera Scan Product on This Device"
+          continuous={keepCameraOpen}
+          overlay={scanBillSummary?<ScanBillChip summary={scanBillSummary} feedback={scanFeedback} onBackToBill={()=>setMobileScannerOpen(false)}/>:null}
           onClose={()=>setMobileScannerOpen(false)}
-          onDetected={(code)=>{
+          onDetected={(code,meta)=>{
+            const result=processBarcode(code);
+            if(meta?.continuous){setScanFeedback(describeScanResult(result));return;}
             setMobileScannerOpen(false);
-            processBarcode(code);
           }}
         />
 
@@ -1098,10 +1108,18 @@ export default function POS(){
                     Use the camera attached to the phone, tablet or PC that is currently
                     showing this POS screen.
                   </p>
+                  <label className="pos-scanner-keepopen">
+                    <input
+                      type="checkbox"
+                      checked={keepCameraOpen}
+                      onChange={(e)=>toggleKeepCameraOpen(e.target.checked)}
+                    />
+                    <span>Keep camera open for several items (shows a floating bill)</span>
+                  </label>
                   <button
                     type="button"
                     className="primary-button"
-                    onClick={()=>setMobileScannerOpen(true)}
+                    onClick={()=>{setScanFeedback(null);setMobileScannerOpen(true);}}
                   >
                     Start Camera Scan
                   </button>

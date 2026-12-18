@@ -4,6 +4,7 @@ import {
   BrowserMultiFormatReader,
 } from "@zxing/browser";
 import { normalizeBarcode, validateGtin } from "../lib/barcode";
+import { decideScan, NEXT_SCAN_DELAY_MS } from "../lib/scanBill";
 
 const NATIVE_FORMATS = [
   "ean_13",
@@ -175,10 +176,17 @@ export default function MobileBarcodeScanner({
   title = "Scan Barcode",
   onClose,
   onDetected,
+  // Opt-in: keep the camera open after each barcode (used by the POS floating bill).
+  // Default false keeps the original one-barcode-then-close behaviour for every other page.
+  continuous = false,
+  // Optional node drawn over the bottom of the camera view (the floating mini bill).
+  overlay = null,
 }) {
   const videoRef = useRef(null);
   const streamRef = useRef(null);
   const detectedRef = useRef(onDetected);
+  const continuousRef = useRef(continuous);
+  const lastScanRef = useRef(null);
   const scanTimerRef = useRef(null);
   const zoomRangeRef = useRef(null);
   // V5_20D_MINIMAL_FULLSCREEN_PINCH_SCANNER_20260909
@@ -203,8 +211,13 @@ export default function MobileBarcodeScanner({
   }, [onDetected]);
 
   useEffect(() => {
+    continuousRef.current = continuous;
+  }, [continuous]);
+
+  useEffect(() => {
     if (!open) return undefined;
 
+    lastScanRef.current = null;
     let cancelled = false;
     let accepted = false;
     let frame = 0;
@@ -255,7 +268,40 @@ export default function MobileBarcodeScanner({
       if (accepted || cancelled) return;
 
       const code = normalizeBarcode(rawText);
-      if (!code) return;
+      if (!code) {
+        // Never let an unreadable decode end a continuous scanning session.
+        if (continuousRef.current) {
+          scanTimerRef.current = window.setTimeout(scanFrame, FRAME_INTERVAL_MS);
+        }
+        return;
+      }
+
+      if (continuousRef.current) {
+        // Keep the camera running. The same barcode is ignored while it stays in view
+        // (sliding window); a different barcode is accepted straight away.
+        const decision = decideScan(lastScanRef.current, code, Date.now());
+        lastScanRef.current = decision.next;
+
+        if (decision.accept) {
+          try {
+            navigator.vibrate?.(60);
+          } catch {}
+
+          detectedRef.current?.(code, {
+            gtin: validateGtin(code),
+            source,
+            continuous: true,
+          });
+        }
+
+        // The decode paths in scanFrame() return right after a decode, so this
+        // function is responsible for scheduling the next frame.
+        scanTimerRef.current = window.setTimeout(
+          scanFrame,
+          decision.accept ? NEXT_SCAN_DELAY_MS : FRAME_INTERVAL_MS,
+        );
+        return;
+      }
 
       accepted = true;
       stopScanner();
@@ -877,6 +923,8 @@ export default function MobileBarcodeScanner({
           >
             <span className="mobile-barcode-scan-line" />
           </div>
+
+          {overlay}
         </div>
 
         <div className="mobile-barcode-status mobile-barcode-status--minimal">
