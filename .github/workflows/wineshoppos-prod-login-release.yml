@@ -10,6 +10,8 @@ on:
       - "src/pages/LoginBrandOrbit.jsx"
       - "public/login-brands/packshots/atlas.webp"
       - "src/lib/adminData.js"
+      - "src/pages/BulkProductImport.jsx"
+      - "src/lib/bulkProductEntry.js"
   workflow_dispatch:
 
 permissions:
@@ -49,8 +51,8 @@ jobs:
         shell: bash
         run: bash scripts/ops/wsp-prod-login-prepare.sh
 
-      - name: Verify admin Settings hotfix regression tests before deployment
-        run: node --test tests/adminSettingsDataGuards.test.mjs
+      - name: Verify admin and bulk catalogue regression tests before deployment
+        run: node --test tests/adminSettingsDataGuards.test.mjs tests/bulkProductEntry.test.mjs
 
       - name: Store rollback artifact BEFORE any cloud overwrite
         uses: actions/upload-artifact@v4

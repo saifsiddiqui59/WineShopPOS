@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { supabase } from "../lib/supabase";
 import { useShop } from "../context/ShopContext";
 import { useScanner } from "../context/ScannerContext";
 import { inferBrandFromProductName, inferCategoryId } from "../lib/productInference";
+import { OPTIONAL_COLUMNS, COLUMN_KEY, readColumns, inspectBulkRows } from "../lib/bulkProductEntry.js";
 
 const OCR_REVIEW_KEY = "wineshop_ocr_review_state";
 const OCR_BULK_CREATED_KEY = "wineshop_ocr_bulk_created_products";
@@ -80,7 +81,7 @@ function rowsFromOcrReview(categories = []) {
 }
 
 export default function BulkProductImport() {
-  const { categories, refreshAll } = useShop();
+  const { categories, products, refreshAll } = useShop();
   const { lastScan, successBeep } = useScanner();
   const navigate = useNavigate();
   const [params] = useSearchParams();
@@ -90,6 +91,12 @@ export default function BulkProductImport() {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [results, setResults] = useState([]);
+  const [visibleColumns, setVisibleColumns] = useState(() => readColumns(window.localStorage));
+  const [freshProducts, setFreshProducts] = useState(null);
+  const rowChecks = useMemo(() => inspectBulkRows(rows, freshProducts ?? (Array.isArray(products) ? products : [])), [rows, freshProducts, products]);
+  const checkByIndex = new Map(rowChecks.map(check => [check.index, check]));
+  const show = key => visibleColumns.includes(key);
+  useEffect(() => { try { window.localStorage.setItem(COLUMN_KEY, JSON.stringify(visibleColumns)); } catch { /* optional */ } }, [visibleColumns]);
 
   const fromOcr = params.get("ocr") === "1";
 
@@ -172,9 +179,15 @@ export default function BulkProductImport() {
     setResults([]);
 
     try {
-      if (!rows.length) throw new Error("Add at least one product row.");
-
-      const payload = rows.map((row) => ({
+      const { data: latest, error: latestError } = await supabase.rpc("get_products");
+      if (latestError || !Array.isArray(latest)) throw new Error("Cannot verify existing Product Master. No products were created; retry when connected.");
+      setFreshProducts(latest);
+      const checked = inspectBulkRows(rows, latest);
+      if (!checked.length) throw new Error("Enter at least one product row.");
+      const blocked = checked.filter(check => check.kind !== "NEW");
+      if (blocked.length) throw new Error("Existing or repeated product(s) in row(s) " + blocked.map(check => check.index + 1).join(", ") + ". Review or remove these rows; use Receive Stock for existing products. No products were created.");
+      const submittedRows = checked.map(check => check.row);
+      const payload = submittedRows.map((row) => ({
         barcode: String(row.barcode || "").trim() || null,
         product_name: String(row.productName || "").trim(),
         brand: String(row.brand || "").trim() || null,
@@ -201,7 +214,7 @@ export default function BulkProductImport() {
 
       if (invalid >= 0) {
         throw new Error(
-          `Row ${invalid + 1}: Product Name, Size and Units / Case are required.`,
+          `Row ${checked[invalid].index + 1}: Product Name, Size and Units / Case are required.`,
         );
       }
 
@@ -211,7 +224,7 @@ export default function BulkProductImport() {
       if (error) throw error;
 
       const output = Array.isArray(data) ? data : [];
-      setResults(output);
+      setResults(output.map(item => ({...item, row: (checked[Number(item.row) - 1]?.index ?? (Number(item.row) - 1)) + 1})));
 
       const success = output.filter((item) => item.status === "SUCCESS");
       const failed = output.filter((item) => item.status === "ERROR");
@@ -239,7 +252,7 @@ export default function BulkProductImport() {
 
       const ocrCreated = success
         .map((item) => {
-          const sourceRow = rows[Number(item.row) - 1];
+          const sourceRow = submittedRows[Number(item.row) - 1];
           if (!sourceRow || sourceRow.ocrLineIndex == null) return null;
           return {
             lineIndex: sourceRow.ocrLineIndex,
@@ -313,23 +326,38 @@ export default function BulkProductImport() {
           only through Receive Stock after invoice review. OCR rows also suggest Brand from the first product-name word, MRP from the invoice MRP column when detected, and Category when a matching active category can be inferred. Review suggestions before creating.
         </p>
 
+        <div className="button-row" style={{marginBottom:12,alignItems:"center"}}>
+          <details>
+            <summary style={{cursor:"pointer"}}>Select columns ({visibleColumns.length}/{OPTIONAL_COLUMNS.length} optional)</summary>
+            <div className="button-row" style={{flexWrap:"wrap",padding:"8px 0"}}>
+              {OPTIONAL_COLUMNS.map(([key,label]) => <label key={key} style={{display:"inline-flex",gap:6,alignItems:"center"}}>
+                <input type="checkbox" checked={show(key)} onChange={event=>setVisibleColumns(current=>event.target.checked?[...current,key]:current.filter(value=>value!==key))}/>{label}
+              </label>)}
+              <button type="button" className="secondary-button" onClick={()=>setVisibleColumns([])}>Essential columns</button>
+              <button type="button" className="secondary-button" onClick={()=>setVisibleColumns(OPTIONAL_COLUMNS.map(([key])=>key))}>Show all</button>
+            </div>
+          </details>
+          <Link className="secondary-button" to="/purchasing/receive">Receive Stock (existing products)</Link>
+        </div>
+        <p className="muted-text">Barcode and product identity are checked against Product Master before creation. Existing products are never recreated or stocked from this page. Blank rows are ignored.</p>
         <div className="data-table-wrapper">
           <table className="data-table">
             <thead>
               <tr>
                 <th>#</th>
-                <th>Source</th>
+                {show("source") ? <th>Source</th> : null}
                 <th>Barcode optional</th>
                 <th>Product Name *</th>
-                <th>Brand</th>
-                <th>Category</th>
+                {show("brand") ? <th>Brand</th> : null}
+                {show("category") ? <th>Category</th> : null}
                 <th>Size ml *</th>
-                <th>ABV %</th>
-                <th>Purchase</th>
-                <th>MRP</th>
-                <th>Selling</th>
-                <th>Min Stock</th>
+                {show("abv") ? <th>ABV %</th> : null}
+                {show("purchase") ? <th>Purchase</th> : null}
+                {show("mrp") ? <th>MRP</th> : null}
+                {show("selling") ? <th>Selling</th> : null}
+                {show("minimum") ? <th>Min Stock</th> : null}
                 <th>Units / Case *</th>
+                <th>Product Check</th>
                 <th>Action</th>
               </tr>
             </thead>
@@ -337,7 +365,7 @@ export default function BulkProductImport() {
               {rows.map((row, index) => (
                 <tr key={`${row.source}-${row.ocrLineIndex ?? index}-${index}`}>
                   <td>{index + 1}</td>
-                  <td>{row.source}</td>
+                  {show("source") ? <td>{row.source}</td> : null}
                   <td>
                     <input
                       value={row.barcode}
@@ -364,15 +392,15 @@ export default function BulkProductImport() {
                       }
                     />
                   </td>
-                  <td>
+                  {show("brand") ? <td>
                     <input
                       value={row.brand}
                       onChange={(event) =>
                         updateRow(index, "brand", event.target.value)
                       }
                     />
-                  </td>
-                  <td>
+                  </td> : null}
+                  {show("category") ? <td>
                     <select
                       value={row.categoryId}
                       onChange={(event) =>
@@ -386,7 +414,7 @@ export default function BulkProductImport() {
                         </option>
                       ))}
                     </select>
-                  </td>
+                  </td> : null}
                   <td>
                     <input
                       type="number"
@@ -398,7 +426,7 @@ export default function BulkProductImport() {
                       }
                     />
                   </td>
-                  <td>
+                  {show("abv") ? <td>
                     <input
                       type="number"
                       min="0"
@@ -408,8 +436,8 @@ export default function BulkProductImport() {
                         updateRow(index, "alcoholPercentage", event.target.value)
                       }
                     />
-                  </td>
-                  <td>
+                  </td> : null}
+                  {show("purchase") ? <td>
                     <input
                       type="number"
                       min="0"
@@ -419,8 +447,8 @@ export default function BulkProductImport() {
                         updateRow(index, "purchasePrice", event.target.value)
                       }
                     />
-                  </td>
-                  <td>
+                  </td> : null}
+                  {show("mrp") ? <td>
                     <input
                       type="number"
                       min="0"
@@ -430,8 +458,8 @@ export default function BulkProductImport() {
                         updateRow(index, "mrp", event.target.value)
                       }
                     />
-                  </td>
-                  <td>
+                  </td> : null}
+                  {show("selling") ? <td>
                     <input
                       type="number"
                       min="0"
@@ -441,8 +469,8 @@ export default function BulkProductImport() {
                         updateRow(index, "sellingPrice", event.target.value)
                       }
                     />
-                  </td>
-                  <td>
+                  </td> : null}
+                  {show("minimum") ? <td>
                     <input
                       type="number"
                       min="0"
@@ -452,7 +480,7 @@ export default function BulkProductImport() {
                         updateRow(index, "minimumStock", event.target.value)
                       }
                     />
-                  </td>
+                  </td> : null}
                   <td>
                     <input
                       type="number"
@@ -463,6 +491,13 @@ export default function BulkProductImport() {
                         updateRow(index, "unitsPerCase", event.target.value)
                       }
                     />
+                  </td>
+                  <td>
+                    {checkByIndex.get(index)?.kind === "EXISTING" || checkByIndex.get(index)?.kind === "CONFLICT" ? <>
+                      <strong>{checkByIndex.get(index).kind === "CONFLICT" ? "Conflicting matches" : "Existing product"}</strong>
+                      {checkByIndex.get(index).matches.map(product => <div key={product.id}><Link to={`/products/${product.id}/edit`}>{product.product_name || product.name} · {product.size_ml ?? product.sizeMl} ml{product.active === false ? " (inactive)" : ""}</Link></div>)}
+                      <small>Review existing barcode or receive stock separately.</small>
+                    </> : checkByIndex.get(index)?.kind === "REPEATED" ? <strong>Repeated row {checkByIndex.get(index).previous + 1}</strong> : checkByIndex.has(index) ? "New — verify on save" : "—"}
                   </td>
                   <td>
                     <button
@@ -484,11 +519,11 @@ export default function BulkProductImport() {
             type="button"
             className="primary-button"
             onClick={createProducts}
-            disabled={busy || !rows.length}
+            disabled={busy || !rowChecks.length}
           >
             {busy
               ? "Creating..."
-              : `Create ${rows.length} Product${rows.length === 1 ? "" : "s"}`}
+              : `Check & Create ${rowChecks.length} Product${rowChecks.length === 1 ? "" : "s"}`}
           </button>
         </div>
 
