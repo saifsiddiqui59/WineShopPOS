@@ -1,1 +1,2 @@
 * text=auto eol=lf
+public/vision-relay/*.cmd text eol=crlf
