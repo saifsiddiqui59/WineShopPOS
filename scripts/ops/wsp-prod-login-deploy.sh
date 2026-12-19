@@ -16,7 +16,7 @@ on_error() {
   trap - ERR
   if [[ "$INDEX_WRITTEN" == "true" ]]; then
     echo "::warning::Release failed: restoring previous production index"
-    if az storage blob upload --account-name "$ACCOUNT" --container-name '$web' --name index.html --file "$BACKUP" --overwrite true --auth-mode key --content-type text/html -o none; then
+    if az storage blob upload --account-name "$ACCOUNT" --container-name '$web' --name index.html --file "$BACKUP" --overwrite true --auth-mode key --content-type text/html --content-cache-control "no-cache" -o none; then
       echo "Automatic production index rollback: RESTORED" >> "$GITHUB_STEP_SUMMARY"
     else
       echo "::error::Automatic rollback failed: use the saved GitHub Actions backup"
@@ -96,7 +96,7 @@ while IFS= read -r path; do
 done < "$RUNNER_TEMP/wsp-new-asset-paths"
 
 # Atomically switch SPA entry point last; old JS files and all customer files are untouched.
-az storage blob upload --account-name "$ACCOUNT" --container-name '$web' --name index.html --file dist/index.html --auth-mode key --overwrite true --content-type text/html -o none
+az storage blob upload --account-name "$ACCOUNT" --container-name '$web' --name index.html --file dist/index.html --auth-mode key --overwrite true --content-type text/html --content-cache-control "no-cache" -o none
 INDEX_WRITTEN=true
 BUILT_SHA=$(sha256sum dist/index.html | awk '{print $1}')
 FOUND=false
