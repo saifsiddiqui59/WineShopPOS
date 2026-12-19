@@ -53,10 +53,11 @@ OLD_SHA=$(cat artifacts/prod-login-backup/prior-index-sha256.txt)
 CURRENT_SHA=$(curl -fLsS -H 'Cache-Control: no-cache' --max-time 45 "$WEB" | sha256sum | awk '{print $1}')
 [[ "$OLD_SHA" == "$CURRENT_SHA" ]] || { echo "::error::Production index differs from saved rollback"; false; }
 
-# Upload only content-addressed assets and the new login product art; never overwrite another file.
+# Upload only content-addressed assets, the login product art and the Vision Checkout camera-relay
+# setup files; never overwrite another file. (A changed relay setup file must get a new name.)
 while IFS= read -r -d '' f; do
   name=$(printf '%s' "$f" | sed 's#^dist/##')
-  case "$name" in assets/*|login-brands/*) ;; *) echo "::error::Unexpected deployment path"; false;; esac
+  case "$name" in assets/*|login-brands/*|vision-relay/*) ;; *) echo "::error::Unexpected deployment path"; false;; esac
   exists=$(az storage blob exists --account-name "$ACCOUNT" --container-name '$web' --name "$name" --auth-mode key --query exists -o tsv)
   if printf '%s' "$exists" | grep -iq '^true$'; then
     rm -f "$RUNNER_TEMP/wsp-existing-asset"
@@ -74,9 +75,10 @@ while IFS= read -r -d '' f; do
     *.png) type="image/png";;
     *.webp) type="image/webp";;
     *.woff2) type="font/woff2";;
+    *.yaml) type="text/yaml; charset=utf-8";;
   esac
   az storage blob upload --account-name "$ACCOUNT" --container-name '$web' --name "$name" --file "$f" --auth-mode key --overwrite false --content-type "$type" -o none
-done < <(find dist/assets dist/login-brands -type f -print0)
+done < <(find dist/assets dist/login-brands dist/vision-relay -type f -print0)
 
 node --input-type=module <<'NODE' > "$RUNNER_TEMP/wsp-new-asset-paths"
 import fs from 'node:fs';
