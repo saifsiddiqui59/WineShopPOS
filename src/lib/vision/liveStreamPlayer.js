@@ -215,6 +215,7 @@ export class LiveStreamPlayer {
     const load = () => {
       if (this.stopped || run !== this.snapshotRun || !this.snapshotUrl) return;
       const img = new Image();
+      img.crossOrigin = "anonymous"; // same CORS mode as the <img>, so the cached frame is reused and canvas reads work
       const url = `${this.snapshotUrl}${this.snapshotUrl.includes("?") ? "&" : "?"}t=${Date.now()}`;
       img.onload = () => {
         if (this.stopped || run !== this.snapshotRun) return;

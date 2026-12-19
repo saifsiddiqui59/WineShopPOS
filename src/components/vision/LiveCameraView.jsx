@@ -14,13 +14,20 @@ const STATE_LABEL = {
  * crop=true shows only the counter area (zone), so the billing screen never
  * shows faces or the rest of the shop. children are drawn over the full frame.
  */
-export default function LiveCameraView({ relayUrl, streamName, mode = "auto", zone = null, crop = false, showZone = false, onStatus, className = "", children }) {
+export default function LiveCameraView({ relayUrl, streamName, mode = "auto", zone = null, crop = false, showZone = false, onStatus, mediaRef, className = "", children }) {
   const videoRef = useRef(null);
+  const imgRef = useRef(null);
   const [status, setStatus] = useState({ state: "connecting" });
   const [frameSize, setFrameSize] = useState({ width: 16, height: 9 });
   const [snapshotSrc, setSnapshotSrc] = useState("");
   const onStatusRef = useRef(onStatus);
   useEffect(() => { onStatusRef.current = onStatus; }, [onStatus]);
+  // Counter watch reads frames from these elements (same picture, no second stream).
+  useEffect(() => {
+    if (!mediaRef) return undefined;
+    mediaRef.current = { video: () => videoRef.current, image: () => imgRef.current };
+    return () => { mediaRef.current = null; };
+  }, [mediaRef]);
 
   useEffect(() => {
     const video = videoRef.current;
@@ -52,7 +59,7 @@ export default function LiveCameraView({ relayUrl, streamName, mode = "auto", zo
   return <div className={`vision-live ${className}`} style={{ aspectRatio: `${aspect}` }} data-state={status.state}>
     <div className="vision-live-frame" style={frameStyle}>
       <video ref={videoRef} muted playsInline autoPlay disablePictureInPicture style={{ visibility: status.mode === "snapshot" ? "hidden" : "visible" }}/>
-      {snapshotSrc ? <img src={snapshotSrc} alt="Counter camera still"/> : null}
+      {snapshotSrc ? <img ref={imgRef} src={snapshotSrc} crossOrigin="anonymous" alt="Counter camera still"/> : null}
       {showZone && zone && !useCrop ? <div className="vision-zone-outline" style={{ left: `${zone.x * 100}%`, top: `${zone.y * 100}%`, width: `${zone.w * 100}%`, height: `${zone.h * 100}%` }}><span>Billing counter</span></div> : null}
       {!useCrop ? children : null}
     </div>

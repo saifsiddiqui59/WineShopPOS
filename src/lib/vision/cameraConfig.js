@@ -14,8 +14,48 @@ export const DEFAULT_CAMERA_CONFIG = Object.freeze({
   showOnBilling: false,
   billingView: "counter", // counter (crop to counter area) | full
   wallHidden: [], // camera names hidden from the camera wall on this device
+  watch: null, // counter watch settings, see DEFAULT_WATCH (null = defaults)
   updatedAt: null,
 });
+
+// Counter watch runs on the billing screen while it is open. All of it is light enough
+// for an old dual-core PC: it looks at a tiny grey picture of the counter twice a second.
+export const DEFAULT_WATCH = Object.freeze({
+  noBill: true, // alert the owner when items sit on the counter and no bill follows
+  noBillSeconds: 20, // minimum time items must stay on the counter to count
+  offline: true, // alert when the counter camera or relay stops sending video
+  record: false, // save short counter clips to a folder on this PC (needs a folder)
+  keepDays: 7, // delete clip folders older than this
+  barcode: false, // try to read barcodes from the CCTV picture (cashier confirms)
+});
+
+export function normalizeWatch(value) {
+  const v = value && typeof value === "object" ? value : {};
+  const int = (x, lo, hi, d) => { const n = Math.round(Number(x)); return Number.isFinite(n) ? Math.min(Math.max(n, lo), hi) : d; };
+  return {
+    noBill: v.noBill === undefined ? DEFAULT_WATCH.noBill : Boolean(v.noBill),
+    noBillSeconds: int(v.noBillSeconds, 8, 300, DEFAULT_WATCH.noBillSeconds),
+    offline: v.offline === undefined ? DEFAULT_WATCH.offline : Boolean(v.offline),
+    record: Boolean(v.record),
+    keepDays: int(v.keepDays, 1, 60, DEFAULT_WATCH.keepDays),
+    barcode: Boolean(v.barcode),
+  };
+}
+
+/** Which counter features should run on the billing screen for this config. */
+export function counterFeatures(config) {
+  const watch = normalizeWatch(config?.watch);
+  const camera = Boolean(config?.streamName);
+  const zone = Boolean(config?.zone);
+  const f = {
+    dock: camera && Boolean(config?.showOnBilling),
+    offline: camera && watch.offline,
+    noBill: camera && zone && watch.noBill,
+    record: camera && watch.record,
+    barcode: camera && watch.barcode,
+  };
+  return { ...f, any: f.dock || f.offline || f.noBill || f.record || f.barcode, watch };
+}
 
 const key = (shopId) => `${PREFIX}_${shopId || "unknown"}`;
 
@@ -52,7 +92,7 @@ export function isLoopbackRelay(url) {
 export function loadCameraConfig(shopId) {
   try {
     const raw = localStorage.getItem(key(shopId));
-    if (!raw) return { ...DEFAULT_CAMERA_CONFIG };
+    if (!raw) return { ...DEFAULT_CAMERA_CONFIG, watch: normalizeWatch(null) };
     const saved = JSON.parse(raw);
     return {
       ...DEFAULT_CAMERA_CONFIG,
@@ -63,9 +103,10 @@ export function loadCameraConfig(shopId) {
       billingView: saved.billingView === "full" ? "full" : "counter",
       showOnBilling: Boolean(saved.showOnBilling),
       wallHidden: Array.isArray(saved.wallHidden) ? saved.wallHidden.filter((n) => typeof n === "string").slice(0, 64) : [],
+      watch: normalizeWatch(saved.watch),
     };
   } catch {
-    return { ...DEFAULT_CAMERA_CONFIG };
+    return { ...DEFAULT_CAMERA_CONFIG, watch: normalizeWatch(null) };
   }
 }
 
@@ -75,6 +116,7 @@ export function saveCameraConfig(shopId, config) {
     ...config,
     relayUrl: normalizeRelayUrl(config?.relayUrl),
     zone: clampZone(config?.zone),
+    watch: normalizeWatch(config?.watch),
     updatedAt: new Date().toISOString(),
   };
   try {

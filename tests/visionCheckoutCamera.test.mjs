@@ -40,10 +40,10 @@ test("billing screen only mounts the camera slot, guarded and lazy", () => {
   assert.equal((pos.match(/^import CounterCameraSlot /gm) || []).length, 1);
   assert.equal((pos.match(/<CounterCameraSlot /g) || []).length, 1, "mounted once");
   const slot = read("src/components/vision/CounterCameraSlot.jsx");
-  assert.match(slot, /lazy\(\(\) => import\("\.\/CounterCameraDock"\)\)/);
+  assert.match(slot, /lazy\(\(\) => import\("\.\/CounterWatch"\)\)/);
   assert.match(slot, /getDerivedStateFromError/);
   assert.match(slot, /if \(!enabled\) return null;/);
-  const dock = read("src/components/vision/CounterCameraDock.jsx");
+  const dock = read("src/components/vision/CounterWatch.jsx");
   assert.match(dock, /onMouseDown=\{\(e\) => e\.preventDefault\(\)\}/, "dock never steals focus from the barcode box");
 });
 
