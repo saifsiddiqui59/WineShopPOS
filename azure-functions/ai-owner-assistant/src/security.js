@@ -107,6 +107,7 @@ export function classifyQuestion(tools=[]) {
 if (first.includes("app_help")) return "APP_HELP";
   if (first.includes("sales")) return "SALES";
   if (first.includes("profit")) return "PROFIT";
+  if (first.includes("purchase_order")) return "PURCHASE";
   if (first.includes("inventory") || first.includes("stock") || first.includes("reorder")) return "INVENTORY";
   if (first.includes("supplier")) return "SUPPLIER";
   if (first.includes("shift")) return "SHIFT";
