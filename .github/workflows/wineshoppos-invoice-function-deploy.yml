@@ -49,8 +49,20 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          RG=$(az functionapp list --query "[?name=='$APP'].resourceGroup | [0]" -o tsv)
-          test -n "$RG" || { echo "::error::Function app $APP not found"; exit 1; }
+          RG=""
+          for g in wineshopPOS $(az group list --query '[].name' -o tsv 2>/dev/null || true); do
+            if az functionapp show -g "$g" -n "$APP" --query name -o tsv >/dev/null 2>&1; then RG="$g"; break; fi
+          done
+          if [ -z "$RG" ]; then
+            RG=$(az resource list --name "$APP" --query '[0].resourceGroup' -o tsv 2>/dev/null || true)
+          fi
+          if [ -z "$RG" ]; then
+            echo "Visible resource groups:"; az group list --query '[].name' -o tsv || true
+            echo "Visible resources named like the invoice app:"
+            az resource list --query "[?contains(name,'invoice')].{name:name,type:type,rg:resourceGroup}" -o table || true
+            echo "::error::Function app $APP not visible to the GitHub Azure login (Reader on its resource group is needed)"; exit 1
+          fi
+          echo "Found $APP in resource group $RG"
           echo "RG=$RG" >> "$GITHUB_ENV"
           az functionapp function list -g "$RG" -n "$APP" --query '[].name' -o tsv | sed 's#.*/##' | sort > live.txt
           grep -ohE 'app\.(http|timer)\("[^"]+"' "$DIR"/src/*.js | sed 's/.*("//;s/"//' | sort > repo.txt
