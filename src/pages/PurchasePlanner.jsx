@@ -45,6 +45,14 @@ export default function PurchasePlanner() {
   const eventFormRef = useRef(null);
 
   const say = (ok, text) => setMessage({ ok, text });
+  const [tgSuppliers, setTgSuppliers] = useState(() => new Set());
+  useEffect(() => {
+    let cancelled = false;
+    supabase.rpc("telegram_supplier_links_v1").then(({ data, error }) => {
+      if (!cancelled && !error) setTgSuppliers(new Set((data || []).map((r) => r.supplier_id)));
+    });
+    return () => { cancelled = true; };
+  }, []);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -163,6 +171,25 @@ export default function PurchasePlanner() {
 
   function emailOrder(group) {
     window.location.href = emailLink(supplierEmail(group), { shopName: profile?.shop_name, group, date: plan?.generated_on });
+  }
+
+  // Telegram: send straight to the supplier's Telegram when they joined from Owner > Telegram Alerts;
+  // otherwise open Telegram's share sheet so the owner picks the chat.
+  async function telegramOrder(group) {
+    const text = supplierOrderText({ shopName: profile?.shop_name, group, date: plan?.generated_on });
+    if (group.supplierId && tgSuppliers.has(group.supplierId)) {
+      const { data, error } = await supabase.rpc("telegram_send_supplier_order_v1", { p_supplier_id: group.supplierId, p_text: text });
+      if (!error && Number(data) > 0) { say(true, `Order sent to ${group.supplierName} on Telegram.`); return; }
+      if (error) { say(false, `Telegram send failed: ${error.message}`); return; }
+    }
+    window.open(telegramShareLink(text), "_blank", "noopener,noreferrer");
+    say(true, `${group.supplierName} is not on Telegram yet, so Telegram opened for you to pick the chat. Invite them once from Owner > Telegram Alerts and next time the order goes straight to them.`);
+  }
+
+  async function telegramSummary() {
+    const { data, error } = await supabase.rpc("telegram_send_now_v1", { p_kind: "PURCHASE_SUMMARY" });
+    if (!error && Number(data) > 0) { say(true, `Purchase summary sent on Telegram to ${data} chat${Number(data) === 1 ? "" : "s"}.`); return; }
+    window.open(telegramShareLink(purchaseSummaryText({ shopName: profile?.shop_name, plan })), "_blank", "noopener,noreferrer");
   }
 
   function shareOrder(group) {
@@ -287,7 +314,7 @@ export default function PurchasePlanner() {
       <div className="section-row"><h3>Stock today vs next 14 days</h3>
         <div className="button-row">
           <button type="button" className="secondary-button" onClick={shareSummary} title="Opens WhatsApp with the summary. You choose who to send it to."><MessageCircle size={15}/> Share summary</button>
-          <button type="button" className="secondary-button" onClick={() => window.open(telegramShareLink(purchaseSummaryText({ shopName: profile?.shop_name, plan })), "_blank", "noopener,noreferrer")} title="Opens Telegram with the summary. You choose who to send it to."><Send size={15}/> Telegram</button>
+          <button type="button" className="secondary-button" onClick={telegramSummary} title="Sends the summary to your Telegram recipients (Owner > Telegram Alerts)."><Send size={15}/> Telegram</button>
           <button type="button" className="primary-button" disabled={!Number(summary.short_14d_products)} onClick={orderAllShort}>Order everything short</button></div></div>
       <div className="plan-need-row">
         <div><span>In stock today</span><strong>{Number(summary.stock_units || 0).toLocaleString("en-IN")} btl</strong><small>worth {money(summary.stock_value)} at cost</small></div>
@@ -350,7 +377,7 @@ export default function PurchasePlanner() {
           <div className="button-row">
             <button type="button" className="primary-button" disabled={busy || !g.supplierId} onClick={() => createPo(g)}>Create draft PO</button>
             <button type="button" className="secondary-button" onClick={() => shareOrder(g)}><MessageCircle size={15}/> WhatsApp</button>
-            <button type="button" className="secondary-button" onClick={() => window.open(telegramShareLink(supplierOrderText({ shopName: profile?.shop_name, group: g, date: plan?.generated_on })), "_blank", "noopener,noreferrer")} title="Opens Telegram with the order. You choose the supplier and press send."><Send size={15}/> Telegram</button>
+            <button type="button" className="secondary-button" onClick={() => telegramOrder(g)} title={g.supplierId && tgSuppliers.has(g.supplierId) ? `Sends the order to ${g.supplierName} on Telegram now` : "Supplier not on Telegram yet: opens Telegram so you pick the chat"}><Send size={15}/> {g.supplierId && tgSuppliers.has(g.supplierId) ? "Send on Telegram" : "Telegram"}</button>
             <button type="button" className="secondary-button" onClick={() => emailOrder(g)} title={supplierEmail(g) ? `Email ${supplierEmail(g)}` : "No email saved for this supplier; your mail app opens without a recipient"}><Mail size={15}/> Email</button>
             <button type="button" className="secondary-button" onClick={() => printOrder(g)}><Printer size={15}/> Print / PDF</button>
             <button type="button" className="secondary-button" onClick={() => copyOrder(g)}><ClipboardCopy size={15}/> Copy</button>

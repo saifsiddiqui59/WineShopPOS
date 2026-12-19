@@ -125,7 +125,7 @@ async function setup() {
     ],
   });
   await tg("setMyDescription", {
-    description: "WineShopPOS owner alerts: shift close summaries and the daily purchase plan. Connect it from WineShopPOS → Owner → Telegram Alerts.",
+    description: "WineShopPOS shop alerts: shift close summaries, the daily purchase plan, purchase orders and messages from the shop. Connect from WineShopPOS → Owner → Telegram Alerts.",
   });
   const { error } = await admin.rpc("telegram_set_runtime_v1", { p_function_url: FUNCTION_URL, p_bot_username: username });
   if (error) throw new Error(`runtime save failed: ${error.message}`);
@@ -136,7 +136,7 @@ async function setup() {
 const HELP = [
   "WineShopPOS owner alerts",
   "",
-  "To connect: open WineShopPOS → Owner → Telegram Alerts and tap Connect Telegram.",
+  "To connect: the shop owner opens WineShopPOS → Owner → Telegram Alerts and sends you an invite link (or adds this bot to a group from there).",
   "",
   "/plan – purchase summary (what to order)",
   "/today – today's sales so far",
@@ -153,29 +153,43 @@ async function handleUpdate(update: Record<string, unknown>) {
   const chat = msg.chat as Record<string, unknown>;
   const chatId = Number(chat?.id);
   if (!Number.isFinite(chatId)) return;
+  // A group upgraded to a supergroup gets a new id: move its alerts over.
+  if (typeof msg.migrate_to_chat_id === "number") {
+    await admin.rpc("telegram_migrate_chat_v1", { p_old: chatId, p_new: msg.migrate_to_chat_id });
+    return;
+  }
   const text = typeof msg.text === "string" ? msg.text.trim() : "";
   const [rawCmd, ...args] = text.split(/\s+/);
   const cmd = (rawCmd || "").toLowerCase().replace(/@.*$/, "");
 
   if (cmd === "/start" && args[0]) {
     const from = (msg.from || {}) as Record<string, unknown>;
-    const name = [chat.title, from.first_name, from.last_name].filter(Boolean).join(" ") || (from.username as string) || "Telegram";
+    const isGroup = chat.type === "group" || chat.type === "supergroup";
+    const name = (isGroup ? (chat.title as string) : [from.first_name, from.last_name].filter(Boolean).join(" ")) || (from.username as string) || "Telegram";
     const code = args[0].replace(/[^A-Za-z0-9_-]/g, "").slice(0, 64);
-    const { data, error } = await admin.rpc("telegram_link_chat_v1", { p_code: code, p_chat_id: chatId, p_display_name: name });
+    const { data, error } = await admin.rpc("telegram_link_chat_v2", {
+      p_code: code, p_chat_id: chatId, p_display_name: name, p_chat_type: String(chat.type || "private"),
+    });
     if (error) return reply(chatId, "Sorry, something went wrong while connecting. Please try again from WineShopPOS.");
     const r = (data || {}) as Record<string, unknown>;
     if (r.ok) {
-      return reply(chatId, `Connected to ${r.shop_name || "your shop"}.\n\nYou will get shift close summaries and a purchase summary every morning at 9 AM here.\n\n/plan – purchase summary now\n/today – today's sales so far\n/stop – stop alerts`);
+      const shop = r.shop_name || "the shop";
+      if (r.supplier) {
+        return reply(chatId, `Connected to ${shop}.\n\nPurchase orders from ${shop} will arrive here.\n\n/stop – stop messages`);
+      }
+      const where = isGroup ? "this group" : "here";
+      return reply(chatId, `Connected to ${shop}.\n\nShift close summaries, the 9 AM purchase summary and messages from the shop will arrive ${where} automatically.\n\n/plan – purchase summary now\n/today – today's sales so far\n/stop – stop alerts`);
     }
-    const why = r.reason === "EXPIRED" ? "This connect link has expired." : r.reason === "USED" ? "This connect link was already used." : "This connect link is not valid.";
-    return reply(chatId, `${why} Open WineShopPOS → Owner → Telegram Alerts and tap Connect Telegram again.`);
+    const why = r.reason === "EXPIRED" ? "This invite link has expired." : r.reason === "USED" ? "This invite link was already used by another chat." : "This invite link is not valid.";
+    return reply(chatId, `${why} Ask the shop owner for a new link (WineShopPOS → Owner → Telegram Alerts).`);
   }
 
   if (cmd === "/plan" || cmd === "/today") {
-    const { data: link } = await admin.rpc("telegram_chat_shop_v1", { p_chat_id: chatId });
+    const { data: link } = await admin.rpc("telegram_chat_shop_v2", { p_chat_id: chatId });
     const row = Array.isArray(link) ? link[0] : link;
     const shop = row?.shop_id;
     if (!shop) return reply(chatId, `This chat is not connected to a shop yet.\n\n${HELP}`);
+    if (row?.is_supplier) return reply(chatId, "This chat gets purchase orders from the shop. Summaries are only for the shop team.");
     const fn = cmd === "/plan" ? "telegram_purchase_text_v1" : "shop_today_owner_summary_v1";
     const { data: body, error } = await admin.rpc(fn, { p_shop: shop });
     if (error || !body) return reply(chatId, "Sorry, the summary could not be prepared right now. Please try again in a minute.");
