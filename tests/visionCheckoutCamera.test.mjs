@@ -59,3 +59,10 @@ test("relay config stays private to the PC and video-only", () => {
   assert.match(setup, /RELAY_SHA256=[0-9a-f]{64}/);
   assert.match(setup, /Get-FileHash -Algorithm SHA256/);
 });
+
+test("PROD deploy publishes the camera-relay setup files the app links to", () => {
+  const deploy = read("scripts/ops/wsp-prod-login-deploy.sh");
+  assert.match(deploy, /assets\/\*\|login-brands\/\*\|vision-relay\/\*\)/);
+  assert.match(deploy, /find dist\/assets dist\/login-brands dist\/vision-relay -type f/);
+  assert.match(read("src/pages/VisionCameras.jsx"), /"\/vision-relay\/WineShopPOS_Camera_Relay_Setup\.cmd"/);
+});
