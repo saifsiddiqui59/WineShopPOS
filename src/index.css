@@ -7652,3 +7652,9 @@ html[data-theme="dark"] .global-phone-setup p { color:#d1d5db; }
 .plan-need-row small{font-size:12px;opacity:.8}
 .plan-need-row .is-short{border-color:color-mix(in srgb,var(--ws-danger,#b42318) 45%,transparent);background:color-mix(in srgb,var(--ws-danger,#b42318) 6%,transparent)}
 .plan-short{color:var(--ws-danger,#b42318)}
+
+/* Small segmented toggle (e.g. Profit Intelligence: Product / Category / Brand) */
+.segmented-control{display:inline-flex;border:1px solid var(--ws-border);border-radius:999px;padding:3px;gap:2px;background:var(--ws-surface-muted)}
+.segmented-control button{border:0;background:transparent;color:var(--ws-muted);font:inherit;font-size:13px;font-weight:600;padding:6px 14px;border-radius:999px;cursor:pointer;min-height:32px}
+.segmented-control button.is-active{background:var(--ws-accent);color:#fff}
+.segmented-control button:not(.is-active):hover{color:var(--ws-text)}

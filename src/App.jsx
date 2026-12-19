@@ -48,6 +48,7 @@ import OwnerCenter from "./pages/OwnerCenter";
 import OwnerProfit from "./pages/OwnerProfit";
 import OwnerInvoiceProfit from "./pages/OwnerInvoiceProfit";
 import OwnerPayroll from "./pages/OwnerPayroll";
+import OwnerStaff from "./pages/OwnerStaff";
 import OwnerExceptions from "./pages/OwnerExceptions";
 import Recommendations from "./pages/Recommendations";
 import OwnerWhatsApp from "./pages/OwnerWhatsApp";
@@ -149,6 +150,7 @@ export default function App() {
             <Route path="profit" element={<OwnerProfit/>}/>
             <Route path="invoice-profit" element={<OwnerInvoiceProfit/>}/>
             <Route path="payroll" element={<OwnerPayroll/>}/>
+            <Route path="staff" element={<OwnerStaff/>}/>
             <Route path="exceptions" element={<OwnerExceptions/>}/>
             <Route path="ask" element={<OwnerAI/>}/>
           </Route>

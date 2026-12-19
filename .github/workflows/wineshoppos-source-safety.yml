@@ -66,7 +66,7 @@ jobs:
         run: npm run lint
 
       - name: Run offline, read-only regression tests
-        run: node --test tests/pos_clear_bill_state_reset.test.mjs tests/v5EnvironmentBadgeProdSafety.test.mjs tests/login_brand_orbit.test.mjs tests/adminSettingsDataGuards.test.mjs tests/bulkProductEntry.test.mjs tests/posQuickSnacks.test.mjs tests/platformInfraCosts.test.mjs tests/invoiceProfit.test.mjs tests/counterFloat.test.mjs tests/wineshopTheme.test.mjs tests/accountThemeAndReview.test.mjs tests/payroll.test.mjs tests/declutter.test.mjs tests/shopAlerts.test.mjs tests/smartPurchaseAlerts.test.mjs tests/predictivePurchasePlan.test.mjs tests/azureCostLines.test.mjs tests/f04PeriodCompare.test.mjs
+        run: node --test tests/pos_clear_bill_state_reset.test.mjs tests/v5EnvironmentBadgeProdSafety.test.mjs tests/login_brand_orbit.test.mjs tests/adminSettingsDataGuards.test.mjs tests/bulkProductEntry.test.mjs tests/posQuickSnacks.test.mjs tests/platformInfraCosts.test.mjs tests/invoiceProfit.test.mjs tests/counterFloat.test.mjs tests/wineshopTheme.test.mjs tests/accountThemeAndReview.test.mjs tests/payroll.test.mjs tests/declutter.test.mjs tests/shopAlerts.test.mjs tests/smartPurchaseAlerts.test.mjs tests/predictivePurchasePlan.test.mjs tests/azureCostLines.test.mjs tests/f04PeriodCompare.test.mjs tests/profitGroups.test.mjs tests/staffPerformance.test.mjs
 
       - name: Test quick snack financial functions in disposable PostgreSQL
         shell: bash
@@ -122,6 +122,23 @@ jobs:
             docker exec -i wsp-payroll-test-db psql -X -U postgres -v ON_ERROR_STOP=1 < "$file"
           done
 
+      - name: Test staff performance in disposable PostgreSQL
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker run --detach --name wsp-staff-test-db -e POSTGRES_PASSWORD=disposable postgres:17-alpine
+          trap 'docker rm -f wsp-staff-test-db >/dev/null 2>&1 || true' EXIT
+          # The image restarts the server after initialising; wait for init, then 3 consecutive ready checks.
+          ready=0
+          for attempt in $(seq 1 90); do
+            if docker logs wsp-staff-test-db 2>&1 | grep -q 'PostgreSQL init process complete' && docker exec wsp-staff-test-db pg_isready -U postgres >/dev/null 2>&1; then ready=$((ready+1)); else ready=0; fi
+            if [ "$ready" -ge 3 ]; then break; fi
+            sleep 1
+          done
+          docker exec wsp-staff-test-db pg_isready -U postgres
+          for file in tests/sql/staffPerformanceFixture.sql supabase/migrations/20261219070000_owner_staff_performance_v1.sql tests/sql/staffPerformanceAssertions.sql; do
+            docker exec -i wsp-staff-test-db psql -X -U postgres -v ON_ERROR_STOP=1 < "$file"
+          done
       - name: Test predictive purchase planning in disposable PostgreSQL
         shell: bash
         run: |
