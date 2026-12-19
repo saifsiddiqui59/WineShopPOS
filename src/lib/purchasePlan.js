@@ -336,3 +336,9 @@ export function paydayText(settings) {
   if (s.payday_status === "NO_EFFECT") return "Payday week (1st–5th): no extra sales seen in your shop, so the forecast treats it as normal.";
   return "Payday week (1st–5th): still learning. It is counted automatically once you have 8 weeks of sales.";
 }
+
+// Telegram share sheet with the text filled in. Nothing is sent by the server:
+// the user picks the chat (owner, partner or supplier) and presses send.
+export function telegramShareLink(text) {
+  return `https://t.me/share/url?url=${encodeURIComponent(String(text || ""))}`;
+}

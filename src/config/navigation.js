@@ -68,6 +68,7 @@ export const MODULE_TABS = {
     { path: "/owner/ask", label: "Ask WineShopPOS", roles: ["ADMIN"], tier: "PRO" },
     { path: "/owner/recommendations", label: "Recommendations", roles: ["ADMIN"], tier: "PLUS" },
     { path: "/owner/share", label: "WhatsApp Summary", roles: ["ADMIN"], tier: "PLUS" },
+    { path: "/owner/telegram", label: "Telegram Alerts", roles: ["ADMIN"] },
   ],
   reports: [
     { path: "/reports", label: "Reports & Exports", roles: ["ADMIN", "MANAGER"] },

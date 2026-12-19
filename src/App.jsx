@@ -56,6 +56,7 @@ const OwnerStaff = lazyPage(() => import("./pages/OwnerStaff"));
 const OwnerExceptions = lazyPage(() => import("./pages/OwnerExceptions"));
 const Recommendations = lazyPage(() => import("./pages/Recommendations"));
 const OwnerWhatsApp = lazyPage(() => import("./pages/OwnerWhatsApp"));
+const OwnerTelegram = lazyPage(() => import("./pages/OwnerTelegram"));
 const OwnerAI = lazyPage(() => import("./pages/OwnerAI"));
 const ReportsConsolidated = lazyPage(() => import("./pages/ReportsConsolidated"));
 const BusinessDayClose = lazyPage(() => import("./pages/BusinessDayClose"));
@@ -152,6 +153,7 @@ export default function App() {
             <Route index element={<OwnerCenter/>}/>
             <Route path="recommendations" element={<Recommendations/>}/>
             <Route path="share" element={<OwnerWhatsApp/>}/>
+            <Route path="telegram" element={<OwnerTelegram/>}/>
             <Route path="profit" element={<OwnerProfit/>}/>
             <Route path="invoice-profit" element={<OwnerInvoiceProfit/>}/>
             <Route path="payroll" element={<OwnerPayroll/>}/>
