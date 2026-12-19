@@ -20,3 +20,9 @@ test("lookback change reloads; resolved history is collapsed; every card has an 
   assert.match(src, /className="primary-button loss-open" to=\{r\.action_path\|\|"\/owner"\}/);
   assert.match(src, /rpc\("loss_control_exceptions_v3",\{p_days:Number\(days\)\}\)/);
 });
+
+test("the page never shows All clear before data has loaded", () => {
+  const src = fs.readFileSync(new URL("../src/pages/OwnerExceptions.jsx", import.meta.url), "utf8");
+  assert.match(src, /\{!loaded\?<div className="loss-status" role="status">/);
+  assert.match(src, /setLoaded\(true\);/);
+});
