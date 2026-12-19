@@ -37,3 +37,9 @@ a.primary-button, a.secondary-button, a.danger-button {
   .payroll-toolbar > .payroll-totals span { min-width: 0; }
   .payroll-toolbar > .primary-button { grid-column: 3; }
 }
+
+/* 6. Period chips and owner KPI cards (Lovable design, approved by the owner): pill-shaped 48 px period
+      buttons (Today / Yesterday / 7D ...), rounder KPI cards with larger figures of equal width. */
+button.period-chip { min-height: 48px; padding: 0 18px; border-radius: 999px !important; }
+.executive-metrics .metric-card { border-radius: 18px; }
+.executive-metrics .metric-card > strong { font-size: 30px; line-height: 1.15; font-variant-numeric: tabular-nums; }

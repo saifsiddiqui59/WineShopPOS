@@ -35,3 +35,11 @@ test("POS help text hides behind a remembered Tips button; key cashier text stay
 test("Payroll totals get their own row on narrow screens", () => {
   assert.match(css, /@media \(max-width: 900px\)[\s\S]*\.payroll-toolbar > \.payroll-totals \{[\s\S]*grid-column: 1 \/ -1; order: -1;/);
 });
+
+test("period chips are 48 px pills and owner KPI cards are rounder with larger equal-width figures", () => {
+  const sel = read("../src/components/ui/PeriodSelector.jsx");
+  assert.match(sel, /"primary-button period-chip" : "secondary-button period-chip"/);
+  assert.match(sel, /aria-pressed=\{preset === option\.id\}/);
+  assert.match(css, /button\.period-chip \{ min-height: 48px; padding: 0 18px; border-radius: 999px !important; \}/);
+  assert.match(css, /\.executive-metrics \.metric-card > strong \{ font-size: 30px;/);
+});
