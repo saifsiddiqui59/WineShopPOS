@@ -21,7 +21,7 @@ export default function Recommendations(){
   useEffect(()=>{load()},[]);
 
   return <div>
-    <PageHeader title="Smart Recommendations" subtitle="Rule-based actions from live stock, sales, inventory health and shift variance." tier="PLUS"/>
+    <PageHeader title="Smart Recommendations" subtitle="Reorder actions from the Purchase Planner, plus dead stock, overstock and shift variance." tier="PLUS"/>
     <div className="panel filter-bar">
       <label>Lookback
         <select value={days} onChange={(e)=>setDays(e.target.value)}>

@@ -10,7 +10,7 @@
 -- edge function env TELEGRAM_BOT_TOKEN. It is never in the repo or the frontend.
 --
 -- notification_outbox is channel-generic (TELEGRAM now, EMAIL ready) so other senders can
--- share one queue and one text builder per summary.
+-- share one queue. The purchase text comes from purchase_owner_summary_v1(shop), shared with the owner email.
 
 create extension if not exists pg_net;
 
@@ -116,9 +116,10 @@ returns text language sql immutable set search_path to 'public' as $function$
 $function$;
 
 -- ------------------------------------------------------------------
--- Shared owner purchase summary text (same lines as the app's purchaseSummaryText)
+-- Purchase summary for Telegram: the shared daily text from purchase_owner_summary_v1(shop)
+-- (same words as the owner email), with the email-only footer swapped for a Telegram one.
 -- ------------------------------------------------------------------
-create or replace function public.purchase_owner_summary_v1(p_shop uuid, p_horizon_days integer default 60)
+create or replace function public.telegram_purchase_text_v1(p_shop uuid)
 returns text
 language plpgsql
 stable
@@ -126,69 +127,12 @@ security definer
 set search_path to 'public'
 as $function$
 declare
-  v_plan jsonb;
-  s jsonb;
-  v_shop_name text;
-  v_lines text[] := array[]::text[];
-  v_now jsonb[];
-  v_week integer;
-  v_it jsonb;
-  v_i integer := 0;
-  v_dry jsonb;
-  v_q integer;
-  v_days integer;
+  v_text text;
 begin
-  select name into v_shop_name from public.shops where id = p_shop;
-  v_plan := public.purchase_plan_core_v2(p_shop, coalesce(p_horizon_days, 60));
-  s := coalesce(v_plan->'summary', '{}'::jsonb);
-
-  select coalesce(array_agg(x order by o), array[]::jsonb[]) into v_now
-  from jsonb_array_elements(coalesce(v_plan->'items','[]'::jsonb)) with ordinality t(x, o)
-  where x->>'bucket' = 'ORDER_NOW';
-  select count(*) into v_week from jsonb_array_elements(coalesce(v_plan->'items','[]'::jsonb)) x where x->>'bucket' = 'ORDER_7D';
-
-  v_lines := v_lines || 'WineShopPOS — Purchase Summary'::text;
-  v_lines := v_lines || ('Shop: ' || coalesce(v_shop_name, 'Current Shop'));
-  if v_plan->>'generated_on' is not null then
-    v_lines := v_lines || ('Date: ' || public.short_date_text_v1((v_plan->>'generated_on')::date, true));
-  end if;
-  v_lines := v_lines || ('Stock today: ' || public.in_num_text_v1(coalesce((s->>'stock_units')::numeric,0)) || ' btl ('
-                         || public.inr_text_v1(coalesce((s->>'stock_value')::numeric,0)) || ' at cost)');
-  v_lines := v_lines || ('Expected to sell in 14 days: ' || public.in_num_text_v1(coalesce((s->>'need_14d_units')::numeric,0)) || ' btl');
-  if coalesce((s->>'short_14d_products')::numeric,0) > 0 then
-    v_lines := v_lines || ('Short in 14 days: ' || (s->>'short_14d_products') || ' product(s), '
-                           || public.in_num_text_v1(coalesce((s->>'short_14d_units')::numeric,0)) || ' btl, '
-                           || public.inr_text_v1(coalesce((s->>'short_14d_cost')::numeric,0)) || ' to buy');
-  else
-    v_lines := v_lines || 'Short in 14 days: none'::text;
-  end if;
-  v_lines := v_lines || ('Order today: ' || coalesce(array_length(v_now,1),0) || ' · this week: ' || v_week
-                         || ' · budget 14 days: ' || public.inr_text_v1(coalesce((s->>'budget_14d')::numeric,0)));
-  foreach v_it in array v_now loop
-    v_i := v_i + 1;
-    exit when v_i > 8;
-    v_lines := v_lines || ('  • ' || coalesce(v_it->>'product_name','?') || ': ' || coalesce(v_it->>'order_cases','0') || ' case(s)'
-                           || case when v_it->>'estimated_cost' is not null then ', ' || public.inr_text_v1((v_it->>'estimated_cost')::numeric) else '' end
-                           || case when nullif(v_it->>'supplier_name','') is not null then ' from ' || (v_it->>'supplier_name') else '' end);
-  end loop;
-  if coalesce(array_length(v_now,1),0) > 8 then
-    v_lines := v_lines || ('  • and ' || (array_length(v_now,1) - 8) || ' more');
-  end if;
-
-  select x into v_dry from jsonb_array_elements(coalesce(v_plan->'upcoming_events','[]'::jsonb)) with ordinality t(x, o)
-  where x->>'event_type' = 'DRY_DAY' order by o limit 1;
-  if v_dry is not null then
-    v_days := (v_dry->>'days_away')::integer;
-    v_lines := v_lines || ('Next dry day: ' || coalesce(v_dry->>'title','') || ', ' || public.short_date_text_v1((v_dry->>'start_date')::date)
-                           || case when v_days is not null then ' (in ' || v_days || ' day' || case when v_days = 1 then '' else 's' end || ')' else '' end);
-  end if;
-  v_q := coalesce(jsonb_array_length(case when jsonb_typeof(v_plan->'owner_questions') = 'array' then v_plan->'owner_questions' end), 0);
-  if v_q > 0 then v_lines := v_lines || ('Festival questions waiting for the owner: ' || v_q); end if;
-  if coalesce((s->>'blocked_value')::numeric,0) > 0 then
-    v_lines := v_lines || ('Money stuck in slow stock: ' || public.inr_text_v1((s->>'blocked_value')::numeric));
-  end if;
-  v_lines := v_lines || 'Open Purchase Planner to review and approve orders.'::text;
-  return array_to_string(v_lines, E'\n');
+  v_text := public.purchase_owner_summary_v1(p_shop)->>'text';
+  if v_text is null then return null; end if;
+  v_text := regexp_replace(v_text, 'To stop these emails[^\n]*', 'To stop these messages, untick it in WineShopPOS > Owner > Telegram Alerts.');
+  return v_text;
 end;
 $function$;
 
@@ -371,7 +315,7 @@ begin
   for v_shop in select distinct shop_id from public.telegram_chats where enabled and purchase_summary loop
     begin
       v_n := v_n + public.notification_enqueue_owner_v1(v_shop, 'PURCHASE_SUMMARY', 'Purchase summary',
-        public.purchase_owner_summary_v1(v_shop, 60), 'purchase-summary:' || v_today);
+        public.telegram_purchase_text_v1(v_shop), 'purchase-summary:' || v_today);
     exception when others then
       raise warning 'purchase summary failed for shop %: %', v_shop, sqlerrm;
     end;
@@ -622,7 +566,7 @@ declare
   v_name text;
 begin
   if p_kind = 'PURCHASE_SUMMARY' then
-    return public.notification_enqueue_owner_v1(v_shop, 'PURCHASE_SUMMARY', 'Purchase summary', public.purchase_owner_summary_v1(v_shop, 60));
+    return public.notification_enqueue_owner_v1(v_shop, 'PURCHASE_SUMMARY', 'Purchase summary', public.telegram_purchase_text_v1(v_shop));
   elsif p_kind = 'TODAY' then
     return public.notification_enqueue_owner_v1(v_shop, 'TODAY', 'Today so far', public.shop_today_owner_summary_v1(v_shop));
   end if;
@@ -636,7 +580,7 @@ $function$;
 -- ------------------------------------------------------------------
 -- Grants
 -- ------------------------------------------------------------------
-revoke all on function public.purchase_owner_summary_v1(uuid, integer) from public, anon, authenticated;
+revoke all on function public.telegram_purchase_text_v1(uuid) from public, anon, authenticated;
 revoke all on function public.shift_owner_summary_v1(uuid) from public, anon, authenticated;
 revoke all on function public.shop_today_owner_summary_v1(uuid) from public, anon, authenticated;
 revoke all on function public.telegram_kick_v1() from public, anon, authenticated;
@@ -651,7 +595,7 @@ revoke all on function public.telegram_mark_v1(uuid, boolean, text, boolean) fro
 revoke all on function public.telegram_link_chat_v1(text, bigint, text) from public, anon, authenticated;
 revoke all on function public.telegram_unlink_chat_v1(bigint) from public, anon, authenticated;
 revoke all on function public.telegram_chat_shop_v1(bigint) from public, anon, authenticated;
-grant execute on function public.purchase_owner_summary_v1(uuid, integer), public.shift_owner_summary_v1(uuid),
+grant execute on function public.telegram_purchase_text_v1(uuid), public.shift_owner_summary_v1(uuid),
   public.shop_today_owner_summary_v1(uuid), public.notification_enqueue_owner_v1(uuid, text, text, text, text, jsonb),
   public.telegram_bot_token_v1(), public.telegram_set_runtime_v1(text, text), public.telegram_claim_v1(integer),
   public.telegram_mark_v1(uuid, boolean, text, boolean), public.telegram_link_chat_v1(text, bigint, text),

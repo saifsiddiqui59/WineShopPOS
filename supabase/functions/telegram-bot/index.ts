@@ -176,9 +176,8 @@ async function handleUpdate(update: Record<string, unknown>) {
     const row = Array.isArray(link) ? link[0] : link;
     const shop = row?.shop_id;
     if (!shop) return reply(chatId, `This chat is not connected to a shop yet.\n\n${HELP}`);
-    const fn = cmd === "/plan" ? "purchase_owner_summary_v1" : "shop_today_owner_summary_v1";
-    const args2 = cmd === "/plan" ? { p_shop: shop, p_horizon_days: 60 } : { p_shop: shop };
-    const { data: body, error } = await admin.rpc(fn, args2);
+    const fn = cmd === "/plan" ? "telegram_purchase_text_v1" : "shop_today_owner_summary_v1";
+    const { data: body, error } = await admin.rpc(fn, { p_shop: shop });
     if (error || !body) return reply(chatId, "Sorry, the summary could not be prepared right now. Please try again in a minute.");
     return reply(chatId, String(body), cmd === "/plan" ? plannerButton(row?.app_url) : undefined);
   }

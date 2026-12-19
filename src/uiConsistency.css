@@ -1,0 +1,39 @@
+/* Button and layout consistency (owner-approved audit, Dec 2026). Sizes only; colours live in
+   wineshopTheme.css. Loaded after it. */
+/* 1. One height and one corner shape for the three main button types. Earlier sheets used 32/38/42 px
+      and 8/9 px corners. Colours are already unified in masterConsolidation.css. Rules with higher
+      specificity keep their own size on purpose (POS "Complete Sale" stays 50 px). */
+button.primary-button, button.secondary-button, button.danger-button,
+a.primary-button, a.secondary-button, a.danger-button {
+  min-height: 40px;
+  border-radius: 8px !important;
+}
+.payroll-pay .primary-button { min-height: 40px; }
+
+/* 2. Small buttons get a usable size: comfortable for a mouse, full 44 px finger size on touch screens. */
+.table-action { min-height: 32px; padding: 6px 10px; font-size: 12px; }
+.text-button, .link-button { min-height: 32px; display: inline-flex; align-items: center; }
+.icon-button { min-height: 36px; min-width: 36px; height: auto; }
+@media (pointer: coarse) {
+  button.primary-button, button.secondary-button, button.danger-button,
+  a.primary-button, a.secondary-button, a.danger-button { min-height: 44px; }
+  .payroll-pay .primary-button,
+  .table-action, .text-button, .link-button { min-height: 44px; }
+  .icon-button { min-height: 44px; min-width: 44px; }
+}
+
+/* 4. POS help text is hidden until the cashier presses "Tips" (see POS.jsx). */
+.pos-tips-hidden .pos-help { display: none !important; }
+.pos-tips-toggle span { font-weight: 700; }
+
+/* 5. Payroll on narrow screens: totals get their own full-width row instead of being squeezed into a
+      thin column between the Month field and the Add employee button. */
+@media (max-width: 900px) {
+  .payroll-toolbar { display: grid; grid-template-columns: auto 1fr auto; align-items: end; }
+  .payroll-toolbar > .payroll-totals {
+    grid-column: 1 / -1; order: -1;
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  }
+  .payroll-toolbar > .payroll-totals span { min-width: 0; }
+  .payroll-toolbar > .primary-button { grid-column: 3; }
+}
