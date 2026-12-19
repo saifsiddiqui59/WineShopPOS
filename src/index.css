@@ -7680,3 +7680,25 @@ html[data-theme="dark"] .global-phone-setup p { color:#d1d5db; }
 .attention-metrics > div,.attention-metrics > .attention-metric-link{min-height:72px;border-radius:10px}
 .attention-metrics > .is-warning strong{color:var(--ws-warning)}
 .owner-single-list{display:grid;grid-template-columns:minmax(0,1fr)}
+
+/* Loss & Exceptions (card layout) */
+.metric-card .change-line span{display:inline}
+.loss-toolbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
+.loss-status{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px;padding:14px 16px;border-radius:12px;border:1px solid var(--ws-border);background:var(--ws-surface);margin-bottom:14px}
+.loss-status strong{font-size:16px}
+.loss-status span{color:var(--ws-muted);font-size:13px}
+.loss-status.is-high{border-left:4px solid var(--ws-danger)}
+.loss-status.is-open{border-left:4px solid var(--ws-warning)}
+.loss-status.is-clear{border-left:4px solid var(--ws-success)}
+.loss-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:12px;margin-bottom:14px}
+.loss-card{display:grid;gap:8px;padding:16px;border:1px solid var(--ws-border);border-left:4px solid var(--ws-warning);border-radius:14px;background:var(--ws-surface);box-shadow:var(--ws-shadow-soft)}
+.loss-card.sev-high{border-left-color:var(--ws-danger)}
+.loss-card header{display:flex;align-items:center;gap:8px}
+.loss-card h3{margin:0;font-size:15px;flex:1}
+.loss-amount{font-weight:800;font-variant-numeric:tabular-nums}
+.loss-summary{margin:0;font-weight:600}
+.loss-when{margin:0;color:var(--ws-muted);font-size:12px}
+.loss-guide{background:var(--ws-surface-muted);border-radius:10px;padding:10px 12px;font-size:13px}
+.loss-guide p{margin:2px 0}
+.loss-open{justify-self:start;text-decoration:none}
+.loss-resolved summary{cursor:pointer;padding:4px 0}
