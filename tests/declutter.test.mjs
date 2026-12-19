@@ -27,3 +27,9 @@ test("the app no longer recreates the legacy built-in snack rows", () => {
   const src = read("../src/context/ShopContext.jsx");
   assert.ok(!src.includes("ensure_quick_snacks_v1"));
 });
+
+test("top-bar titles: new pages are named and unknown pages are title-cased", () => {
+  const src = read("../src/components/Layout.jsx");
+  assert.match(src, /payroll: "Payroll", staff: "Staff Performance"/);
+  assert.match(src, /labels\[part\] \|\| titleCase\(part\)/);
+});
