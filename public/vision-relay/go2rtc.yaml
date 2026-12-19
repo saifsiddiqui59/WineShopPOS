@@ -1,0 +1,24 @@
+# WineShopPOS Camera Relay (go2rtc v1.11.0, MIT licence).
+# Private to this PC: its API listens on 127.0.0.1 only, so other devices on the
+# shop Wi-Fi cannot watch the cameras through it, and nothing is uploaded.
+# Cameras added from WineShopPOS (Settings & Admin > Hardware > CCTV Cameras)
+# are written to the "streams" section below, passwords included. This file
+# stays on this PC; keep it private.
+api:
+  listen: "127.0.0.1:1984"
+  origin: "*"          # lets the WineShopPOS web app on this PC talk to the relay
+  allow_paths:         # only what WineShopPOS needs; no web console, no config API
+    - /api/streams
+    - /api/ws
+    - /api/frame.jpeg
+    - /api/onvif
+rtsp:
+  listen: ""           # do not re-share cameras as RTSP
+webrtc:
+  # Media port for the optional WebRTC mode. Browsers skip 127.0.0.1 for WebRTC,
+  # so it listens on the PC's own address; a session can only be started
+  # through the 127.0.0.1 API above, so nobody else can open the camera here.
+  listen: ":8555"
+log:
+  level: warn
+# streams: cameras are added here by WineShopPOS (do not add an empty "streams: {}" line)

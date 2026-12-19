@@ -1,0 +1,85 @@
+// Vision Checkout · Milestone 1 (live CCTV).
+// Camera setup is stored on THIS device only, per shop. Nothing here is sent to
+// the cloud: camera passwords live in go2rtc.yaml on the shop PC, and the
+// browser only keeps the relay address, the stream name and the counter area.
+
+const PREFIX = "wineshop_vision_camera_v1";
+export const DEFAULT_RELAY_URL = "http://127.0.0.1:1984";
+
+export const DEFAULT_CAMERA_CONFIG = Object.freeze({
+  relayUrl: DEFAULT_RELAY_URL,
+  streamName: "",
+  mode: "auto", // auto | mse | webrtc | snapshot
+  zone: null, // { x, y, w, h } as 0..1 fractions of the camera frame
+  showOnBilling: false,
+  billingView: "counter", // counter (crop to counter area) | full
+  updatedAt: null,
+});
+
+const key = (shopId) => `${PREFIX}_${shopId || "unknown"}`;
+
+export function clampZone(zone) {
+  if (!zone || typeof zone !== "object") return null;
+  const n = (v) => (Number.isFinite(Number(v)) ? Number(v) : NaN);
+  let x = n(zone.x), y = n(zone.y), w = n(zone.w), h = n(zone.h);
+  if ([x, y, w, h].some(Number.isNaN)) return null;
+  x = Math.min(Math.max(x, 0), 1);
+  y = Math.min(Math.max(y, 0), 1);
+  w = Math.min(Math.max(w, 0), 1 - x);
+  h = Math.min(Math.max(h, 0), 1 - y);
+  // Ignore accidental clicks: the counter must cover at least 3% of each side.
+  if (w < 0.03 || h < 0.03) return null;
+  const r = (v) => Math.round(v * 10000) / 10000;
+  return { x: r(x), y: r(y), w: r(w), h: r(h) };
+}
+
+export function normalizeRelayUrl(value) {
+  const text = String(value || "").trim().replace(/\/+$/, "");
+  if (!text) return DEFAULT_RELAY_URL;
+  return /^https?:\/\//i.test(text) ? text : `http://${text}`;
+}
+
+export function isLoopbackRelay(url) {
+  try {
+    const host = new URL(normalizeRelayUrl(url)).hostname;
+    return host === "127.0.0.1" || host === "localhost" || host === "[::1]";
+  } catch {
+    return false;
+  }
+}
+
+export function loadCameraConfig(shopId) {
+  try {
+    const raw = localStorage.getItem(key(shopId));
+    if (!raw) return { ...DEFAULT_CAMERA_CONFIG };
+    const saved = JSON.parse(raw);
+    return {
+      ...DEFAULT_CAMERA_CONFIG,
+      ...saved,
+      relayUrl: normalizeRelayUrl(saved.relayUrl),
+      zone: clampZone(saved.zone),
+      mode: ["auto", "mse", "webrtc", "snapshot"].includes(saved.mode) ? saved.mode : "auto",
+      billingView: saved.billingView === "full" ? "full" : "counter",
+      showOnBilling: Boolean(saved.showOnBilling),
+    };
+  } catch {
+    return { ...DEFAULT_CAMERA_CONFIG };
+  }
+}
+
+export function saveCameraConfig(shopId, config) {
+  const next = {
+    ...DEFAULT_CAMERA_CONFIG,
+    ...config,
+    relayUrl: normalizeRelayUrl(config?.relayUrl),
+    zone: clampZone(config?.zone),
+    updatedAt: new Date().toISOString(),
+  };
+  try {
+    localStorage.setItem(key(shopId), JSON.stringify(next));
+    window.dispatchEvent(new CustomEvent("wineshop:vision-camera-config", { detail: { shopId } }));
+  } catch {
+    /* device storage unavailable: the current screen keeps working */
+  }
+  return next;
+}
