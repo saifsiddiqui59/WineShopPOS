@@ -106,7 +106,7 @@ export default function PurchaseIntelligence(){
 
     <section className="panel" style={{marginTop:16}}>
       <h3>Purchase Coach</h3>
-      <p className="muted-text">Uses return-adjusted 30-day demand, current stock and recent landed supplier cost to flag reorder, overbuy/no-movement and margin risk.</p>
+      <p className="muted-text">Reorder rows come from the Purchase Planner (festivals, dry days, delivery time, open POs). Also flags no-movement, overstock and margin risk from recent landed supplier cost.</p>
       {coach.length===0?<EmptyState title="No purchase action needed" message="No configured reorder/overbuy/margin condition is currently triggered."/>:<div className="data-table-wrapper"><SortableTable className="data-table sticky" showSerial><thead><tr><th>Priority</th><th>Product</th><th>Action</th><th>Stock</th><th>Net 30d Sales</th><th>Days Cover</th><th>Recommended Qty</th><th>Best Supplier</th><th>Recent Landed Cost</th><th>Margin</th><th>Why</th></tr></thead><tbody>{filteredCoach.map((r)=><tr key={`${r.product_id}-${r.recommendation_type}`}><td><span style={{display:"none"}}>{r.priority}</span><StatusBadge status={r.priority}/></td><td>{r.product_name}</td><td>{r.recommendation_type.replaceAll("_"," ")}</td><td>{r.current_stock}</td><td>{r.units_sold}</td><td>{r.days_cover??"-"}</td><td>{r.recommended_quantity}</td><td>{r.best_supplier_name||"-"}</td><td>{r.best_recent_cost==null?"-":money.format(r.best_recent_cost)}</td><td>{r.estimated_margin_percent==null?"-":`${Number(r.estimated_margin_percent).toFixed(1)}%`}</td><td>{r.message}</td></tr>)}</tbody></SortableTable></div>}
     </section>
 

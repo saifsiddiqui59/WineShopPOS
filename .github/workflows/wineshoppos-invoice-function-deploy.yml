@@ -1,0 +1,75 @@
+name: WineShopPOS invoice Function deploy (manual)
+
+# Deploys azure-functions/v3-invoice-api (invoice email intake, WhatsApp webhook, invoice storage and the
+# 9 AM daily owner purchase email) to the PROD Function app. Manual only: an owner presses "Run workflow".
+# Safety: stops without deploying if the live app has functions this repository does not know about,
+# so a newer live version is never overwritten by older code. App settings and secrets are not changed.
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: Type DEPLOY to deploy to the PROD invoice Function
+        required: true
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: wsp-invoice-function-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main' && inputs.confirm == 'DEPLOY'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: wineshoppos-deploy
+    env:
+      APP: wsp-v3-invoice-53b6e9a1
+      DIR: azure-functions/v3-invoice-api
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install and check the Function code
+        run: |
+          cd "$DIR"
+          npm ci --omit=dev
+          npm run check
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - name: Refuse to overwrite unknown live functions
+        shell: bash
+        run: |
+          set -euo pipefail
+          RG=$(az functionapp list --query "[?name=='$APP'].resourceGroup | [0]" -o tsv)
+          test -n "$RG" || { echo "::error::Function app $APP not found"; exit 1; }
+          echo "RG=$RG" >> "$GITHUB_ENV"
+          az functionapp function list -g "$RG" -n "$APP" --query '[].name' -o tsv | sed 's#.*/##' | sort > live.txt
+          grep -ohE 'app\.(http|timer)\("[^"]+"' "$DIR"/src/*.js | sed 's/.*("//;s/"//' | sort > repo.txt
+          echo "Live:"; cat live.txt; echo "Repository:"; cat repo.txt
+          unknown=$(comm -23 live.txt repo.txt || true)
+          if [ -n "$unknown" ]; then echo "::error::Live app has functions not in this repository: $unknown"; exit 1; fi
+          for s in GMAIL_EMAIL GMAIL_APP_PASSWORD SUPABASE_URL WSP_INVOICE_AUTOMATION_SECRET; do
+            az functionapp config appsettings list -g "$RG" -n "$APP" --query "[?name=='$s'].name" -o tsv | grep -qx "$s" \
+              || { echo "::error::App setting $s is missing"; exit 1; }
+          done
+      - name: Deploy
+        uses: Azure/functions-action@v1
+        with:
+          app-name: ${{ env.APP }}
+          package: ${{ env.DIR }}
+      - name: Confirm the new timer is live
+        shell: bash
+        run: |
+          sleep 30
+          az functionapp function list -g "$RG" -n "$APP" --query '[].name' -o tsv | sed 's#.*/##' | tee after.txt
+          grep -qx purchase-daily-email after.txt || { echo "::error::purchase-daily-email not found after deploy"; exit 1; }
+          curl -s -m 30 "https://$APP.azurewebsites.net/api/email/health"; echo

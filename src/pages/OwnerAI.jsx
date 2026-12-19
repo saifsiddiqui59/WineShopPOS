@@ -82,7 +82,7 @@ export default function OwnerAI() {
     const question = String(text || "").trim();
     if (!question || !selectedShopId || loading) return;
     if (!navigator.onLine) {
-      setError("Ask WineShopPOS requires an internet connection.");
+      setError("AI Manager needs an internet connection.");
       return;
     }
 
@@ -125,8 +125,8 @@ export default function OwnerAI() {
   return (
     <div className="ai-owner-page">
       <PageHeader
-        title="Ask WineShopPOS"
-        subtitle="Your business copilot for quick insights, trends, and decisions."
+        title="AI Manager"
+        subtitle="Ask about your shop in plain words. Runs on WineShop AI; what-to-order numbers come from the Purchase Planner."
         tier="PRO"
       />
 
@@ -222,7 +222,7 @@ export default function OwnerAI() {
               ref={inputRef}
               value={message}
               onChange={(e) => setMessage(e.target.value)}
-              placeholder="Ask WineShopPOS about your business…"
+              placeholder="Ask the AI Manager about your business…"
               rows={2}
               maxLength={2000}
               disabled={loading || !selectedShopId}

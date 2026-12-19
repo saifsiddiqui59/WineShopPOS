@@ -225,11 +225,11 @@ export default function Settings() {
       </section>
 
       <section className="panel settings-section" style={{marginTop:16}}>
-        <div className="settings-section-heading"><div><h3>Smart Purchase Alerts</h3><p>Optional owner alerts from Purchase Intelligence and Inventory Intelligence.</p></div></div>
+        <div className="settings-section-heading"><div><h3>Smart Purchase Alerts</h3><p>Optional owner pop-up when the Purchase Planner says a product must be ordered today.</p></div></div>
         <div className="settings-inline-row">
           <button type="button" className="secondary-button" disabled={purchaseAlertBusy} onClick={togglePurchaseAlerts}>Smart Purchase Alerts: {purchaseAlertsEnabled ? "ON" : "OFF"}</button>
           <div><strong>{purchaseAlertsEnabled ? "Proactive purchase attention enabled" : "Proactive purchase attention disabled"}</strong>
-            <p className="muted-text" style={{margin:0}}>Uses the existing Purchase Coach with a fixed 4-day supplier delivery time and 2-day safety window. Alerts are grouped, owner-only, and remind at most once per hour unless snoozed for 1 or 2 days. Existing purchase orders are checked before an alert is shown.</p>
+            <p className="muted-text" style={{margin:0}}>Uses the Purchase Planner: each supplier's delivery time (default 4-day supplier delivery time, 2-day safety window, both editable in the planner), festivals, dry days and open POs. Alerts are grouped, owner-only, and remind at most once per hour unless snoozed for 1 or 2 days. Existing purchase orders are checked before an alert is shown.</p>
           </div>
         </div>
       </section>

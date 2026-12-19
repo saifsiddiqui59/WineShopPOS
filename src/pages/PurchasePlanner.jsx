@@ -10,7 +10,7 @@ import { OwnerQuestions } from "../components/SmartPurchaseAssistant";
 import {
   BUCKET_LABELS, DEMAND_LEVELS, DRY_RUSH, ensureCalendarSeeded, nextDryDay, rushLabel, casesForShort, shortOrder, purchaseSummaryText, saveDraft, loadDraft, noRecentSales, EVENT_TYPES, ORDERABLE, daysLeftText, draftPoArgs, filterItems, levelLabel,
   emailLink, money, orderWhen, shortDate, supplierOrderHtml, supplierOrderText, supplierOrders, whatsappLink,
-  paydayText,
+  paydayText, dailyEmailText,
 } from "../lib/purchasePlan";
 
 const FILTERS = [
@@ -38,6 +38,7 @@ export default function PurchasePlanner() {
   const [showSettings, setShowSettings] = useState(false);
   const [quickDry, setQuickDry] = useState(emptyDry);
   const [accuracy, setAccuracy] = useState(null);
+  const [dailyEmail, setDailyEmail] = useState(null);
   const [params, setParams] = useSearchParams();
   const eventFormRef = useRef(null);
 
@@ -52,12 +53,13 @@ export default function PurchasePlanner() {
         if ((existing.data || []).length) return { error: null };
         return supabase.rpc("seed_demand_calendar_v1");
       } });
-    const [p, e, s, st, acc] = await Promise.all([
+    const [p, e, s, st, acc, de] = await Promise.all([
       supabase.rpc("predictive_purchase_plan_v1", { p_horizon_days: 90 }),
       supabase.rpc("demand_events_v1", { p_from: null, p_to: null }),
       supabase.from("suppliers").select("id,supplier_name,lead_time_days,active,email,mobile").order("supplier_name"),
       supabase.rpc("purchase_plan_settings_v1"),
       supabase.rpc("purchase_forecast_accuracy_v2", { p_days: 28 }),
+      supabase.rpc("purchase_daily_email_setting_v1"),
     ]);
     setLoading(false);
     if (p.error) { say(false, "Unable to build the purchase plan. " + (p.error.message || "")); return; }
@@ -66,6 +68,7 @@ export default function PurchasePlanner() {
     if (!s.error) setSuppliers((s.data || []).filter((x) => x.active !== false));
     if (!st.error) setSettings(st.data || null);
     setAccuracy(acc.error ? null : acc.data || null);
+    setDailyEmail(de.error ? null : de.data || null);
     const items = Array.isArray(p.data?.items) ? p.data.items : [];
     const draft = loadDraft(globalThis.localStorage, profile?.shop_id, p.data?.generated_on, items);
     if (draft) { setSelected(draft.selected); setCases(draft.cases); }
@@ -200,6 +203,16 @@ export default function PurchasePlanner() {
     run(() => supabase.rpc("set_purchase_plan_settings_v1", {
       p_lead_days: settings.lead_days, p_safety_days: settings.safety_days, p_cover_days: settings.cover_days, p_dry_eve_multiplier: v,
     }), `Day-before-dry-day sales set to ${v}× from your own sales.`, "Unable to save the setting.");
+  }
+
+  async function toggleDailyEmail() {
+    const on = !(dailyEmail?.enabled !== false);
+    setBusy(true);
+    const { data, error } = await supabase.rpc("set_purchase_daily_email_v1", { p_enabled: on });
+    setBusy(false);
+    if (error) { say(false, "Unable to change the daily email. " + (error.message || "")); return; }
+    setDailyEmail(data || null);
+    say(true, on ? "Daily purchase email turned on (9 AM, only when something needs you)." : "Daily purchase email turned off.");
   }
 
   function deleteEvent(ev) {
@@ -388,6 +401,8 @@ export default function PurchasePlanner() {
           <li>Each order covers: <strong>{st.cover_days ?? 14} days</strong></li>
           <li>Day before a dry day sells: <strong>{st.dry_eve_multiplier ?? 1.5}× normal</strong></li>
           <li className="plan-learned">{paydayText(st)}</li>
+          {dailyEmail ? <li>{dailyEmailText(dailyEmail)}
+            {isAdmin ? <> <button type="button" className="text-button" disabled={busy} onClick={toggleDailyEmail}>{dailyEmail.enabled === false ? "Turn on" : "Turn off"}</button></> : null}</li> : null}
           {Number(st.learned_dry_eve_samples) > 0 && st.learned_dry_eve_multiplier != null ? <li className="plan-learned">
             Your own sales: the day before your last {st.learned_dry_eve_samples} dry day{Number(st.learned_dry_eve_samples) === 1 ? "" : "s"} sold <strong>{Number(st.learned_dry_eve_multiplier).toFixed(2)}× normal</strong>.
             {isAdmin && Number(st.learned_dry_eve_multiplier) !== Number(st.dry_eve_multiplier) ? <> <button type="button" className="text-button" disabled={busy} onClick={applyLearnedEve}>Use this</button></> : null}
