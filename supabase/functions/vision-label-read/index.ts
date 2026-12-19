@@ -5,7 +5,9 @@
 //
 // Model is configurable (no lock-in), from edge-function secrets:
 //   VISION_LLM_PROVIDER = "gemini" (Google AI Studio key in GEMINI_API_KEY, model VISION_LLM_MODEL,
-//                          default gemini-2.5-flash-lite)
+//                          default gemini-2.5-flash-lite; a photo it cannot read is retried once
+//                          with VISION_LLM_STRONG_MODEL, default gemini-2.5-flash). Gemini is used
+//                          automatically when only GEMINI_API_KEY is set.
 //                       | "openai" (any OpenAI-compatible endpoint: Qwen2.5-VL on Alibaba Model Studio,
 //                          OpenRouter, DeepInfra, or a shop mini PC running Ollama/vLLM;
 //                          VISION_LLM_BASE_URL, VISION_LLM_API_KEY, VISION_LLM_MODEL)
@@ -69,9 +71,9 @@ function parseJsonText(text: string) {
   return JSON.parse(start >= 0 && end > start ? text.slice(start, end + 1) : text);
 }
 
-async function readWithGemini(base64: string, signal: AbortSignal) {
+async function readWithGemini(base64: string, signal: AbortSignal, strong = false) {
   const key = Deno.env.get("GEMINI_API_KEY") || "";
-  const model = Deno.env.get("VISION_LLM_MODEL") || "gemini-2.5-flash-lite";
+  const model = strong ? (Deno.env.get("VISION_LLM_STRONG_MODEL") || "gemini-2.5-flash") : (Deno.env.get("VISION_LLM_MODEL") || "gemini-2.5-flash-lite");
   const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
     method: "POST",
     signal,
@@ -116,8 +118,8 @@ async function readWithOpenAiCompatible(base64: string, signal: AbortSignal) {
 
 function provider() {
   const p = (Deno.env.get("VISION_LLM_PROVIDER") || "").toLowerCase();
-  if (p === "gemini" && Deno.env.get("GEMINI_API_KEY")) return "gemini";
   if (p === "openai" && Deno.env.get("VISION_LLM_BASE_URL")) return "openai";
+  if ((p === "gemini" || p === "") && Deno.env.get("GEMINI_API_KEY")) return "gemini";
   return "";
 }
 
@@ -145,11 +147,20 @@ Deno.serve(async (req) => {
   if (!quota?.allowed) return json({ ok: true, configured: true, limited: true, error: `Daily label-reading limit (${limit}) reached; local matching still works.` });
 
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 12000);
+  const timer = setTimeout(() => controller.abort(), 20000);
   try {
     const started = Date.now();
-    const result = which === "gemini" ? await readWithGemini(base64, controller.signal) : await readWithOpenAiCompatible(base64, controller.signal);
-    return json({ ok: true, configured: true, provider: which, model: result.model, label: result.label, ms: Date.now() - started, usage: result.usage });
+    let result = which === "gemini" ? await readWithGemini(base64, controller.signal) : await readWithOpenAiCompatible(base64, controller.signal);
+    let escalated = false;
+    // Cheap model first; only a photo it could not read goes once to the stronger model.
+    if (which === "gemini" && (!result.label.readable || !result.label.brand) && Deno.env.get("VISION_LLM_STRONG_MODEL") !== "off") {
+      const { data: again } = await admin.rpc("vision_llm_take_v1", { p_shop: shopId, p_limit: limit });
+      if (again?.allowed) {
+        const strong = await readWithGemini(base64, controller.signal, true).catch(() => null);
+        if (strong) { result = strong; escalated = true; }
+      }
+    }
+    return json({ ok: true, configured: true, provider: which, model: result.model, escalated, label: result.label, ms: Date.now() - started, usage: result.usage });
   } catch (e) {
     return json({ ok: false, configured: true, error: e instanceof Error ? e.message.slice(0, 200) : "Label reading failed" }, 502);
   } finally {
