@@ -7658,3 +7658,18 @@ html[data-theme="dark"] .global-phone-setup p { color:#d1d5db; }
 .segmented-control button{border:0;background:transparent;color:var(--ws-muted);font:inherit;font-size:13px;font-weight:600;padding:6px 14px;border-radius:999px;cursor:pointer;min-height:32px}
 .segmented-control button.is-active{background:var(--ws-accent);color:#fff}
 .segmented-control button:not(.is-active):hover{color:var(--ws-text)}
+
+/* Excise stock register */
+.excise-licence{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;padding:10px 14px;margin-bottom:12px;border:1px solid var(--ws-border);border-radius:10px;background:var(--ws-surface)}
+.excise-licence span{color:var(--ws-muted);font-size:13px}
+.excise-controls{display:flex;flex-wrap:wrap;gap:10px;align-items:end;margin-bottom:12px}
+.excise-controls label{display:grid;gap:4px;font-size:12px}
+.excise-table td,.excise-table th{white-space:nowrap}
+.excise-table tfoot td{border-top:2px solid var(--ws-text);font-weight:700}
+.print-only{display:none}
+@media print{
+  .sidebar,.topbar,.module-tabs,.no-print,.prod-environment-strip,.platform-strip{display:none!important}
+  .excise-register .panel{box-shadow:none!important;border:0!important}
+  .excise-table{font-size:10px}
+  .print-only{display:flex!important;justify-content:space-between;margin-top:40px;font-size:12px}
+}

@@ -30,7 +30,7 @@ function pageMeta(pathname) {
     exceptions: "Loss & Exceptions", recommendations: "Recommendations", share: "WhatsApp Summary",
     compliance: "Liquor Compliance", users: "Users", access: "Access Control", hardware: "Hardware", backup: "Backup & Recovery",
     settings: "Settings", printer: "Printer", help: "Help & Manual",
-    payroll: "Payroll", staff: "Staff Performance", "invoice-profit": "Invoice Profit", ask: "Ask WineShopPOS",
+    payroll: "Payroll", staff: "Staff Performance", "excise-register": "Excise Register", "invoice-profit": "Invoice Profit", ask: "Ask WineShopPOS",
   };
   // Unknown parts still read as a title ("purchase-planner" -> "Purchase Planner"), never lowercase.
   const titleCase = (part) => part.split("-").filter(Boolean).map((w) => w[0].toUpperCase() + w.slice(1)).join(" ");

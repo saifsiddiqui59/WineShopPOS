@@ -48,6 +48,7 @@ import OwnerCenter from "./pages/OwnerCenter";
 import OwnerProfit from "./pages/OwnerProfit";
 import OwnerInvoiceProfit from "./pages/OwnerInvoiceProfit";
 import OwnerPayroll from "./pages/OwnerPayroll";
+import ExciseRegister from "./pages/ExciseRegister";
 import OwnerStaff from "./pages/OwnerStaff";
 import OwnerExceptions from "./pages/OwnerExceptions";
 import Recommendations from "./pages/Recommendations";
@@ -160,6 +161,7 @@ export default function App() {
           <Route path="reports" element={module("Reports & Compliance", "Operational exports plus a safe foundation for verified liquor-compliance requirements.", MODULE_TABS.reports)}>
             <Route index element={<ReportsConsolidated/>}/>
             <Route path="compliance" element={<Compliance/>}/>
+            <Route path="excise-register" element={<ExciseRegister/>}/>
           </Route>
         </Route>
 
