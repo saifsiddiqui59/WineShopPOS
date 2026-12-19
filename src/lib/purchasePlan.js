@@ -91,7 +91,8 @@ export function filterItems(items, bucket, query) {
   const q = String(query || "").trim().toLowerCase();
   return (Array.isArray(items) ? items : []).filter((it) => {
     if (bucket === "TO_ORDER" && !ORDERABLE.includes(it.bucket)) return false;
-    if (bucket && bucket !== "ALL" && bucket !== "TO_ORDER" && it.bucket !== bucket) return false;
+    if (bucket === "SHORT" && !(Number(it.short_14d) > 0)) return false;
+    if (bucket && !["ALL", "TO_ORDER", "SHORT"].includes(bucket) && it.bucket !== bucket) return false;
     if (!q) return true;
     return [it.product_name, it.brand, it.supplier_name].some((v) => String(v || "").toLowerCase().includes(q));
   });
@@ -252,4 +253,22 @@ export function purchasePlanAlerts(plan) {
     });
   }
   return out;
+}
+
+// Cases that cover a product's 14-day shortfall (at least the plan's own suggestion).
+export function casesForShort(item) {
+  const upc = Math.max(1, Number(item?.units_per_case) || 1);
+  const short = Math.max(0, Number(item?.short_14d) || 0);
+  return Math.max(Number(item?.order_cases) || 0, Math.ceil(short / upc));
+}
+
+// "Order everything short": tick every product short in the next 14 days, sized to cover it.
+export function shortOrder(items) {
+  const selected = new Set();
+  const cases = {};
+  for (const it of Array.isArray(items) ? items : []) {
+    const c = casesForShort(it);
+    if (Number(it.short_14d) > 0 && c > 0) { selected.add(it.product_id); cases[it.product_id] = c; }
+  }
+  return { selected, cases };
 }

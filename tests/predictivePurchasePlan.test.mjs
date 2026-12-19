@@ -163,3 +163,23 @@ test("V2 wiring and migration safety", () => {
   assert.match(sql, /rr\.status='APPROVED'/);
   assert.match(sql, /cron\.schedule\('wsp-purchase-forecast-snapshot','20 18 \* \* \*'/);
 });
+
+test("stock vs 14-day need: short filter and order-everything-short", async () => {
+  const { filterItems: f, shortOrder, casesForShort } = await import("../src/lib/purchasePlan.js");
+  const list = [
+    { product_id: "a", bucket: "OK", short_14d: 30, units_per_case: 12, order_cases: 0 },
+    { product_id: "b", bucket: "ORDER_NOW", short_14d: 60, units_per_case: 48, order_cases: 2 },
+    { product_id: "c", bucket: "AVOID", short_14d: 0, units_per_case: 6, order_cases: 0 },
+  ];
+  assert.deepEqual(f(list, "SHORT", "").map((i) => i.product_id), ["a", "b"]);
+  assert.equal(casesForShort(list[0]), 3, "30 short at 12/case = 3 cases");
+  assert.equal(casesForShort(list[1]), 2, "keeps the plan's own suggestion when larger");
+  const { selected, cases } = shortOrder(list);
+  assert.deepEqual([...selected], ["a", "b"]);
+  assert.deepEqual(cases, { a: 3, b: 2 });
+  const page = read("../src/pages/PurchasePlanner.jsx");
+  assert.ok(page.includes("Order everything short") && page.includes("summary.short_14d_cost"));
+  const sql = read("../supabase/migrations/20261219110000_purchase_plan_need_vs_stock.sql");
+  assert.ok(!/\bdrop\s+(table|column|function)\b/i.test(sql) && !/\bdelete\s+from\b/i.test(sql));
+  assert.match(sql, /revoke all on function public\.purchase_plan_core_v2\(uuid,integer\) from public, anon, authenticated/);
+});
