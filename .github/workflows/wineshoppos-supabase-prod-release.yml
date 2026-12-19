@@ -40,10 +40,6 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: supabase/setup-cli@v1
-        with:
-          version: latest
-
       - name: Apply allowlisted migrations
         run: |
           python3 - <<'PY'
@@ -71,12 +67,24 @@ jobs:
           PY
 
       - name: Deploy allowlisted edge functions
+        # Management API deploy (no CLI download, so no GitHub API rate limits).
         run: |
           python3 -c "import json;[print(f['name'], 'true' if f.get('verify_jwt', True) else 'false') for f in json.load(open('supabase/prod-release/release.json')).get('functions', [])]" |
           while read -r name verify; do
             [[ "$name" =~ ^[a-z0-9-]+$ ]] || exit 1
-            flag=""; [[ "$verify" == "false" ]] && flag="--no-verify-jwt"
-            supabase functions deploy "$name" --project-ref "$PROD_REF" $flag --use-api
+            dir="supabase/functions/$name"
+            args=()
+            while IFS= read -r f; do
+              rel="${f#$dir/}"
+              args+=(-F "file=@$f;filename=$rel")
+            done < <(find "$dir" -type f \( -name '*.ts' -o -name '*.js' -o -name '*.json' \))
+            code=$(curl -sS -o deploy.json -w '%{http_code}' -X POST \
+              "https://api.supabase.com/v1/projects/$PROD_REF/functions/deploy?slug=$name" \
+              -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" \
+              -F "metadata={\"entrypoint_path\":\"index.ts\",\"name\":\"$name\",\"verify_jwt\":$verify}" \
+              "${args[@]}")
+            echo "$name: HTTP $code $(head -c 400 deploy.json)"
+            [[ "$code" == 2* ]] || { echo "::error::Deploy of $name failed"; exit 1; }
           done
 
       - name: Post-deploy calls

@@ -17,7 +17,8 @@ export default function PeriodSelector({
           <button
             key={option.id}
             type="button"
-            className={preset === option.id ? "primary-button" : "secondary-button"}
+            className={preset === option.id ? "primary-button period-chip" : "secondary-button period-chip"}
+            aria-pressed={preset === option.id}
             onClick={() => onPresetChange(option.id)}
             disabled={loading}
           >

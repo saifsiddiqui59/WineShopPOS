@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       confirm:
-        description: Type DEPLOY to deploy to the PROD invoice Function
+        description: Type DEPLOY to deploy to the PROD invoice Function, or STATUS for a read-only health check
         required: true
 
 permissions:
@@ -21,7 +21,7 @@ concurrency:
 
 jobs:
   deploy:
-    if: github.ref == 'refs/heads/main' && inputs.confirm == 'DEPLOY'
+    if: github.ref == 'refs/heads/main' && (inputs.confirm == 'DEPLOY' || inputs.confirm == 'STATUS')
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment: wineshoppos-deploy
@@ -36,6 +36,7 @@ jobs:
         with:
           node-version: 22
       - name: Install and check the Function code
+        if: inputs.confirm == 'DEPLOY'
         run: |
           cd "$DIR"
           npm ci --omit=dev
@@ -45,7 +46,21 @@ jobs:
           client-id: ${{ secrets.AZURE_CLIENT_ID }}
           tenant-id: ${{ secrets.AZURE_TENANT_ID }}
           subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - name: Read-only status
+        if: inputs.confirm == 'STATUS'
+        shell: bash
+        run: |
+          set -uo pipefail
+          SUB=$(az account show --query id -o tsv)
+          ID="/subscriptions/$SUB/resourceGroups/wineshopPOS/providers/Microsoft.Web/sites/$APP"
+          echo "State:"; az functionapp show --ids "$ID" --query "{state:state,runtime:siteConfig.linuxFxVersion,kind:kind}" -o json
+          echo "Host status:"; az rest --method get --url "https://management.azure.com$ID/host/default/properties/status?api-version=2022-03-01" -o json || true
+          echo "Functions:"; az rest --method get --url "https://management.azure.com$ID/functions?api-version=2022-03-01" --query "value[].name" -o tsv || true
+          echo "Health:"; curl -s -m 60 -w ' HTTP %{http_code}\n' "https://$APP.azurewebsites.net/api/email/health" || true
+          echo "Storage health:"; curl -s -m 60 -w ' HTTP %{http_code}\n' "https://$APP.azurewebsites.net/api/invoice/storage-health" || true
+          echo "Deployments:"; az rest --method get --url "https://management.azure.com$ID/deployments?api-version=2022-03-01" --query "value[0:3].properties.{status:status,complete:complete,end:end_time,msg:message}" -o json || true
       - name: Refuse to overwrite unknown live functions
+        if: inputs.confirm == 'DEPLOY'
         shell: bash
         run: |
           set -euo pipefail
@@ -74,14 +89,23 @@ jobs:
               || { echo "::error::App setting $s is missing"; exit 1; }
           done
       - name: Deploy
+        if: inputs.confirm == 'DEPLOY'
         uses: Azure/functions-action@v1
         with:
           app-name: ${{ env.APP }}
           package: ${{ env.DIR }}
       - name: Confirm the new timer is live
+        if: inputs.confirm == 'DEPLOY'
         shell: bash
         run: |
-          sleep 30
-          az functionapp function list -g "$RG" -n "$APP" --query '[].name' -o tsv | sed 's#.*/##' | tee after.txt
-          grep -qx purchase-daily-email after.txt || { echo "::error::purchase-daily-email not found after deploy"; exit 1; }
+          curl -s -m 60 -o /dev/null "https://$APP.azurewebsites.net/api/email/health" || true
+          az resource invoke-action -g "$RG" -n "$APP" --resource-type Microsoft.Web/sites --action syncfunctiontriggers -o none || true
+          found=0
+          for i in $(seq 1 12); do
+            sleep 15
+            az functionapp function list -g "$RG" -n "$APP" --query '[].name' -o tsv | sed 's#.*/##' > after.txt || true
+            if grep -qx purchase-daily-email after.txt; then found=1; break; fi
+          done
+          cat after.txt
+          [ "$found" = 1 ] || { echo "::error::purchase-daily-email not found after deploy"; exit 1; }
           curl -s -m 30 "https://$APP.azurewebsites.net/api/email/health"; echo
