@@ -14,6 +14,7 @@ export default function OwnerExceptions(){
   const[days,setDays]=useState(30);
   const[msg,setMsg]=useState("");
   const[busy,setBusy]=useState(false);
+  const[loaded,setLoaded]=useState(false);
 
   async function load(){
     setBusy(true);
@@ -27,6 +28,7 @@ export default function OwnerExceptions(){
       setRows(a.data||[]);
       setResolved(b.data||[]);
       setMsg("");
+      setLoaded(true);
     }
     setBusy(false);
   }
@@ -51,11 +53,13 @@ export default function OwnerExceptions(){
 
     {msg?<div className="purchase-message error" role="status">{msg}</div>:null}
 
+    {/* Never claim "All clear" before the data has actually loaded. */}
+    {!loaded?<div className="loss-status" role="status"><strong>{msg?"Could not check":"Checking…"}</strong><span>{msg?"Press Refresh to try again.":`Looking at the last ${days} days.`}</span></div>:
     <div className={`loss-status ${rows.length?(highCount?"is-high":"is-open"):"is-clear"}`}>
       {rows.length
         ?<><strong>{rows.length} to review{highCount?` · ${highCount} high`:""}</strong><span>About {money.format(openAmount)} involved in the last {days} days</span></>
         :<><strong>All clear</strong><span>Nothing needs review in the last {days} days.</span></>}
-    </div>
+    </div>}
 
     {sorted.length?<section className="loss-list" aria-label="Needs review">
       {sorted.map((r,i)=>{const g=lossGuide(r.exception_type);const sev=String(r.severity||"").toLowerCase();return <article key={`${r.entity_id}-${r.exception_type}-${i}`} className={`loss-card sev-${sev}`}>
