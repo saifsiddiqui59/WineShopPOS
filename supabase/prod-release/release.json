@@ -1,7 +1,7 @@
 {
-  "release": "telegram-owner-alerts-v1",
-  "migrations": ["20261219170000_telegram_owner_alerts_v1.sql"],
-  "functions": [{ "name": "telegram-bot", "verify_jwt": false }],
-  "post_deploy": [{ "function": "telegram-bot", "body": { "action": "setup" }, "expect": "\"ok\":true" }],
-  "verify_sql": "select to_regclass('public.notification_outbox') is not null and to_regclass('public.telegram_chats') is not null and exists (select 1 from public.telegram_runtime where function_url is not null) and (select count(*) from cron.job where jobname like 'wsp-telegram-%') = 2 as ok"
+  "release": "ai-manager-actions-v1",
+  "migrations": ["20261220030000_ai_manager_actions_v1.sql"],
+  "functions": [],
+  "post_deploy": [],
+  "verify_sql": "select to_regclass('public.ai_pending_actions') is not null and to_regprocedure('public.ai_propose_action_v1(uuid,jsonb)') is not null and to_regprocedure('public.ai_confirm_action_v1(uuid)') is not null and to_regprocedure('public.ai_cancel_action_v1(uuid)') is not null and to_regprocedure('public.ai_get_owner_overview_v1(uuid,text,text)') is not null as ok"
 }

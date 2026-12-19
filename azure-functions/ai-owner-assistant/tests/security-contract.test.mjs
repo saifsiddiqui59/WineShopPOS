@@ -21,8 +21,32 @@ test("no unrestricted database tool exists", () => {
   }
 });
 
-test("agent is explicitly read-only and grounded", () => {
-  assert.match(AGENT_INSTRUCTIONS, /READ ONLY/i);
+test("agent never writes directly: every change needs the owner's Confirm", () => {
+  assert.match(AGENT_INSTRUCTIONS, /never write data directly/i);
+  assert.match(AGENT_INSTRUCTIONS, /Tap Confirm/i);
+  assert.match(AGENT_INSTRUCTIONS, /Never say a change is done/i);
+  const propose = TOOL_DEFINITIONS.find((t) => t.name === "propose_action");
+  assert.ok(propose, "propose_action tool exists");
+  assert.match(propose.description, /Nothing changes until the owner taps Confirm/);
+});
+
+test("propose_action arguments are whitelisted and bounded", () => {
+  const out = sanitizeToolArgs("propose_action", {
+    action_type: "stock_adjust", product: "Old Monk", stock_mode: "ADD", quantity: "12",
+    extra: "drop me", date: "tomorrow", message: "x".repeat(5000),
+    items: [{ product: "A", quantity: 2, purchase_price: 10 }, { product: "", quantity: 1 }, { product: "B", quantity: 0 }],
+  });
+  assert.equal(out.action_type, "STOCK_ADJUST");
+  assert.equal(out.quantity, 12);
+  assert.equal(out.extra, undefined);
+  assert.equal(out.date, undefined);
+  assert.equal(out.message.length, 3500);
+  assert.deepEqual(out.items, [{ product: "A", quantity: 2, purchase_price: 10 }]);
+  assert.throws(() => sanitizeToolArgs("propose_action", { action_type: "DROP_TABLE" }));
+  assert.throws(() => sanitizeToolArgs("propose_action", { action_type: "STOCK_ADJUST", shop_id: "x" }));
+});
+
+test("agent is grounded", () => {
   assert.match(AGENT_INSTRUCTIONS, /Never invent business numbers/i);
   assert.match(AGENT_INSTRUCTIONS, /Tenant\/shop scope is trusted server context/i);
 });

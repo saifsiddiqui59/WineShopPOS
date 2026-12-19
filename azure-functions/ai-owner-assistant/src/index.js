@@ -1,10 +1,10 @@
 import { searchAppKnowledge } from "./appKnowledge.js";
-import { isPurchaseOrderIntent, parseDeliverDate, formatPurchaseOrderDraft } from "./purchaseOrderIntent.js";
+import { isPurchaseOrderIntent, hasExplicitQuantities, parseDeliverDate, formatPurchaseOrderDraft } from "./purchaseOrderIntent.js";
 import { app } from "@azure/functions";
 import { AIProjectClient } from "@azure/ai-projects";
 import { DefaultAzureCredential, ManagedIdentityCredential } from "@azure/identity";
 import { createClient } from "@supabase/supabase-js";
-import { TOOL_DEFINITIONS } from "./agentConfig.js";
+import { TOOL_DEFINITIONS, AGENT_INSTRUCTIONS } from "./agentConfig.js";
 import {
   bearerToken,
   classifyQuestion,
@@ -17,8 +17,8 @@ const SUPABASE_KEY = process.env.SUPABASE_PUBLISHABLE_KEY;
 const FOUNDRY_PROJECT_ENDPOINT = process.env.FOUNDRY_PROJECT_ENDPOINT;
 const FOUNDRY_AGENT_NAME = process.env.FOUNDRY_AGENT_NAME || "WineShopPOS-Owner-Agent";
 const REQUEST_TIMEOUT_MS = Number(process.env.AI_REQUEST_TIMEOUT_MS || 45000);
-const MAX_TOOL_CALLS = Number(process.env.AI_MAX_TOOL_CALLS || 6);
-const MAX_TOOL_ROUNDS = Number(process.env.AI_MAX_TOOL_ROUNDS || 4);
+const MAX_TOOL_CALLS = Number(process.env.AI_MAX_TOOL_CALLS || 10);
+const MAX_TOOL_ROUNDS = Number(process.env.AI_MAX_TOOL_ROUNDS || 5);
 const MAX_OUTPUT_TOKENS = Number(process.env.AI_MAX_OUTPUT_TOKENS || 900);
 const BUSINESS_TIMEZONE = process.env.BUSINESS_TIMEZONE || "Asia/Kolkata";
 const BUSINESS_CURRENCY = process.env.BUSINESS_CURRENCY || "INR";
@@ -44,7 +44,45 @@ const TOOL_RPC = {
   get_shift_variances: { rpc: "ai_get_shift_variances", source: "/operations/shifts" },
   get_audit_exceptions: { rpc: "ai_get_audit_exceptions", source: "/owner/exceptions" },
   get_expense_summary: { rpc: "ai_get_expense_summary", source: "/operations/expenses" },
+  get_owner_overview: { rpc: "ai_get_owner_overview_v1", source: "/owner" },
 };
+
+// The Foundry agent keeps its own copy of the tool list and instructions. When this code adds a tool,
+// the agent is brought up to date once per process. If that is not allowed, the same model is called
+// directly with this code's tools and instructions, so new tools still work.
+const AGENT_SYNC_RETRY_MS = 10 * 60 * 1000;
+let agentState = null;
+let agentStateAt = 0;
+
+function sameToolsAndInstructions(def) {
+  const have = new Set((def?.tools || []).map((t) => t?.name).filter(Boolean));
+  const want = TOOL_DEFINITIONS.map((t) => t.name);
+  return def?.instructions === AGENT_INSTRUCTIONS && have.size === want.length && want.every((n) => have.has(n));
+}
+
+async function resolveAgentMode(project, log) {
+  if (agentState && (agentState.mode === "AGENT" || Date.now() - agentStateAt < AGENT_SYNC_RETRY_MS)) return agentState;
+  let model = process.env.FOUNDRY_MODEL_DEPLOYMENT || "";
+  try {
+    const agent = await project.agents.get(FOUNDRY_AGENT_NAME);
+    const def = agent?.versions?.latest?.definition || {};
+    model = def.model || model;
+    if (!sameToolsAndInstructions(def)) {
+      const next = { kind: "prompt", model: def.model, instructions: AGENT_INSTRUCTIONS, tools: TOOL_DEFINITIONS };
+      if (def.temperature !== undefined && def.temperature !== null) next.temperature = def.temperature;
+      if (def.top_p !== undefined && def.top_p !== null) next.top_p = def.top_p;
+      if (def.reasoning) next.reasoning = def.reasoning;
+      const created = await project.agents.createVersion(FOUNDRY_AGENT_NAME, next);
+      log?.("AI agent tools updated", { version: created?.version });
+    }
+    agentState = { mode: "AGENT", model };
+  } catch (error) {
+    log?.("AI agent update not possible; using direct model mode", { safeMessage: String(error?.message || "").slice(0, 180) });
+    agentState = model ? { mode: "DIRECT", model } : { mode: "AGENT_STALE", model: "" };
+  }
+  agentStateAt = Date.now();
+  return agentState;
+}
 
 function json(status, body) {
   return {
@@ -126,6 +164,20 @@ if (toolName === "get_app_help") {
   return { result, source };
 }
 
+  if (toolName === "propose_action") {
+    const action = sanitizeToolArgs(toolName, rawArgs);
+    try {
+      const result = await rpcOrThrow(caller, "ai_propose_action_v1", {
+        p_anchor_shop_id: trustedContext.anchor_shop_id,
+        p_action: action,
+      });
+      return { result, source: null };
+    } catch (error) {
+      // A bad value (for example text where a number belongs) is reported back to the model, not as an outage.
+      return { result: { ok: false, message: String(error?.message || "That change could not be prepared.").slice(0, 300) }, source: null };
+    }
+  }
+
   const config = TOOL_RPC[toolName];
   if (!config) throw new Error("Unknown AI tool.");
   const args = sanitizeToolArgs(toolName, rawArgs);
@@ -158,6 +210,9 @@ if (toolName === "get_app_help") {
     case "get_audit_exceptions":
       params = { ...base, p_days: args.days };
       break;
+    case "get_owner_overview":
+      params = { ...base, p_period: args.period };
+      break;
     default:
       throw new Error("Unknown AI tool.");
   }
@@ -166,7 +221,15 @@ if (toolName === "get_app_help") {
   return { result, source: config.source };
 }
 
-async function createAgentResponse(openai, requestBody) {
+async function createAgentResponse(openai, requestBody, mode) {
+  if (mode?.mode === "DIRECT") {
+    return await openai.responses.create({
+      ...requestBody,
+      model: mode.model,
+      instructions: AGENT_INSTRUCTIONS,
+      tools: TOOL_DEFINITIONS,
+    });
+  }
   try {
     return await openai.responses.create(
       requestBody,
@@ -186,14 +249,16 @@ async function createAgentResponse(openai, requestBody) {
   }
 }
 
-async function runFoundry(caller, trustedContext, body) {
+async function runFoundry(caller, trustedContext, body, log) {
   if (!FOUNDRY_PROJECT_ENDPOINT) throw new Error("Foundry project endpoint is not configured.");
 
   const project = new AIProjectClient(FOUNDRY_PROJECT_ENDPOINT, createFoundryCredential());
   const openai = project.getOpenAIClient();
+  const mode = await resolveAgentMode(project, log);
   let conversation;
   const toolsCalled = [];
   const sources = new Set();
+  const actions = [];
   let foundryStage = "CREATE_CONVERSATION";
 
   try {
@@ -208,7 +273,7 @@ async function runFoundry(caller, trustedContext, body) {
       }],
       conversation: conversation.id,
       max_output_tokens: MAX_OUTPUT_TOKENS,
-    });
+    }, mode);
 
     let rounds = 0;
     let totalCalls = 0;
@@ -233,7 +298,8 @@ async function runFoundry(caller, trustedContext, body) {
 
         const { result, source } = await executeTool(caller, trustedContext, call.name, parsed);
         toolsCalled.push(call.name);
-        sources.add(source);
+        if (source) sources.add(source);
+        if (call.name === "propose_action" && result?.ok && result?.action_id) actions.push(publicAction(result));
         outputs.push({
           type: "function_call_output",
           call_id: call.call_id,
@@ -246,19 +312,21 @@ async function runFoundry(caller, trustedContext, body) {
         input: outputs,
         conversation: conversation.id,
         max_output_tokens: MAX_OUTPUT_TOKENS,
-      });
+      }, mode);
       rounds += 1;
     }
 
     const answer = String(response.output_text || "").trim();
     if (!answer) {
       return {
-        answer: "I couldn't put together an answer to that. Try asking about sales, profit, stock, what to order, suppliers, shifts or expenses, or how to do something in WineShopPOS.",
-        toolsCalled, sources: [...sources],
+        answer: actions.length
+          ? "I've prepared the change below. Tap Confirm to apply it."
+          : "I couldn't put together an answer to that. Try asking about sales, profit, stock, what to order, suppliers, shifts or expenses, or how to do something in WineShopPOS.",
+        toolsCalled, sources: [...sources], actions,
       };
     }
 
-    return { answer, toolsCalled, sources: [...sources] };
+    return { answer, toolsCalled, sources: [...sources], actions };
   } finally {
     if (conversation?.id) {
       try { await openai.conversations.delete(conversation.id); } catch {}
@@ -266,7 +334,18 @@ async function runFoundry(caller, trustedContext, body) {
   }
 }
 
-// Purchase-order requests come straight from the Purchase Planner (read-only draft, no language model).
+function publicAction(result) {
+  return {
+    action_id: result.action_id,
+    action_type: result.action_type,
+    title: result.title,
+    summary: result.summary,
+    preview: result.preview || {},
+  };
+}
+
+// Purchase-order requests come straight from the Purchase Planner (no language model). The answer is the
+// draft, plus one "Create draft PO" card per supplier that the owner can confirm.
 async function runPurchaseOrderDraft(caller, trustedContext, body) {
   const today = new Intl.DateTimeFormat("en-CA", { timeZone: BUSINESS_TIMEZONE }).format(new Date());
   const deliverBy = parseDeliverDate(body.message, today);
@@ -275,7 +354,23 @@ async function runPurchaseOrderDraft(caller, trustedContext, body) {
     p_scope: trustedContext.scope,
     p_deliver_by: deliverBy,
   });
-  return { answer: formatPurchaseOrderDraft(draft), toolsCalled: ["get_purchase_order_draft"], sources: ["/purchasing/planner"] };
+  const actions = [];
+  if (trustedContext.scope === "SHOP") {
+    const names = [...new Set((draft?.suppliers || []).map((s) => s.supplier_name).filter((n) => n && n !== "No supplier set"))].slice(0, 5);
+    for (const supplier of names) {
+      try {
+        const result = await rpcOrThrow(caller, "ai_propose_action_v1", {
+          p_anchor_shop_id: trustedContext.anchor_shop_id,
+          p_action: { action_type: "PURCHASE_ORDER_CREATE", supplier, from_planner: true, deliver_by: draft?.deliver_by || deliverBy || today },
+        });
+        if (result?.ok && result?.action_id) actions.push(publicAction(result));
+      } catch {}
+    }
+  }
+  const answer = formatPurchaseOrderDraft(draft) + (actions.length
+    ? "\n\nTap Confirm on a supplier card below to save it as a draft purchase order (nothing is sent)."
+    : "");
+  return { answer, toolsCalled: ["get_purchase_order_draft"], sources: ["/purchasing/planner"], actions };
 }
 
 async function withTimeout(promise, ms) {
@@ -299,7 +394,8 @@ app.http("ai-health", {
   handler: async () => json(200, {
     ok: true,
     service: "WineShopPOS AI Owner Assistant",
-    mode: "READ_ONLY",
+    mode: "OWNER_CONFIRMED_ACTIONS",
+    agentMode: agentState?.mode || "NOT_CHECKED",
     foundryConfigured: Boolean(FOUNDRY_PROJECT_ENDPOINT && FOUNDRY_AGENT_NAME),
 appHelpKnowledge: true,
     userManualReference: true,
@@ -369,9 +465,9 @@ app.http("ai-chat", {
         p_latency_ms: null,
       });
 
-      const result = isPurchaseOrderIntent(body.message)
+      const result = isPurchaseOrderIntent(body.message) && !hasExplicitQuantities(body.message)
         ? await runPurchaseOrderDraft(caller, trustedContext, body)
-        : await withTimeout(runFoundry(caller, trustedContext, body), REQUEST_TIMEOUT_MS);
+        : await withTimeout(runFoundry(caller, trustedContext, body, (msg, data) => context.log(msg, data)), REQUEST_TIMEOUT_MS);
       toolsCalled = result.toolsCalled;
 
       await rpcOrThrow(caller, "ai_log_activity", {
@@ -390,6 +486,7 @@ app.http("ai-chat", {
         answer: result.answer,
         tools_called: toolsCalled,
         sources: result.sources,
+        actions: result.actions || [],
         context: {
           scope: trustedContext.scope,
           shop_names: shopNames,

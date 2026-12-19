@@ -5,14 +5,15 @@ import { useAuth } from "../context/AuthContext";
 import { supabase } from "../lib/supabase";
 import { askWineShopPOS, isAIConfigured } from "../lib/aiClient";
 import PageHeader from "../components/ui/PageHeader";
+import AIActionCard from "../components/ai/AIActionCard";
 
 const SUGGESTIONS = [
-  "What were today's sales?",
+  "How is my business this week?",
   "What should I reorder today?",
   "Which products may run out this week?",
   "Why did profit fall yesterday?",
-  "Which supplier increased prices recently?",
-  "Are there unusual shift differences requiring review?",
+  "Add 12 bottles of Old Monk to stock",
+  "Send today's sales summary to my Telegram",
 ];
 
 const SOURCE_LABELS = {
@@ -24,6 +25,8 @@ const SOURCE_LABELS = {
   "/operations/shifts": "View Shifts",
   "/owner/exceptions": "View Loss & Exceptions",
   "/operations/expenses": "View Expenses",
+  "/owner": "Open Owner Center",
+  "/purchasing/planner": "Open Purchase Planner",
 };
 
 export default function OwnerAI() {
@@ -93,7 +96,9 @@ export default function OwnerAI() {
 
     const history = turns.slice(-6).map((turn) => ({
       role: turn.role,
-      content: turn.content,
+      content: turn.actions?.length
+        ? `${turn.content}\n${turn.actions.map((a) => `[Card "${a.title}": ${a.state === "DONE" ? "owner confirmed, done" : a.state === "CANCELLED" ? "owner cancelled" : a.state === "FAILED" ? `failed: ${a.resultMessage || ""}` : "waiting for owner's Confirm"}]`).join("\n")}`
+        : turn.content,
     }));
 
     setTurns((current) => [...current, { role: "user", content: question }]);
@@ -113,6 +118,7 @@ export default function OwnerAI() {
         tools: result.tools_called || [],
         requestId: result.request_id,
         context: result.context,
+        actions: result.actions || [],
       }]);
     } catch (e) {
       setError(e?.message || "AI insights are temporarily unavailable. Please try again.");
@@ -126,7 +132,7 @@ export default function OwnerAI() {
     <div className="ai-owner-page">
       <PageHeader
         title="AI Manager"
-        subtitle="Ask about your shop in plain words. Runs on WineShop AI; what-to-order numbers come from the Purchase Planner."
+        subtitle="Ask about your shop or tell it what to change. Every change shows a card first and happens only when you tap Confirm."
         tier="PRO"
       />
 
@@ -183,6 +189,21 @@ export default function OwnerAI() {
                   <div key={`${turn.role}-${index}`} className={`ai-turn ai-${turn.role}`}>
                     <div className="ai-turn-role">{turn.role === "assistant" ? "WineShopPOS" : "You"}</div>
                     <div className="ai-turn-content">{turn.content}</div>
+                    {turn.role === "assistant" && turn.actions?.length ? (
+                      <div className="ai-action-list">
+                        {turn.actions.map((action) => (
+                          <AIActionCard
+                            key={action.action_id}
+                            action={action}
+                            onDone={(id, patch) => setTurns((current) => current.map((t) => (
+                              t.actions?.some((a) => a.action_id === id)
+                                ? { ...t, actions: t.actions.map((a) => (a.action_id === id ? { ...a, ...patch } : a)) }
+                                : t
+                            )))}
+                          />
+                        ))}
+                      </div>
+                    ) : null}
                     {turn.role === "assistant" && turn.sources?.length ? (
                       <div className="ai-source-actions">
                         {[...new Set(turn.sources)].map((path) => (
@@ -243,7 +264,7 @@ export default function OwnerAI() {
             </button>
           </form>
           <div className="ai-disclaimer">
-            Insights are based on the business data available in WineShopPOS.
+            Insights are based on the business data available in WineShopPOS. Changes happen only after you tap Confirm.
           </div>
         </section>
       </div>

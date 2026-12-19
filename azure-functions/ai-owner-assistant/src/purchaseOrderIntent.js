@@ -13,6 +13,11 @@ export function isPurchaseOrderIntent(message) {
     || /\b(order|buy|purchase) (for|by|on|before) /.test(m);
 }
 
+// "PO to Sai for 24 bottles Old Monk" names its own items: the language model builds that order.
+export function hasExplicitQuantities(message) {
+  return /\b\d+\s*(bottles?|btls?|cases?|peti|petis|units?|pcs|pieces|boxes|crates?|cartons?)\b/i.test(String(message || ""));
+}
+
 function ymd(d) { return d.toISOString().slice(0, 10); }
 
 // today: "YYYY-MM-DD" in the shop's time zone. Returns "YYYY-MM-DD" or null when no date is named.
