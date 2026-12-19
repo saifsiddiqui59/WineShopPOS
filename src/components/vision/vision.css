@@ -64,3 +64,21 @@
 .vision-dock .vision-live{border-radius:0}
 @media print{.vision-dock{display:none!important}}
 .vision-open-billing{justify-self:start;text-decoration:none;display:inline-flex;align-items:center}
+
+/* Camera wall */
+.vision-wall-page{display:grid;gap:12px}
+.vision-wall-page.is-fullscreen{background:#0b090a;color:#f8f0e7;padding:12px;overflow:auto;align-content:start}
+.vision-wall-page.is-fullscreen .muted-text{color:#c4b5b3}
+.vision-wall-bar{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.vision-wall-bar h2{margin:0}
+.vision-wall-bar p{margin:2px 0 0}
+.vision-wall-grid{display:grid;gap:8px}
+.vision-wall-tile{margin:0;position:relative;border-radius:10px;overflow:hidden;background:#0b090a}
+.vision-wall-tile.is-hidden{opacity:.55}
+.vision-wall-open{display:block;width:100%;padding:0;border:0;background:none;cursor:zoom-in}
+.vision-wall-open .vision-live{border-radius:0}
+.vision-wall-off{aspect-ratio:16/9;display:grid;place-items:center;color:#c4b5b3;font-weight:800}
+.vision-wall-tile figcaption{position:absolute;right:8px;top:8px;display:flex;align-items:center;gap:6px;padding:3px 8px;border-radius:999px;background:rgba(0,0,0,.6);color:#fff;font-size:12px;font-weight:800}
+.vision-wall-tile figcaption .icon-button{background:#fff;color:#241a1c;padding:3px;border-radius:6px}
+.vision-bulk{display:grid;gap:6px;margin-top:14px;padding:10px 12px;border:1px dashed var(--ws-border,#d8cbbb);border-radius:10px;font-size:13px}
+.secondary-button.vision-open-billing{color:var(--ws-text,#241a1c);gap:6px}.primary-button.vision-open-billing{gap:6px}

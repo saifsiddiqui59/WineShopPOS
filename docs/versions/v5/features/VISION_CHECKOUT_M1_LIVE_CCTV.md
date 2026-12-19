@@ -36,3 +36,8 @@ CCTV camera / DVR / NVR ──RTSP or ONVIF over shop Wi-Fi──▶ go2rtc rela
 * `origin: "*"` lets any website opened on the billing PC talk to the loopback relay; Chrome/Edge's local-network-access prompt is the guard today. Phase 6 (multi-shop rollout) should add relay credentials or a paired token, and move camera settings to a shop-scoped Supabase table with RLS.
 * Cloud/P2P-only cameras without RTSP or ONVIF (some Xiaomi/Qubo models) cannot be connected this way.
 * Next milestone: record short counter clips through the relay (local only) to benchmark detection/recognition models on real shop footage.
+
+## Camera wall (owner monitoring, added after M1)
+
+* **Settings & Admin → Hardware → Camera Wall** (`/admin/hardware/camera-wall`, ADMIN): every camera on this PC's relay in a 1/2×2/3×3/4-column grid. Click a tile to enlarge (Esc returns), full-screen button, "Choose cameras" hides cameras on this device (`wallHidden` in the same localStorage entry). Streams stop while the window is in the background and the page retries the relay every 15 s if it is down. Live only, nothing is recorded.
+* Camera setup has **Add all channels** for Hikvision / CP Plus / Uniview DVR/NVRs: it adds `ch1…chN` using each channel's sub-stream so a full wall stays light on Wi-Fi and the PC.

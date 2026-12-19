@@ -65,6 +65,7 @@ const Users = lazyPage(() => import("./pages/Users"));
 const AccessControl = lazyPage(() => import("./pages/AccessControl"));
 const HardwareSetup = lazyPage(() => import("./pages/HardwareSetup"));
 const VisionCameras = lazyPage(() => import("./pages/VisionCameras"));
+const VisionCameraWall = lazyPage(() => import("./pages/VisionCameraWall"));
 const PrinterSettings = lazyPage(() => import("./pages/PrinterSettings"));
 const BackupRecovery = lazyPage(() => import("./pages/BackupRecovery"));
 const Settings = lazyPage(() => import("./pages/Settings"));
@@ -181,6 +182,7 @@ export default function App() {
             <Route path="hardware/scanner" element={<ScannerSettings/>}/>
             <Route path="hardware/printer" element={<PrinterSettings/>}/>
             <Route path="hardware/cameras" element={<VisionCameras/>}/>
+            <Route path="hardware/camera-wall" element={<VisionCameraWall/>}/>
             <Route path="backup" element={<BackupRecovery/>}/>
             <Route path="audit" element={<Audit/>}/>
             <Route path="settings" element={<Settings/>}/>

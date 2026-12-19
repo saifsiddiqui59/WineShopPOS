@@ -13,6 +13,7 @@ export const DEFAULT_CAMERA_CONFIG = Object.freeze({
   zone: null, // { x, y, w, h } as 0..1 fractions of the camera frame
   showOnBilling: false,
   billingView: "counter", // counter (crop to counter area) | full
+  wallHidden: [], // camera names hidden from the camera wall on this device
   updatedAt: null,
 });
 
@@ -61,6 +62,7 @@ export function loadCameraConfig(shopId) {
       mode: ["auto", "mse", "webrtc", "snapshot"].includes(saved.mode) ? saved.mode : "auto",
       billingView: saved.billingView === "full" ? "full" : "counter",
       showOnBilling: Boolean(saved.showOnBilling),
+      wallHidden: Array.isArray(saved.wallHidden) ? saved.wallHidden.filter((n) => typeof n === "string").slice(0, 64) : [],
     };
   } catch {
     return { ...DEFAULT_CAMERA_CONFIG };
