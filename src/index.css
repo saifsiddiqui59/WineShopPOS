@@ -7732,3 +7732,6 @@ html[data-theme="dark"] .global-phone-setup p { color:#d1d5db; }
 .loss-guide p{margin:2px 0}
 .loss-open{justify-self:start;text-decoration:none}
 .loss-resolved summary{cursor:pointer;padding:4px 0}
+
+/* Shown for a moment while a page's code loads for the first time */
+.page-loading{padding:24px;color:var(--ws-muted);font-size:14px}

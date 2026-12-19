@@ -23,6 +23,23 @@ while IFS= read -r path; do
   relpath=$(printf '%s' "$path" | cut -c2-)
   curl -fLsS --max-time 60 "$WEB$relpath" -o "$RUNNER_TEMP/wsp-live/$(basename "$path")"
 done < "$RUNNER_TEMP/wsp-live/script-path"
+# Pages load on demand, so the public config may sit in a chunk the entry imports rather than in the
+# entry itself. Fetch every same-folder chunk the live entry names (safe names only, bounded count).
+node --input-type=module <<'NODE'
+import fs from 'node:fs';
+import path from 'node:path';
+const dir=process.env.RUNNER_TEMP+'/wsp-live';
+const entry=path.basename(fs.readFileSync(path.join(dir,'script-path'),'utf8').trim());
+const js=fs.readFileSync(path.join(dir,entry),'utf8');
+const names=[...new Set(js.match(/[A-Za-z0-9_-]+-[A-Za-z0-9_-]{8}[.]js/g)||[])].filter(n=>n!==entry);
+if(names.length>400) throw Error('Unexpected number of live chunks');
+fs.writeFileSync(path.join(dir,'chunk-names'),names.join('\n')+(names.length?'\n':''));
+console.log('Live entry references '+names.length+' chunks');
+NODE
+while IFS= read -r name; do
+  [[ "$name" =~ ^[A-Za-z0-9_-]+\.js$ ]] || { echo "::error::Unsafe chunk name"; exit 1; }
+  curl -fLsS --max-time 60 "${WEB}assets/$name" -o "$RUNNER_TEMP/wsp-live/$name" || echo "::warning::Could not fetch live chunk $name"
+done < "$RUNNER_TEMP/wsp-live/chunk-names"
 node --input-type=module <<'NODE'
 import fs from 'node:fs';
 import path from 'node:path';
@@ -72,11 +89,12 @@ process.stdout.write(entry);
 NODE
 )
 [[ -n "$JS_FILE" && -s "$JS_FILE" ]] || { echo "::error::Missing production JS"; exit 1; }
-grep -Fq "$PROD_REF" "$JS_FILE" || { echo "::error::PROD ref missing in built entry"; exit 1; }
+# Pages load on demand (separate chunks), so PROD values may live outside the entry: search every built JS file.
+grep -rFq --include='*.js' "$PROD_REF" dist/assets || { echo "::error::PROD ref missing in built JS"; exit 1; }
 if grep -rFl "$DEV_REF" dist/assets --include='*.js'; then echo "::error::DEV ref present in PROD build"; exit 1; fi
 echo "Verified built production entry: $JS_FILE"
 for required in "wineshoppos-ai-1a61d5885c.azurewebsites.net" "wsp-v3-invoice-53b6e9a1.azurewebsites.net"; do
-  grep -q "$required" "$JS_FILE" || { echo "::error::Build missing PROD endpoint: $required"; exit 1; }
+  grep -rFq --include='*.js' "$required" dist/assets || { echo "::error::Build missing PROD endpoint: $required"; exit 1; }
 done
 # Vite may split login into a separate hashed chunk; verify across all JS,
 # not only the main entry. Never mistake the old GLB renderer for the live one.
