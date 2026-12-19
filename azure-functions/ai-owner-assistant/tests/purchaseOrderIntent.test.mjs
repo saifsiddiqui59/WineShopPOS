@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { isPurchaseOrderIntent, parseDeliverDate, formatPurchaseOrderDraft } from "../src/purchaseOrderIntent.js";
+import { hasExplicitQuantities, isPurchaseOrderIntent, parseDeliverDate, formatPurchaseOrderDraft } from "../src/purchaseOrderIntent.js";
 
 test("purchase order intent, including typos", () => {
   assert.equal(isPurchaseOrderIntent("create purcase order to give on 30thh dec"), true);
@@ -36,4 +36,10 @@ test("draft formatting", () => {
   assert.match(full, /KF Strong: 2 cases \(24 bottles\) ⚠/);
   assert.match(full, /₹12,400/);
   assert.match(full, /nothing has been ordered or sent/);
+});
+
+test("explicit quantities go to the language model", () => {
+  assert.equal(hasExplicitQuantities("make PO to Sai for 24 bottles old monk"), true);
+  assert.equal(hasExplicitQuantities("purchase order 5 cases kingfisher"), true);
+  assert.equal(hasExplicitQuantities("create purchase order to give on 30th dec"), false);
 });

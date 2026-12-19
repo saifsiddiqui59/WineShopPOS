@@ -90,6 +90,10 @@ export function sanitizeToolArgs(toolName, input) {
       return { days: clampInt(args.days,30,1,365) };
     case "get_expense_summary":
       return { period: normalizePeriod(args.period,"LAST_30_DAYS") };
+    case "get_owner_overview":
+      return { period: normalizePeriod(args.period) };
+    case "propose_action":
+      return sanitizeAction(args);
     case "get_app_help": {
       const helpQuestion = String(args.help_question || "").trim().slice(0,500);
       if (!helpQuestion) throw new Error("A functionality help question is required.");
@@ -101,6 +105,42 @@ export function sanitizeToolArgs(toolName, input) {
   }
 }
 
+const ACTION_TYPES = new Set(["STOCK_ADJUST","PRODUCT_UPDATE","PRODUCT_ACTIVE","EXPENSE_RECORD","PURCHASE_ORDER_CREATE","TELEGRAM_SEND","SUPPLIER_MESSAGE"]);
+const ACTION_TEXT = { product:120, stock_mode:10, reason:30, note:300, new_name:150, category:80, description:300,
+  payment_method:20, date:10, supplier:120, deliver_by:10, expected_date:10, telegram_kind:20, message:3500 };
+const ACTION_NUM = ["quantity","selling_price","mrp","purchase_price","low_stock_alert","units_per_case","amount"];
+
+// Only known fields reach the database, with bounded sizes. The database validates the values again.
+export function sanitizeAction(args) {
+  const type = String(args.action_type || "").toUpperCase();
+  if (!ACTION_TYPES.has(type)) throw new Error("Unknown action type.");
+  const out = { action_type: type };
+  for (const [key, max] of Object.entries(ACTION_TEXT)) {
+    if (args[key] !== undefined && args[key] !== null && String(args[key]).trim() !== "") out[key] = String(args[key]).trim().slice(0, max);
+  }
+  for (const key of ACTION_NUM) {
+    if (args[key] === undefined || args[key] === null || args[key] === "") continue;
+    const n = Number(args[key]);
+    if (Number.isFinite(n) && n >= 0 && n <= 10000000) out[key] = n;
+  }
+  for (const key of ["active","from_planner"]) {
+    if (typeof args[key] === "boolean") out[key] = args[key];
+    else if (args[key] === "true" || args[key] === "false") out[key] = args[key] === "true";
+  }
+  if (Array.isArray(args.items)) {
+    out.items = args.items.slice(0, 40).map((item) => {
+      const row = { product: String(item?.product || "").trim().slice(0, 120), quantity: Number.parseInt(item?.quantity, 10) };
+      const price = Number(item?.purchase_price);
+      if (item?.purchase_price !== undefined && item?.purchase_price !== null && Number.isFinite(price) && price >= 0) row.purchase_price = price;
+      return row;
+    }).filter((row) => row.product && Number.isFinite(row.quantity) && row.quantity > 0);
+  }
+  for (const key of ["date","deliver_by","expected_date"]) {
+    if (out[key] && !/^\d{4}-\d{2}-\d{2}$/.test(out[key])) delete out[key];
+  }
+  return out;
+}
+
 export function classifyQuestion(tools=[]) {
   const first = tools[0] || "";
 
@@ -108,6 +148,8 @@ if (first.includes("app_help")) return "APP_HELP";
   if (first.includes("sales")) return "SALES";
   if (first.includes("profit")) return "PROFIT";
   if (first.includes("purchase_order")) return "PURCHASE";
+  if (first.includes("propose_action")) return "ACTION";
+  if (first.includes("owner_overview")) return "OVERVIEW";
   if (first.includes("inventory") || first.includes("stock") || first.includes("reorder")) return "INVENTORY";
   if (first.includes("supplier")) return "SUPPLIER";
   if (first.includes("shift")) return "SHIFT";
