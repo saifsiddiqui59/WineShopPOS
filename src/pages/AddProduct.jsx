@@ -165,6 +165,8 @@ export default function AddProduct() {
         }),
       );
       navigate("/purchasing/ocr");
+    } else if (result.productId) {
+      navigate(`/inventory?product=${encodeURIComponent(result.productId)}&new=1`);
     } else {
       navigate("/products");
     }
@@ -189,7 +191,7 @@ export default function AddProduct() {
               ? "Create the unmatched OCR product. Saving returns to invoice review and links this line."
               : barcode
                 ? "Physically scanned barcode has been prefilled."
-                : "Create product directly in Supabase"}
+                : "New products start with 0 bottles. After you save, you'll go straight to adding its stock."}
           </p>
         </div>
         <div className="button-row">

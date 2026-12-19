@@ -1,6 +1,6 @@
 import SortableTable from "../components/ui/SortableTable";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { useShop } from "../context/ShopContext";
 import { useScanner } from "../context/ScannerContext";
 import ProductThumb from "../components/ui/ProductThumb";
@@ -21,6 +21,22 @@ export default function Inventory() {
   const [message, setMessage] = useState("");
   const [search, setSearch] = useState("");
   const handledPhoneScanId = useRef("");
+  const [params] = useSearchParams();
+  const requestedProductId = params.get("product") || "";
+  const justCreated = params.get("new") === "1";
+  const handledRequestedProduct = useRef("");
+
+  useEffect(() => {
+    if (!requestedProductId || handledRequestedProduct.current === requestedProductId) return;
+    const product = products.find((p) => p.id === requestedProductId && p.active);
+    if (!product) return;
+    handledRequestedProduct.current = requestedProductId;
+    setSelectedId(product.id);
+    setSearch(product.barcode || product.name || "");
+    setAdjustmentType("OTHER");
+    setQuantityChange("");
+    if (justCreated) setReason("Opening stock for new product");
+  }, [requestedProductId, products, justCreated]);
 
   useEffect(() => {
     if (!lastScan?.id || lastScan.source !== "PHONE_REMOTE") return;
@@ -112,7 +128,13 @@ export default function Inventory() {
 
         <form className="panel" onSubmit={submit}>
           <h3>Stock Adjustment</h3>
-          <p>For damage, breakage, missing stock or physical-count correction.</p>
+          {justCreated && selectedId ? (
+            <div className="purchase-message" style={{ marginBottom: 12 }}>
+              Product created with 0 bottles. Enter how many bottles you have now and press Apply Adjustment.
+              If they came on a supplier invoice, use <Link to="/purchasing/receive">Receive purchase</Link> instead so cost is recorded.
+            </div>
+          ) : null}
+          <p>Add opening stock, or record damage, breakage, missing stock or a physical-count correction. Use a positive number to add bottles and a negative number to remove them.</p>
 
           <div className="settings-fields">
             <label>Product
@@ -124,6 +146,7 @@ export default function Inventory() {
 
             <label>Type
               <select value={adjustmentType} onChange={(e) => setAdjustmentType(e.target.value)}>
+                <option value="OTHER">Add stock (opening / found)</option>
                 <option value="STOCK_CORRECTION">Stock Correction</option>
                 <option value="DAMAGE">Damage</option>
                 <option value="BROKEN">Broken</option>

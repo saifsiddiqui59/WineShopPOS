@@ -864,7 +864,7 @@ export default function ProductForm({ initialValue, onSubmit, submitLabel, onApp
           onBlur={() => normalizeMoneyField("price")}
           required
         /><small>Defaults to MRP + ₹15 for a new product; you can edit it.</small></label>
-        <label>Minimum Stock<input type="number" min="0" step="1" value={form.minimumStock} onChange={(e) => set("minimumStock", e.target.value)} required /></label>
+        <label>Low-stock alert at<input type="number" min="0" step="1" value={form.minimumStock} onChange={(e) => set("minimumStock", e.target.value)} required /><small>Not your stock count. You get a low-stock warning when bottles fall to this number. Add bottles from Inventory or Purchases.</small></label>
         <label>Bottles / Case<input type="number" min="1" step="1" value={form.unitsPerCase} onChange={(e) => set("unitsPerCase", e.target.value)} required /></label>
       </div>
 

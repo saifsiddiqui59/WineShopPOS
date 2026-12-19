@@ -1,4 +1,4 @@
-import { Navigate, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { Link, Navigate, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import ProductForm from "../components/ProductForm";
 import { useShop } from "../context/ShopContext";
 import { useAuth } from "../context/AuthContext";
@@ -13,7 +13,7 @@ const moneyNumber = (value) => {
 export default function EditProduct() {
   const { id } = useParams();
   const [params] = useSearchParams();
-  const { products, updateProduct, loadingData } = useShop();
+  const { products, updateProduct, loadingData, getStock } = useShop();
   const { profile } = useAuth();
   const navigate = useNavigate();
   const product = products.find((item) => item.id === id);
@@ -88,6 +88,16 @@ export default function EditProduct() {
           </p>
         </div>
       </div>
+      {!fromOcr ? (
+        <div className="panel" style={{ marginBottom: 12, display: "flex", flexWrap: "wrap", alignItems: "center", gap: 12 }}>
+          <div style={{ flex: "1 1 220px" }}>
+            <strong>Current stock: {getStock(product.id)} bottles</strong>
+            <div><small className="muted-text">Saving this form does not change stock. Add or correct bottles here:</small></div>
+          </div>
+          <Link className="primary-button" to={`/inventory?product=${encodeURIComponent(product.id)}`}>Add / adjust stock</Link>
+          <Link className="secondary-button" to="/purchasing/receive">Receive purchase</Link>
+        </div>
+      ) : null}
       <ProductForm
         initialValue={product}
         onSubmit={saveAndClose}
