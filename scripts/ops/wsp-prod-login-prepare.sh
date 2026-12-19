@@ -23,6 +23,23 @@ while IFS= read -r path; do
   relpath=$(printf '%s' "$path" | cut -c2-)
   curl -fLsS --max-time 60 "$WEB$relpath" -o "$RUNNER_TEMP/wsp-live/$(basename "$path")"
 done < "$RUNNER_TEMP/wsp-live/script-path"
+# Pages load on demand, so the public config may sit in a chunk the entry imports rather than in the
+# entry itself. Fetch every same-folder chunk the live entry names (safe names only, bounded count).
+node --input-type=module <<'NODE'
+import fs from 'node:fs';
+import path from 'node:path';
+const dir=process.env.RUNNER_TEMP+'/wsp-live';
+const entry=path.basename(fs.readFileSync(path.join(dir,'script-path'),'utf8').trim());
+const js=fs.readFileSync(path.join(dir,entry),'utf8');
+const names=[...new Set(js.match(/[A-Za-z0-9_-]+-[A-Za-z0-9_-]{8}[.]js/g)||[])].filter(n=>n!==entry);
+if(names.length>400) throw Error('Unexpected number of live chunks');
+fs.writeFileSync(path.join(dir,'chunk-names'),names.join('\n')+(names.length?'\n':''));
+console.log('Live entry references '+names.length+' chunks');
+NODE
+while IFS= read -r name; do
+  [[ "$name" =~ ^[A-Za-z0-9_-]+\.js$ ]] || { echo "::error::Unsafe chunk name"; exit 1; }
+  curl -fLsS --max-time 60 "${WEB}assets/$name" -o "$RUNNER_TEMP/wsp-live/$name" || echo "::warning::Could not fetch live chunk $name"
+done < "$RUNNER_TEMP/wsp-live/chunk-names"
 node --input-type=module <<'NODE'
 import fs from 'node:fs';
 import path from 'node:path';
