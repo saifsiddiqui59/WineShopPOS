@@ -65,7 +65,7 @@ export const MODULE_TABS = {
     { path: "/owner/payroll", label: "Payroll", roles: ["ADMIN"] },
     { path: "/owner/staff", label: "Staff", roles: ["ADMIN"] },
     { path: "/owner/exceptions", label: "Loss & Exceptions", roles: ["ADMIN"], tier: "PRO" },
-    { path: "/owner/ask", label: "Ask WineShopPOS", roles: ["ADMIN"], tier: "PRO" },
+    { path: "/owner/ask", label: "AI Manager", roles: ["ADMIN"], tier: "PRO" },
     { path: "/owner/recommendations", label: "Recommendations", roles: ["ADMIN"], tier: "PLUS" },
     { path: "/owner/share", label: "WhatsApp Summary", roles: ["ADMIN"], tier: "PLUS" },
   ],

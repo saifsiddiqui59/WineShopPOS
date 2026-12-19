@@ -336,3 +336,11 @@ export function paydayText(settings) {
   if (s.payday_status === "NO_EFFECT") return "Payday week (1st–5th): no extra sales seen in your shop, so the forecast treats it as normal.";
   return "Payday week (1st–5th): still learning. It is counted automatically once you have 8 weeks of sales.";
 }
+
+// Daily 9 AM owner email (sent by the app's own email account, only when something needs the owner).
+export function dailyEmailText(setting) {
+  const s = setting || {};
+  if (s.enabled === false) return "Daily purchase email: off.";
+  const last = s.last_date ? ` Last: ${shortDate(s.last_date, true)}${s.last_status && s.last_status !== "SENT" ? ` (${String(s.last_status).toLowerCase()})` : ""}.` : "";
+  return `Daily purchase email: on, 9 AM to the owner's email, only when something needs you.${last}`;
+}

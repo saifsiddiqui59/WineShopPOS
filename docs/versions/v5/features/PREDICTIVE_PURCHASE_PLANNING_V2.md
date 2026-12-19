@@ -46,3 +46,27 @@ Migration: `supabase/migrations/20261219090000_predictive_purchase_planning_v2.s
 - How the owner hears about it: the in-app alert bell (refreshes the plan at most every 30 minutes), the purchase
   planner, and the Purchasing section of the owner WhatsApp summary. Supplier orders are never sent automatically:
   the owner opens WhatsApp or the mail app with the ready message and presses send. No paid service is used.
+
+## One engine, full calendar and the daily owner email (migrations 20261219170000–20261219210000)
+
+Names: **Purchase Planner** is the rules-and-statistics engine (no AI, runs inside the database).
+**AI Manager** is the owner chat (formerly "Ask WineShopPOS"), which runs on WineShop AI and reads the planner's numbers.
+
+- One engine: `reorder_suggestions`, `purchase_coach_v2` (REORDER rows), `inventory_health` (stock-out risk),
+  `purchase_alert_candidates_v1` / `purchase_alert_snapshot_v1` (Smart Purchase Alerts) and through them
+  `owner_recommendations` all read `purchase_plan_core_v2` via the private helper `purchase_plan_items_v1`.
+  Signatures and columns are unchanged. No-movement, overstock, dead-stock and margin rules stay where they were.
+- Calendar: `purchase_calendar_dates` (private) holds India and Maharashtra dates; `shop_settings.purchase_calendar_region`
+  (default `MH`) picks state-only rows. 2027 festival dates were generated with the open-source `holidays` package
+  (`scripts/generate-demand-calendar.py`); Navratri, Ekadashis and IPL are checked by hand each year.
+  Maharashtra's mandatory dry days: 26 Jan, 30 Jan, 1 May, Ashadhi Ekadashi, 15 Aug, Anant Chaturdashi, 2 Oct,
+  Kartiki Ekadashi. Collector and election dry days in Chhatrapati Sambhajinagar are announced in Marathi orders
+  and newspapers, often 1–3 days ahead; they cannot be read reliably by a machine, so the owner adds them with "+ Dry day".
+  Untouched calendar rows were corrected in place (Holi 2027 is 23 Mar; Ganpati is 10 days; Diwali 4 days).
+- Daily owner email: at 9:00 AM IST the invoice Azure Function (`purchase-daily-email` timer) asks the
+  `owner-daily-email` edge function which shops are due, then sends from the app's own Gmail account to each shop's
+  active ADMIN email. A shop gets at most one email a day (`purchase_owner_email_log`) and only when something needs
+  the owner (order today, short in 14 days, dry day within 3 days, festival question). Owners can turn it off in
+  Purchase Planner settings. The text comes from `purchase_owner_summary_v1(shop)`, which other channels can reuse.
+  The Function is deployed only by pressing Run workflow on "WineShopPOS invoice Function deploy (manual)" and typing DEPLOY.
+  Cost: nothing extra (Gmail SMTP, Supabase edge function and an Azure Functions timer within the free grant).

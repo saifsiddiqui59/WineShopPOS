@@ -237,3 +237,10 @@ test("payday and calendar migration is chained in CI and keeps the engine privat
   const ci = fs.readFileSync(".github/workflows/wineshoppos-source-safety.yml", "utf8");
   assert.ok(ci.includes("20261219150000_purchase_plan_payday_calendar.sql") && ci.includes("purchasePaydayCalendarAssertions.sql"));
 });
+
+test("daily email setting text", async () => {
+  const { dailyEmailText } = await import("../src/lib/purchasePlan.js");
+  assert.match(dailyEmailText({ enabled: false }), /off/);
+  assert.match(dailyEmailText({ enabled: true }), /9 AM/);
+  assert.match(dailyEmailText({ enabled: true, last_date: "2026-12-20", last_status: "FAILED" }), /failed/);
+});
