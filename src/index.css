@@ -7639,3 +7639,9 @@ html[data-theme="dark"] .global-phone-setup p { color:#d1d5db; }
 .spa-links{display:flex;gap:14px;align-items:center}
 .spa-links a{display:inline-flex;align-items:center;gap:4px}
 .shop-alert-tag.is-soon{color:var(--ws-gold-deep,#8d6518)}
+
+/* F04: change vs previous period on Owner Center cards */
+.metric-card .change-line{display:block;margin-top:2px;font-size:11px;font-weight:700}
+.metric-card .change-line.up{color:var(--ws-success)}
+.metric-card .change-line.down{color:var(--ws-danger)}
+.metric-card .change-line.flat,.metric-card .change-line.muted{color:var(--ws-muted);font-weight:500}
