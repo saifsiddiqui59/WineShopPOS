@@ -34,6 +34,9 @@ export default function POS(){
   const { profile } = useAuth();
   const navigate=useNavigate();
 
+  // Help text is hidden by default so the counter screen stays clean; the "Tips" button shows it (remembered per device).
+  const[showTips,setShowTips]=useState(()=>{try{return localStorage.getItem("wsp-pos-tips")==="1";}catch{return false;}});
+  const toggleTips=()=>setShowTips((value)=>{const next=!value;try{localStorage.setItem("wsp-pos-tips",next?"1":"0");}catch{/* storage blocked: still toggles for this visit */}return next;});
   const[search,setSearch]=useState("");
   const[categoryFilter,setCategoryFilter]=useState("ALL");
   const[cart,setCart]=useState([]);
@@ -852,7 +855,7 @@ export default function POS(){
     </div>;
   }
 
-  return <div className="pos-page pos-v5h">
+  return <div className={showTips?"pos-page pos-v5h":"pos-page pos-v5h pos-tips-hidden"}>
     {!shiftOpen ? <ShiftRequiredDialog
       loading={shiftLoading}
       online={backendReachable}
@@ -870,9 +873,10 @@ export default function POS(){
     <div className="page-heading pos-v5h-heading">
       <div>
         <h2>Fast POS Billing</h2>
-        <p>Scan or tap products, check the bill, take payment. Advanced controls stay out of the way until needed.</p>
+        <p className="pos-help">Scan or tap products, check the bill, take payment. Advanced controls stay out of the way until needed.</p>
       </div>
       <div className="button-row pos-v5h-top-actions">
+        <button type="button" className="secondary-button pos-tips-toggle" aria-pressed={showTips} title={showTips?"Hide help text":"Show help text"} onClick={toggleTips}><span aria-hidden="true">?</span> {showTips?"Hide tips":"Tips"}</button>
         <button type="button" className="secondary-button" onClick={toggleAutoPrint}>Auto Print: {autoPrint?"ON":"OFF"}</button>
         <button
           type="button"
@@ -1106,7 +1110,7 @@ export default function POS(){
           <div className="pos-scanner-hub-heading">
             <div>
               <strong>Scan Product</strong>
-              <span>Choose how you want to scan. The normal barcode scanner stays active all the time.</span>
+              <span className="pos-help">Choose how you want to scan. The normal barcode scanner stays active all the time.</span>
             </div>
             <span className="pos-scanner-ready-dot">{checkoutPhase==="EDITING"?"SCANNER READY":"SCANNER LOCKED"}</span>
           </div>
@@ -1136,11 +1140,11 @@ export default function POS(){
                 <div className="scanner-method-icon">▥</div>
                 <div>
                   <strong>Physical Barcode Scanner</strong>
-                  <p>
+                  <p className="pos-help">
                     No button needed. Scan with the USB/Bluetooth barcode machine and
                     WineShopPOS adds the product automatically.
                   </p>
-                  <small>
+                  <small className="pos-help">
                     The scanner remains active even when another tab is selected.
                   </small>
                 </div>
@@ -1152,7 +1156,7 @@ export default function POS(){
                 <div className="scanner-method-icon">⌾</div>
                 <div>
                   <strong>Camera on this device</strong>
-                  <p>
+                  <p className="pos-help">
                     Use the camera attached to the phone, tablet or PC that is currently
                     showing this POS screen.
                   </p>

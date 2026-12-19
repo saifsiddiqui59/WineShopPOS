@@ -90,3 +90,6 @@ html[data-theme="dark"] .module-tab.active { color: #f1b8c6; }
 
 .attention-metrics > .attention-metric-link:hover { border-color: var(--ws-accent); }
 .attention-metrics > .attention-metric-link strong { color: var(--ws-accent); }
+
+/* Danger buttons: one colour (two different reds were used). */
+.danger-button { background: var(--ws-danger); border-color: var(--ws-danger); color: #fff; }
