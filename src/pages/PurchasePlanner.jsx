@@ -10,6 +10,7 @@ import { OwnerQuestions } from "../components/SmartPurchaseAssistant";
 import {
   BUCKET_LABELS, DEMAND_LEVELS, DRY_RUSH, ensureCalendarSeeded, nextDryDay, rushLabel, casesForShort, shortOrder, purchaseSummaryText, saveDraft, loadDraft, noRecentSales, EVENT_TYPES, ORDERABLE, daysLeftText, draftPoArgs, filterItems, levelLabel,
   emailLink, money, orderWhen, shortDate, supplierOrderHtml, supplierOrderText, supplierOrders, whatsappLink,
+  paydayText,
 } from "../lib/purchasePlan";
 
 const FILTERS = [
@@ -386,6 +387,7 @@ export default function PurchasePlanner() {
           <li>Safety days: <strong>{st.safety_days ?? 2}</strong></li>
           <li>Each order covers: <strong>{st.cover_days ?? 14} days</strong></li>
           <li>Day before a dry day sells: <strong>{st.dry_eve_multiplier ?? 1.5}× normal</strong></li>
+          <li className="plan-learned">{paydayText(st)}</li>
           {Number(st.learned_dry_eve_samples) > 0 && st.learned_dry_eve_multiplier != null ? <li className="plan-learned">
             Your own sales: the day before your last {st.learned_dry_eve_samples} dry day{Number(st.learned_dry_eve_samples) === 1 ? "" : "s"} sold <strong>{Number(st.learned_dry_eve_multiplier).toFixed(2)}× normal</strong>.
             {isAdmin && Number(st.learned_dry_eve_multiplier) !== Number(st.dry_eve_multiplier) ? <> <button type="button" className="text-button" disabled={busy} onClick={applyLearnedEve}>Use this</button></> : null}
