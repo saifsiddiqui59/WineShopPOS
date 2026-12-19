@@ -118,7 +118,7 @@ export function CounterFloatPanel({ float }) {
     <section className="panel counter-float-panel">
       <div className="counter-float-head">
         <strong>Floating bill</strong>
-        <span>A small always-on-top window for the counter PC. It shows the scanned items and total, and clears itself when idle.</span>
+        <span className="pos-help">A small always-on-top window for the counter PC. It shows the scanned items and total, and clears itself when idle.</span>
       </div>
       {!float.supported ? (
         <p className="muted-text">This browser cannot show a floating window. Use Microsoft Edge or Chrome on the counter PC.</p>
