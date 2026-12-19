@@ -115,7 +115,7 @@ export function useCounterFloat({ cart, discount, locked, donePhase, scannerSett
       // Nothing can be typed in this window, so block printable keys and a scanner's Enter/Tab.
       if (event.key === "Enter" || event.key === "Tab") {
         if (pending) event.preventDefault();
-      } else if (event.key.length === 1) {
+      } else if (typeof event.key === "string" && event.key.length === 1) {
         event.preventDefault();
       }
       if (flushTimer) {

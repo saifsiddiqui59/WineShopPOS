@@ -194,7 +194,8 @@ export function ScannerProvider({ children }) {
         return;
       }
 
-      if (event.key.length !== 1) return;
+      // Edge autofill and password managers send keydown events with no key at all.
+      if (typeof event.key !== "string" || event.key.length !== 1) return;
 
       if (!buffer.current.length) initialFocusSnapshot.current = snapshotEditable(document.activeElement);
       buffer.current.push(event.key);
