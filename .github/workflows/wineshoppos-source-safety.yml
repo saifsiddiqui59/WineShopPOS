@@ -118,7 +118,7 @@ jobs:
             sleep 1
           done
           docker exec wsp-payroll-test-db pg_isready -U postgres
-          for file in tests/sql/payrollFixture.sql supabase/migrations/20261219030000_payroll_v1.sql tests/sql/payrollAssertions.sql; do
+          for file in tests/sql/payrollFixture.sql supabase/migrations/20261219030000_payroll_v1.sql supabase/migrations/20261219090000_payroll_check_method_search_path.sql tests/sql/payrollAssertions.sql; do
             docker exec -i wsp-payroll-test-db psql -X -U postgres -v ON_ERROR_STOP=1 < "$file"
           done
 
