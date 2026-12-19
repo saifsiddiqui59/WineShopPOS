@@ -9,7 +9,7 @@ import { useAuth } from "../context/AuthContext";
 import { DEFAULT_RELAY_URL, isLoopbackRelay, loadCameraConfig, normalizeRelayUrl, saveCameraConfig } from "../lib/vision/cameraConfig";
 import { CAMERA_TEMPLATES, buildCameraSource, deleteStream, discoverOnvif, isValidStreamName, listStreams, maskSource, onvifProfiles, saveStream } from "../lib/vision/go2rtcClient";
 
-const EMPTY_CAMERA = { templateId: "cpplus", host: "", port: "", username: "admin", password: "", channel: 1, quality: "main", name: "counter", customUrl: "" };
+const EMPTY_CAMERA = { templateId: "hikvision", host: "", port: "", username: "admin", password: "", channel: 1, quality: "main", name: "counter", customUrl: "" };
 const SETUP_FILE = "/vision-relay/WineShopPOS_Camera_Relay_Setup.cmd";
 
 export default function VisionCameras() {
@@ -161,6 +161,7 @@ export default function VisionCameras() {
             </div>
           </>}
           <label>Name in WineShopPOS<input value={camera.name} onChange={(e) => setCamera({ ...camera, name: e.target.value.toLowerCase() })} placeholder="counter"/></label>
+          {camera.templateId === "hikvision" ? <p className="muted-text vision-source">Hikvision tip: use the same username and password as the Hik-Connect / iVMS login. For a DVR/NVR, the channel is the camera number on the recorder. If the picture stays black, set Video Encoding to H.264 for that camera (Configuration → Video/Audio). For EZVIZ, the password is the 6-letter verification code on the camera sticker (if it does not play, choose Other and paste rtsp://admin:CODE@IP:554/h264/ch1/main/av_stream).</p> : null}
           {source ? <p className="muted-text vision-source">Relay will open: <code>{maskSource(source)}</code></p> : null}
           <div className="button-row">
             <button className="primary-button" disabled={busy === "add" || relay.state !== "online"}><Camera size={15}/> {busy === "add" ? "Saving…" : "Save camera to relay"}</button>

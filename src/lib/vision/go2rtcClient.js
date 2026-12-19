@@ -98,8 +98,8 @@ export function snapshotUrl(relayUrl, streamName) {
 // Common CCTV brands sold in India. URLs are standard vendor RTSP paths; the
 // shop can always paste the exact URL from the camera/NVR manual instead.
 export const CAMERA_TEMPLATES = [
-  { id: "cpplus", label: "CP Plus / Dahua / Imou (camera or DVR/NVR)", main: "/cam/realmonitor?channel={ch}&subtype=0", sub: "/cam/realmonitor?channel={ch}&subtype=1", user: "admin" },
   { id: "hikvision", label: "Hikvision / Prama / EZVIZ (camera or DVR/NVR)", main: "/Streaming/Channels/{ch}01", sub: "/Streaming/Channels/{ch}02", user: "admin" },
+  { id: "cpplus", label: "CP Plus / Dahua / Imou (camera or DVR/NVR)", main: "/cam/realmonitor?channel={ch}&subtype=0", sub: "/cam/realmonitor?channel={ch}&subtype=1", user: "admin" },
   { id: "uniview", label: "Uniview / Godrej", main: "/unicast/c{ch}/s0/live", sub: "/unicast/c{ch}/s1/live", user: "admin" },
   { id: "tapo", label: "TP-Link Tapo (camera account from the Tapo app)", main: "/stream1", sub: "/stream2", user: "" },
   { id: "onvif", label: "Any ONVIF camera (relay finds the stream)", onvif: true, user: "admin" },
