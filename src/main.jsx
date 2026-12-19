@@ -7,6 +7,7 @@ import { ShopProvider } from "./context/ShopContext";
 import { SaaSProvider } from "./context/SaaSContext";
 import { ScannerProvider } from "./context/ScannerContext";
 import { GlobalErrorProvider } from "./context/GlobalErrorContext";
+import { startAppUpdateCheck } from "./lib/appUpdateCheck.js";
 import "./index.css";
 import "./chapters9to12.css";
 import "./chapters16to26.css";
@@ -52,6 +53,8 @@ if ("serviceWorker" in navigator) {
     );
   }
 }
+
+if (!isolatedPreview) startAppUpdateCheck();
 
 createRoot(document.getElementById("root")).render(
   <StrictMode>
