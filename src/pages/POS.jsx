@@ -17,6 +17,7 @@ import { CounterFloatPanel } from "../components/CounterFloat";
 import { useCounterFloat } from "../components/useCounterFloat";
 import Receipt80mm from "../components/Receipt80mm";
 import CounterCameraSlot from "../components/vision/CounterCameraSlot";
+import { notifySaleConfirmed } from "../lib/vision/saleEvents.js";
 import { loadAuthoritativeReceipt } from "../lib/receipt";
 import {
   loadActiveCheckoutAttempt,
@@ -537,6 +538,7 @@ export default function POS(){
     });
     setBusy(false);
     successBeep();
+    notifySaleConfirmed(saleId,receipt);
   }
 
   async function retryUnknownCheckout(){

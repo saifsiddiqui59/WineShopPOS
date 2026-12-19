@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import "../components/vision/vision.css";
 import { Link } from "react-router-dom";
-import { Camera, Download, LayoutGrid, RefreshCw, ScanSearch, ShieldCheck, Trash2 } from "lucide-react";
+import { Camera, Download, Film, LayoutGrid, RefreshCw, ScanSearch, ShieldCheck, Trash2 } from "lucide-react";
 import PageHeader from "../components/ui/PageHeader";
 import LiveCameraView from "../components/vision/LiveCameraView";
 import CounterZoneEditor from "../components/vision/CounterZoneEditor";
+import CounterWatchSettings from "../components/vision/CounterWatchSettings";
 import { useAuth } from "../context/AuthContext";
 import { DEFAULT_RELAY_URL, isLoopbackRelay, loadCameraConfig, normalizeRelayUrl, saveCameraConfig } from "../lib/vision/cameraConfig";
 import { CAMERA_TEMPLATES, buildCameraSource, deleteStream, discoverOnvif, isValidStreamName, listStreams, maskSource, onvifProfiles, saveStream } from "../lib/vision/go2rtcClient";
@@ -135,8 +136,8 @@ export default function VisionCameras() {
   const relayRemote = !isLoopbackRelay(config.relayUrl) && typeof window !== "undefined" && window.location.protocol === "https:";
 
   return <div className="vision-page">
-    <PageHeader title="Vision Checkout · Live CCTV" subtitle="Milestone 1: see your existing counter camera inside WineShopPOS. Barcode billing is unchanged and keeps working without the camera."/>
-    <div className="button-row"><Link className="primary-button vision-open-billing" to="/admin/hardware/camera-wall"><LayoutGrid size={15}/> Open camera wall</Link></div>
+    <PageHeader title="Vision Checkout · Live CCTV" subtitle="See your existing CCTV inside WineShopPOS and let the billing PC watch the counter: no-bill and camera-offline alerts, counter clips and CCTV barcode reading. Barcode billing works the same with or without the camera."/>
+    <div className="button-row"><Link className="primary-button vision-open-billing" to="/admin/hardware/camera-wall"><LayoutGrid size={15}/> Open camera wall</Link><Link className="secondary-button vision-open-billing" to="/admin/hardware/counter-recordings"><Film size={15}/> Counter clips</Link></div>
     {message ? <div className={`purchase-message ${message.kind}`}>{message.text}</div> : null}
 
     <div className="vision-grid">
@@ -239,5 +240,7 @@ export default function VisionCameras() {
         </aside>
       </div>}
     </section>
+
+    {selected ? <CounterWatchSettings shopId={shopId} config={config} persist={persist} notify={(kind, text) => setMessage({ kind, text })}/> : null}
   </div>;
 }

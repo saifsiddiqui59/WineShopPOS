@@ -82,3 +82,33 @@
 .vision-wall-tile figcaption .icon-button{background:#fff;color:#241a1c;padding:3px;border-radius:6px}
 .vision-bulk{display:grid;gap:6px;margin-top:14px;padding:10px 12px;border:1px dashed var(--ws-border,#d8cbbb);border-radius:10px;font-size:13px}
 .secondary-button.vision-open-billing{color:var(--ws-text,#241a1c);gap:6px}.primary-button.vision-open-billing{gap:6px}
+
+/* Counter watch (billing screen) */
+.vision-watch-hidden{position:fixed;right:0;bottom:0;width:8px;height:8px;overflow:hidden;opacity:.01;pointer-events:none}
+.vision-watch-float{position:fixed;right:16px;bottom:16px;z-index:900;display:grid;gap:8px;justify-items:end}
+.vision-cctv-offer{display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:10px;background:var(--ws-surface,#fffcf7);border:2px solid var(--ws-accent,#6e1734);box-shadow:var(--ws-shadow,0 8px 26px rgba(0,0,0,.12));font-size:13px}
+.vision-cctv-offer .primary-button{min-height:30px;padding:4px 10px;white-space:nowrap}
+.vision-dock .vision-cctv-offer{border-radius:0;border-width:0 0 2px;box-shadow:none}
+.vision-clip-resume{display:block;width:100%;padding:6px 10px;border:0;background:#fff4d6;color:#5b3b00;font-size:12px;font-weight:700;text-align:left;cursor:pointer;text-decoration:none;border-radius:8px}
+.vision-busy-dot{display:inline-block;width:8px;height:8px;margin-left:8px;border-radius:50%;background:#9ca3af;vertical-align:1px}
+.vision-busy-dot.on{background:#f59e0b;box-shadow:0 0 0 3px rgba(245,158,11,.25)}
+.vision-rec{margin-left:8px;padding:1px 5px;border-radius:4px;background:#dc2626;color:#fff;font-size:10px;font-style:normal;font-weight:800}
+
+/* Counter watch settings + recordings */
+.vision-watch-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;margin-top:10px}
+.vision-watch-card{display:grid;gap:8px;align-content:start;padding:12px;border:1px solid var(--ws-border,#d8cbbb);border-radius:10px;font-size:13px}
+.vision-watch-card>label:first-child{font-weight:800;display:flex;gap:8px;align-items:center}
+.vision-watch-card input[type=number]{width:80px;min-height:32px;padding:4px 8px;border:1px solid var(--ws-border,#d8cbbb);border-radius:8px}
+.vision-events{display:grid;gap:6px;margin-top:10px;font-size:13px}
+.vision-events>div{display:grid;grid-template-columns:150px 140px minmax(0,1fr);gap:10px;padding:6px 8px;border-radius:8px;border:1px solid var(--ws-border,#d8cbbb)}
+.vision-events .kind-NO_BILL{color:var(--ws-danger,#a52734);font-weight:800}
+.vision-events .kind-CAMERA_OFFLINE{color:#b45309;font-weight:800}
+.vision-events .kind-CAMERA_BACK{color:var(--ws-success,#176b45);font-weight:800}
+.vision-rec-layout{display:grid;grid-template-columns:minmax(240px,320px) minmax(0,1fr);gap:16px;align-items:start}
+@media (max-width:900px){.vision-rec-layout{grid-template-columns:1fr}}
+.vision-rec-list{display:grid;gap:6px;max-height:70vh;overflow:auto}
+.vision-rec-list button{display:grid;text-align:left;gap:2px;padding:8px 10px;border-radius:8px;border:1px solid var(--ws-border,#d8cbbb);background:var(--ws-surface-raised,#fff);cursor:pointer}
+.vision-rec-list button.active{border-color:var(--ws-accent,#6e1734);background:var(--ws-accent-soft,#f1dfe2)}
+.vision-rec-list small{color:var(--ws-muted,#68575b)}
+.vision-rec-list .no-bill{color:var(--ws-danger,#a52734);font-weight:800}
+.vision-rec-player video{width:100%;border-radius:10px;background:#000}
