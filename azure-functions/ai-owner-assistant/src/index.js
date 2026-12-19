@@ -1,4 +1,5 @@
 import { searchAppKnowledge } from "./appKnowledge.js";
+import { isPurchaseOrderIntent, parseDeliverDate, formatPurchaseOrderDraft } from "./purchaseOrderIntent.js";
 import { app } from "@azure/functions";
 import { AIProjectClient } from "@azure/ai-projects";
 import { DefaultAzureCredential, ManagedIdentityCredential } from "@azure/identity";
@@ -250,7 +251,12 @@ async function runFoundry(caller, trustedContext, body) {
     }
 
     const answer = String(response.output_text || "").trim();
-    if (!answer) throw new Error("Foundry returned no answer.");
+    if (!answer) {
+      return {
+        answer: "I couldn't put together an answer to that. Try asking about sales, profit, stock, what to order, suppliers, shifts or expenses, or how to do something in WineShopPOS.",
+        toolsCalled, sources: [...sources],
+      };
+    }
 
     return { answer, toolsCalled, sources: [...sources] };
   } finally {
@@ -258,6 +264,18 @@ async function runFoundry(caller, trustedContext, body) {
       try { await openai.conversations.delete(conversation.id); } catch {}
     }
   }
+}
+
+// Purchase-order requests come straight from the Purchase Planner (read-only draft, no language model).
+async function runPurchaseOrderDraft(caller, trustedContext, body) {
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: BUSINESS_TIMEZONE }).format(new Date());
+  const deliverBy = parseDeliverDate(body.message, today);
+  const draft = await rpcOrThrow(caller, "ai_get_purchase_order_draft", {
+    p_anchor_shop_id: trustedContext.anchor_shop_id,
+    p_scope: trustedContext.scope,
+    p_deliver_by: deliverBy,
+  });
+  return { answer: formatPurchaseOrderDraft(draft), toolsCalled: ["get_purchase_order_draft"], sources: ["/purchasing/planner"] };
 }
 
 async function withTimeout(promise, ms) {
@@ -351,7 +369,9 @@ app.http("ai-chat", {
         p_latency_ms: null,
       });
 
-      const result = await withTimeout(runFoundry(caller, trustedContext, body), REQUEST_TIMEOUT_MS);
+      const result = isPurchaseOrderIntent(body.message)
+        ? await runPurchaseOrderDraft(caller, trustedContext, body)
+        : await withTimeout(runFoundry(caller, trustedContext, body), REQUEST_TIMEOUT_MS);
       toolsCalled = result.toolsCalled;
 
       await rpcOrThrow(caller, "ai_log_activity", {

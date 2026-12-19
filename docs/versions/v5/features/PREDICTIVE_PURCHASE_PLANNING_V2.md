@@ -70,3 +70,10 @@ Names: **Purchase Planner** is the rules-and-statistics engine (no AI, runs insi
   Purchase Planner settings. The text comes from `purchase_owner_summary_v1(shop)`, which other channels can reuse.
   The Function is deployed only by pressing Run workflow on "WineShopPOS invoice Function deploy (manual)" and typing DEPLOY.
   Cost: nothing extra (Gmail SMTP, Supabase edge function and an Azure Functions timer within the free grant).
+
+## AI Manager reads the Purchase Planner (2026-12-19)
+
+- Migration `20261219230000_ai_manager_purchase_planner.sql` (live in PROD): `ai_get_reorder_recommendations` now reads `purchase_plan_items_v1` (same keys, plus `bucket`, `order_by`, `supplier_name`, `reason`). The new read-only `ai_get_purchase_order_draft(shop, scope, deliver_by)` groups the planner's items, ordered on or before the delivery date, by supplier.
+- AI Manager (`azure-functions/ai-owner-assistant`) answers purchase-order requests ("create purchase order to give on 30th dec") straight from that draft, with no language model, so the numbers always match the Purchase Planner. Nothing is ordered or sent.
+- When the model returns no text, the owner gets a short "try asking about…" answer instead of the generic error.
+- Deploy: the manual workflow "WineShopPOS AI Manager Function deploy (manual)" (input DEPLOY or STATUS). It needs the Website Contributor role on `wineshoppos-ai-1a61d5885c` for WineShopPOS-GitHub-Deploy.

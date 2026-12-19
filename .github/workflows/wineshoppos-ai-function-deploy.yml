@@ -1,0 +1,117 @@
+name: WineShopPOS AI Manager Function deploy (manual)
+
+# Deploys azure-functions/ai-owner-assistant (AI Manager, runs on WineShop AI) to the PROD Function app. Manual only: an owner presses "Run workflow".
+# Safety: stops without deploying if the live app has functions this repository does not know about,
+# so a newer live version is never overwritten by older code. App settings and secrets are not changed.
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: Type DEPLOY to deploy to the PROD AI Manager Function, STATUS for a read-only health check, or START to start the stopped AI Manager app
+        required: true
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: wsp-ai-function-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main' && (inputs.confirm == 'DEPLOY' || inputs.confirm == 'STATUS' || inputs.confirm == 'START')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: wineshoppos-deploy
+    env:
+      APP: wineshoppos-ai-1a61d5885c
+      DIR: azure-functions/ai-owner-assistant
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install and check the Function code
+        if: inputs.confirm == 'DEPLOY'
+        run: |
+          cd "$DIR"
+          npm ci --omit=dev
+          npm run check
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - name: Start the AI Manager app (reversible)
+        if: inputs.confirm == 'START'
+        shell: bash
+        run: |
+          set -euo pipefail
+          az functionapp start -g "$(az resource list --name "$APP" --query '[0].resourceGroup' -o tsv)" -n "$APP"
+          sleep 60
+          az resource list --name "$APP" --query '[0].properties.state' -o tsv
+      - name: Read-only status
+        if: inputs.confirm == 'STATUS' || inputs.confirm == 'START'
+        shell: bash
+        run: |
+          set -uo pipefail
+          SUB=$(az account show --query id -o tsv)
+          ID=$(az resource list --name "$APP" --resource-type Microsoft.Web/sites --query "[0].id" -o tsv)
+          echo "State:"; az functionapp show --ids "$ID" --query "{state:state,runtime:siteConfig.linuxFxVersion,kind:kind}" -o json
+          echo "Host status:"; az rest --method get --url "https://management.azure.com$ID/host/default/properties/status?api-version=2022-03-01" -o json || true
+          echo "Functions:"; az rest --method get --url "https://management.azure.com$ID/functions?api-version=2022-03-01" --query "value[].name" -o tsv || true
+          echo "Health:"; curl -s -m 60 -w ' HTTP %{http_code}\n' "https://$APP.azurewebsites.net/api/ai/health" || true
+          echo "Deployments:"; az rest --method get --url "https://management.azure.com$ID/deployments?api-version=2022-03-01" --query "value[0:3].properties.{status:status,complete:complete,end:end_time,msg:message}" -o json || true
+      - name: Refuse to overwrite unknown live functions
+        if: inputs.confirm == 'DEPLOY'
+        shell: bash
+        run: |
+          set -euo pipefail
+          RG=""
+          for g in wineshopPOS $(az group list --query '[].name' -o tsv 2>/dev/null || true); do
+            if az functionapp show -g "$g" -n "$APP" --query name -o tsv >/dev/null 2>&1; then RG="$g"; break; fi
+          done
+          if [ -z "$RG" ]; then
+            RG=$(az resource list --name "$APP" --query '[0].resourceGroup' -o tsv 2>/dev/null || true)
+          fi
+          if [ -z "$RG" ]; then
+            echo "Visible resource groups:"; az group list --query '[].name' -o tsv || true
+            echo "Visible resources named like the AI app:"
+            az resource list --query "[?contains(name,'wineshoppos-ai')].{name:name,type:type,rg:resourceGroup}" -o table || true
+            echo "::error::Function app $APP not visible to the GitHub Azure login (Reader on its resource group is needed)"; exit 1
+          fi
+          echo "Found $APP in resource group $RG"
+          echo "RG=$RG" >> "$GITHUB_ENV"
+          az functionapp function list -g "$RG" -n "$APP" --query '[].name' -o tsv | sed 's#.*/##' | sort > live.txt
+          grep -ohE 'app\.(http|timer)\("[^"]+"' "$DIR"/src/*.js | sed 's/.*("//;s/"//' | sort > repo.txt
+          echo "Live:"; cat live.txt; echo "Repository:"; cat repo.txt
+          unknown=$(comm -23 live.txt repo.txt || true)
+          if [ -n "$unknown" ]; then echo "::error::Live app has functions not in this repository: $unknown"; exit 1; fi
+          for s in SUPABASE_URL SUPABASE_PUBLISHABLE_KEY FOUNDRY_PROJECT_ENDPOINT; do
+            az functionapp config appsettings list -g "$RG" -n "$APP" --query "[?name=='$s'].name" -o tsv | grep -qx "$s" \
+              || { echo "::error::App setting $s is missing"; exit 1; }
+          done
+      - name: Deploy
+        if: inputs.confirm == 'DEPLOY'
+        uses: Azure/functions-action@v1
+        with:
+          app-name: ${{ env.APP }}
+          package: ${{ env.DIR }}
+      - name: Confirm AI Manager is live
+        if: inputs.confirm == 'DEPLOY'
+        shell: bash
+        run: |
+          curl -s -m 60 -o /dev/null "https://$APP.azurewebsites.net/api/email/health" || true
+          az resource invoke-action -g "$RG" -n "$APP" --resource-type Microsoft.Web/sites --action syncfunctiontriggers -o none || true
+          found=0
+          for i in $(seq 1 12); do
+            sleep 15
+            az functionapp function list -g "$RG" -n "$APP" --query '[].name' -o tsv | sed 's#.*/##' > after.txt || true
+            if grep -qx ai-chat after.txt; then found=1; break; fi
+          done
+          cat after.txt
+          [ "$found" = 1 ] || { echo "::error::ai-chat not found after deploy"; exit 1; }
+          curl -s -m 60 "https://$APP.azurewebsites.net/api/ai/health"; echo
