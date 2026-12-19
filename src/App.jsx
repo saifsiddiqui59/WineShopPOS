@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import { Navigate, Route, Routes } from "react-router-dom";
 import Layout from "./components/Layout";
 import EnvironmentBadge from "./components/EnvironmentBadge";
@@ -8,73 +9,76 @@ import HomeRedirect from "./components/HomeRedirect";
 import SaaSAccessBoundary from "./components/SaaSAccessBoundary";
 import RequirePlatformAdmin from "./components/RequirePlatformAdmin";
 import LegalNoticeBoundary from "./components/LegalNoticeBoundary";
-import DemoWorkspace from "./pages/DemoWorkspace";
-import PlatformAdmin from "./pages/PlatformAdmin";
-import PlatformInfraCosts from "./pages/PlatformInfraCosts";
 import { MODULE_TABS } from "./config/navigation";
-
 import Login from "./pages/Login";
-import UpdatePassword from "./pages/UpdatePassword";
-import POS from "./pages/POS";
-import Sales from "./pages/Sales";
-import SaleDetails from "./pages/SaleDetails";
-import Returns from "./pages/Returns";
-import Shifts from "./pages/Shifts";
-import ScannerSettings from "./pages/ScannerSettings";
-import Products from "./pages/Products";
-import AddProduct from "./pages/AddProduct";
-import BulkProductImport from "./pages/BulkProductImport";
-import ShopImport from "./pages/ShopImport";
-import EditProduct from "./pages/EditProduct";
-import BarcodeLabels from "./pages/BarcodeLabels";
-import Purchases from "./pages/Purchases";
-import PurchasePlanner from "./pages/PurchasePlanner";
-import PurchaseDetails from "./pages/PurchaseDetails";
-import AutomationHub from "./pages/AutomationHub";
-import InvoiceInbox from "./pages/InvoiceInbox";
-import Procurement from "./pages/Procurement";
-import Suppliers from "./pages/Suppliers";
-import PurchaseIntelligence from "./pages/PurchaseIntelligence";
-import Inventory from "./pages/Inventory";
-import StockCount from "./pages/StockCount";
-import Transfers from "./pages/Transfers";
-import InventoryIntelligence from "./pages/InventoryIntelligence";
-import InventoryAgeing from "./pages/InventoryAgeing";
-import Expenses from "./pages/Expenses";
-import Approvals from "./pages/Approvals";
-import CustomerCredit from "./pages/CustomerCredit";
-import OfflineQueue from "./pages/OfflineQueue";
-import OwnerCenter from "./pages/OwnerCenter";
-import OwnerProfit from "./pages/OwnerProfit";
-import OwnerInvoiceProfit from "./pages/OwnerInvoiceProfit";
-import OwnerPayroll from "./pages/OwnerPayroll";
-import ExciseRegister from "./pages/ExciseRegister";
-import OwnerStaff from "./pages/OwnerStaff";
-import OwnerExceptions from "./pages/OwnerExceptions";
-import Recommendations from "./pages/Recommendations";
-import OwnerWhatsApp from "./pages/OwnerWhatsApp";
-import OwnerAI from "./pages/OwnerAI";
-import ReportsConsolidated from "./pages/ReportsConsolidated";
-import BusinessDayClose from "./pages/BusinessDayClose";
-import Compliance from "./pages/Compliance";
-import Users from "./pages/Users";
-import AccessControl from "./pages/AccessControl";
-import HardwareSetup from "./pages/HardwareSetup";
-import PrinterSettings from "./pages/PrinterSettings";
-import BackupRecovery from "./pages/BackupRecovery";
-import Settings from "./pages/Settings";
-import Audit from "./pages/Audit";
-import Account from "./pages/Account";
-import ProductCleanup from "./pages/ProductCleanup";
-import PhoneScannerRemote from "./pages/PhoneScannerRemote";
-import PhoneScannerSetup from "./pages/PhoneScannerSetup";
+import { lazyPage } from "./lib/lazyPage";
+
+// Pages load on first open (Login stays in the main bundle for a fast first screen).
+const DemoWorkspace = lazyPage(() => import("./pages/DemoWorkspace"));
+const PlatformAdmin = lazyPage(() => import("./pages/PlatformAdmin"));
+const PlatformInfraCosts = lazyPage(() => import("./pages/PlatformInfraCosts"));
+const UpdatePassword = lazyPage(() => import("./pages/UpdatePassword"));
+const POS = lazyPage(() => import("./pages/POS"));
+const Sales = lazyPage(() => import("./pages/Sales"));
+const SaleDetails = lazyPage(() => import("./pages/SaleDetails"));
+const Returns = lazyPage(() => import("./pages/Returns"));
+const Shifts = lazyPage(() => import("./pages/Shifts"));
+const ScannerSettings = lazyPage(() => import("./pages/ScannerSettings"));
+const Products = lazyPage(() => import("./pages/Products"));
+const AddProduct = lazyPage(() => import("./pages/AddProduct"));
+const BulkProductImport = lazyPage(() => import("./pages/BulkProductImport"));
+const ShopImport = lazyPage(() => import("./pages/ShopImport"));
+const EditProduct = lazyPage(() => import("./pages/EditProduct"));
+const BarcodeLabels = lazyPage(() => import("./pages/BarcodeLabels"));
+const Purchases = lazyPage(() => import("./pages/Purchases"));
+const PurchasePlanner = lazyPage(() => import("./pages/PurchasePlanner"));
+const PurchaseDetails = lazyPage(() => import("./pages/PurchaseDetails"));
+const AutomationHub = lazyPage(() => import("./pages/AutomationHub"));
+const InvoiceInbox = lazyPage(() => import("./pages/InvoiceInbox"));
+const Procurement = lazyPage(() => import("./pages/Procurement"));
+const Suppliers = lazyPage(() => import("./pages/Suppliers"));
+const PurchaseIntelligence = lazyPage(() => import("./pages/PurchaseIntelligence"));
+const Inventory = lazyPage(() => import("./pages/Inventory"));
+const StockCount = lazyPage(() => import("./pages/StockCount"));
+const Transfers = lazyPage(() => import("./pages/Transfers"));
+const InventoryIntelligence = lazyPage(() => import("./pages/InventoryIntelligence"));
+const InventoryAgeing = lazyPage(() => import("./pages/InventoryAgeing"));
+const Expenses = lazyPage(() => import("./pages/Expenses"));
+const Approvals = lazyPage(() => import("./pages/Approvals"));
+const CustomerCredit = lazyPage(() => import("./pages/CustomerCredit"));
+const OfflineQueue = lazyPage(() => import("./pages/OfflineQueue"));
+const OwnerCenter = lazyPage(() => import("./pages/OwnerCenter"));
+const OwnerProfit = lazyPage(() => import("./pages/OwnerProfit"));
+const OwnerInvoiceProfit = lazyPage(() => import("./pages/OwnerInvoiceProfit"));
+const OwnerPayroll = lazyPage(() => import("./pages/OwnerPayroll"));
+const ExciseRegister = lazyPage(() => import("./pages/ExciseRegister"));
+const OwnerStaff = lazyPage(() => import("./pages/OwnerStaff"));
+const OwnerExceptions = lazyPage(() => import("./pages/OwnerExceptions"));
+const Recommendations = lazyPage(() => import("./pages/Recommendations"));
+const OwnerWhatsApp = lazyPage(() => import("./pages/OwnerWhatsApp"));
+const OwnerAI = lazyPage(() => import("./pages/OwnerAI"));
+const ReportsConsolidated = lazyPage(() => import("./pages/ReportsConsolidated"));
+const BusinessDayClose = lazyPage(() => import("./pages/BusinessDayClose"));
+const Compliance = lazyPage(() => import("./pages/Compliance"));
+const Users = lazyPage(() => import("./pages/Users"));
+const AccessControl = lazyPage(() => import("./pages/AccessControl"));
+const HardwareSetup = lazyPage(() => import("./pages/HardwareSetup"));
+const PrinterSettings = lazyPage(() => import("./pages/PrinterSettings"));
+const BackupRecovery = lazyPage(() => import("./pages/BackupRecovery"));
+const Settings = lazyPage(() => import("./pages/Settings"));
+const Audit = lazyPage(() => import("./pages/Audit"));
+const Account = lazyPage(() => import("./pages/Account"));
+const ProductCleanup = lazyPage(() => import("./pages/ProductCleanup"));
+const PhoneScannerRemote = lazyPage(() => import("./pages/PhoneScannerRemote"));
+const PhoneScannerSetup = lazyPage(() => import("./pages/PhoneScannerSetup"));
+
 
 function module(title, subtitle, tabs) {
   return <ModuleLayout title={title} subtitle={subtitle} tabs={tabs}/>;
 }
 
 export default function App() {
-  return <><EnvironmentBadge/><Routes>
+  return <><EnvironmentBadge/><Suspense fallback={<div className="page-loading" role="status">Loading…</div>}><Routes>
     <Route path="/login" element={<Login/>}/>
     <Route path="/update-password" element={<UpdatePassword/>}/>
     <Route path="/phone-scanner" element={<PhoneScannerRemote/>}/>
@@ -205,5 +209,5 @@ export default function App() {
         </Route>
       </Route>
     </Route>
-  </Routes></>;
+  </Routes></Suspense></>;
 }
