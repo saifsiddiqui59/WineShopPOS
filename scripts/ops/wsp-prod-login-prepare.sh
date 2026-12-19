@@ -72,11 +72,12 @@ process.stdout.write(entry);
 NODE
 )
 [[ -n "$JS_FILE" && -s "$JS_FILE" ]] || { echo "::error::Missing production JS"; exit 1; }
-grep -Fq "$PROD_REF" "$JS_FILE" || { echo "::error::PROD ref missing in built entry"; exit 1; }
+# Pages load on demand (separate chunks), so PROD values may live outside the entry: search every built JS file.
+grep -rFq --include='*.js' "$PROD_REF" dist/assets || { echo "::error::PROD ref missing in built JS"; exit 1; }
 if grep -rFl "$DEV_REF" dist/assets --include='*.js'; then echo "::error::DEV ref present in PROD build"; exit 1; fi
 echo "Verified built production entry: $JS_FILE"
 for required in "wineshoppos-ai-1a61d5885c.azurewebsites.net" "wsp-v3-invoice-53b6e9a1.azurewebsites.net"; do
-  grep -q "$required" "$JS_FILE" || { echo "::error::Build missing PROD endpoint: $required"; exit 1; }
+  grep -rFq --include='*.js' "$required" dist/assets || { echo "::error::Build missing PROD endpoint: $required"; exit 1; }
 done
 # Vite may split login into a separate hashed chunk; verify across all JS,
 # not only the main entry. Never mistake the old GLB renderer for the live one.
