@@ -83,7 +83,7 @@ test("India calendar is added once per shop, only for the owner", async () => {
   assert.equal(await ensureCalendarSeeded({ shopId: "s", isAdmin: true, seedFn, storage }), false, "not twice");
   assert.equal(calls, 1);
   assert.equal(await ensureCalendarSeeded({ shopId: "t", isAdmin: true, seedFn: async () => ({ error: { message: "x" } }), storage }), false);
-  assert.equal(mem.has("wsp-demand-calendar-seeded-v2:t"), false, "failed seed retried next time");
+  assert.equal(mem.has("wsp-demand-calendar-seeded-v3:t"), false, "failed seed retried next time");
 });
 
 test("supplier order carries a deliver-by date and flags slow stock", () => {
@@ -220,4 +220,20 @@ test("ticks and edited cases survive a refresh for the same plan date only", asy
   const sql = read("../supabase/migrations/20261219130000_purchase_plan_stockout_correction.sql");
   assert.ok(!/\bdrop\s+(table|column|function)\b/i.test(sql) && !/\bdelete\s+from\b/i.test(sql));
   assert.match(sql, /revoke all on function public\.purchase_plan_core_v2\(uuid,integer\) from public, anon, authenticated/);
+});
+
+test("payday week text follows what the engine learned", async () => {
+  const { paydayText } = await import("../src/lib/purchasePlan.js");
+  assert.match(paydayText({ payday_status: "LEARNED", payday_multiplier: 1.3 }), /30% more/);
+  assert.match(paydayText({ payday_status: "NO_EFFECT", payday_multiplier: 1 }), /normal/);
+  assert.match(paydayText({}), /still learning/);
+});
+
+test("payday and calendar migration is chained in CI and keeps the engine private", () => {
+  const sql = fs.readFileSync("supabase/migrations/20261219150000_purchase_plan_payday_calendar.sql", "utf8");
+  assert.match(sql, /revoke all on function public\.purchase_payday_uplift_v2\(uuid\) from public, anon, authenticated/);
+  assert.match(sql, /revoke all on function public\.purchase_plan_core_v2\(uuid,integer\) from public, anon, authenticated/);
+  for (const key of ["navratri", "ipl_league", "ipl_final", "anant_chaturdashi"]) assert.ok(sql.includes(`'${key}'`), key);
+  const ci = fs.readFileSync(".github/workflows/wineshoppos-source-safety.yml", "utf8");
+  assert.ok(ci.includes("20261219150000_purchase_plan_payday_calendar.sql") && ci.includes("purchasePaydayCalendarAssertions.sql"));
 });

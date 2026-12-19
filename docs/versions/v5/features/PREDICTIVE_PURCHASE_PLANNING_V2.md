@@ -33,3 +33,16 @@ Migration: `supabase/migrations/20261219090000_predictive_purchase_planning_v2.s
 - **Speed:** per-product totals use joins instead of per-row lookups. A 1,000-product shop with 90 days of sales went from 81 s to under 1 s in a local test. The alert bell recalculates the plan at most every 30 minutes.
 - Ticks and edited cases are kept in the browser for the same plan date.
 - Phone layout: the plan table becomes product cards under 720 px; tiles, filters and the Owner Center card fit the screen.
+
+## Payday week and more calendar dates (migration 20261219150000)
+
+- Payday week (1st–5th of the month) is learned from each shop's own net sales over the last 90 days,
+  dry days left out (`purchase_payday_uplift_v2`, internal). It needs 8 weeks of history and 8 payday days.
+  The payday multiplier is capped at 1.5 and the other days are scaled down so the monthly total stays the same.
+  Status `LEARNING`, `NO_EFFECT` (under 8% uplift) or `LEARNED` is shown under Planning settings.
+- Calendar adds Navratri / Garba-Dandiya (9 nights), Ganpati visarjan (Anant Chaturdashi; districts that make it a
+  dry day can switch it) and the IPL season 2027 (two league halves plus playoffs and final, because one event can span
+  at most 31 days). Shops already using the India calendar get these dates in the same migration.
+- How the owner hears about it: the in-app alert bell (refreshes the plan at most every 30 minutes), the purchase
+  planner, and the Purchasing section of the owner WhatsApp summary. Supplier orders are never sent automatically:
+  the owner opens WhatsApp or the mail app with the ready message and presses send. No paid service is used.

@@ -73,7 +73,7 @@ export function daysLeftText(item) {
 // Returns true when it ran. seedFn calls seed_demand_calendar_v1; storage defaults to localStorage.
 export async function ensureCalendarSeeded({ shopId, isAdmin, hasEvents, seedFn, storage = globalThis.localStorage }) {
   if (!isAdmin || !shopId || hasEvents || typeof seedFn !== "function") return false;
-  const key = `wsp-demand-calendar-seeded-v2:${shopId}`;
+  const key = `wsp-demand-calendar-seeded-v3:${shopId}`;
   try { if (storage?.getItem(key)) return false; } catch { /* private mode */ }
   const { error } = await seedFn();
   if (error) return false;
@@ -324,4 +324,15 @@ export function loadDraft(storage, shopId, generatedOn, items) {
     for (const [id, c] of Object.entries(d.cases || {})) if (ids.has(id) && Number.isFinite(Number(c)) && Number(c) >= 0) cases[id] = Math.floor(Number(c));
     return { selected, cases };
   } catch { return null; }
+}
+
+// Payday week (1st-5th of the month), learned from the shop's own sales.
+export function paydayText(settings) {
+  const s = settings || {};
+  const m = Number(s.payday_multiplier);
+  if (s.payday_status === "LEARNED" && m > 1) {
+    return `Payday week (1st–5th) sells ${Math.round((m - 1) * 100)}% more than other days in your shop. The forecast already counts it.`;
+  }
+  if (s.payday_status === "NO_EFFECT") return "Payday week (1st–5th): no extra sales seen in your shop, so the forecast treats it as normal.";
+  return "Payday week (1st–5th): still learning. It is counted automatically once you have 8 weeks of sales.";
 }
