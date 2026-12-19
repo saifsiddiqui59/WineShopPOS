@@ -183,3 +183,24 @@ test("stock vs 14-day need: short filter and order-everything-short", async () =
   assert.ok(!/\bdrop\s+(table|column|function)\b/i.test(sql) && !/\bdelete\s+from\b/i.test(sql));
   assert.match(sql, /revoke all on function public\.purchase_plan_core_v2\(uuid,integer\) from public, anon, authenticated/);
 });
+
+test("owner purchase summary for WhatsApp", async () => {
+  const { purchaseSummaryText } = await import("../src/lib/purchasePlan.js");
+  const plan = { generated_on: "2026-12-19",
+    summary: { stock_units: 2452, stock_value: 421498.36, need_14d_units: 4.9, short_14d_products: 1, short_14d_units: 60, short_14d_cost: 5100, budget_14d: 8160, blocked_value: 45000 },
+    items: [{ product_name: "Fast 180", bucket: "ORDER_NOW", order_cases: 2, estimated_cost: 8160, supplier_name: "Depot A" }, { product_name: "X", bucket: "ORDER_7D" }],
+    upcoming_events: [{ event_type: "DRY_DAY", title: "Republic Day", start_date: "2027-01-26", days_away: 38 }],
+    owner_questions: [{ id: "q" }] };
+  const t = purchaseSummaryText({ shopName: "My Shop", plan });
+  assert.match(t, /WineShopPOS — Purchase Summary/);
+  assert.match(t, /Stock today: 2,452 btl/);
+  assert.match(t, /Short in 14 days: 1 product\(s\), 60 btl/);
+  assert.match(t, /Order today: 1 · this week: 1/);
+  assert.match(t, /• Fast 180: 2 case\(s\), .*8,160 from Depot A/);
+  assert.match(t, /Next dry day: Republic Day, 26 Jan \(in 38 days\)/);
+  assert.match(t, /Festival questions waiting for the owner: 1/);
+  assert.ok(!t.includes("undefined"));
+  const share = read("../src/pages/OwnerWhatsApp.jsx");
+  assert.ok(share.includes("purchaseSummaryLines(plan)") && share.includes("predictive_purchase_plan_v1"));
+  assert.ok(read("../src/pages/PurchasePlanner.jsx").includes("purchaseSummaryText({ shopName: profile?.shop_name, plan })"));
+});

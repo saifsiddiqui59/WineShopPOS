@@ -8,7 +8,7 @@ import EmptyState from "../components/ui/EmptyState";
 import LoadingState from "../components/ui/LoadingState";
 import { OwnerQuestions } from "../components/SmartPurchaseAssistant";
 import {
-  BUCKET_LABELS, DEMAND_LEVELS, DRY_RUSH, ensureCalendarSeeded, nextDryDay, rushLabel, casesForShort, shortOrder, noRecentSales, EVENT_TYPES, ORDERABLE, daysLeftText, draftPoArgs, filterItems, levelLabel,
+  BUCKET_LABELS, DEMAND_LEVELS, DRY_RUSH, ensureCalendarSeeded, nextDryDay, rushLabel, casesForShort, shortOrder, purchaseSummaryText, noRecentSales, EVENT_TYPES, ORDERABLE, daysLeftText, draftPoArgs, filterItems, levelLabel,
   emailLink, money, orderWhen, shortDate, supplierOrderHtml, supplierOrderText, supplierOrders, whatsappLink,
 } from "../lib/purchasePlan";
 
@@ -104,6 +104,11 @@ export default function PurchasePlanner() {
     setSelected((prev) => { const next = new Set(prev); if (next.has(id)) next.delete(id); else next.add(id); return next; });
     // Ticking a product with no suggested cases fills in enough for 14 days (at least 1 case).
     if (adding && it && !(Number(cases[id] ?? it.order_cases) > 0)) setCases((c) => ({ ...c, [id]: Math.max(casesForShort(it), 1) }));
+  }
+
+  function shareSummary() {
+    const text = purchaseSummaryText({ shopName: profile?.shop_name, plan });
+    window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, "_blank", "noopener,noreferrer");
   }
 
   function orderAllShort() {
@@ -258,7 +263,9 @@ export default function PurchasePlanner() {
 
     <section className="panel plan-need">
       <div className="section-row"><h3>Stock today vs next 14 days</h3>
-        <button type="button" className="primary-button" disabled={!Number(summary.short_14d_products)} onClick={orderAllShort}>Order everything short</button></div>
+        <div className="button-row">
+          <button type="button" className="secondary-button" onClick={shareSummary} title="Opens WhatsApp with the summary. You choose who to send it to."><MessageCircle size={15}/> Share summary</button>
+          <button type="button" className="primary-button" disabled={!Number(summary.short_14d_products)} onClick={orderAllShort}>Order everything short</button></div></div>
       <div className="plan-need-row">
         <div><span>In stock today</span><strong>{Number(summary.stock_units || 0).toLocaleString("en-IN")} btl</strong><small>worth {money(summary.stock_value)} at cost</small></div>
         <div><span>Expected to sell · 14 days</span><strong>{Math.round(Number(summary.need_14d_units || 0)).toLocaleString("en-IN")} btl</strong><small>forecast incl. dry days &amp; festivals</small></div>
