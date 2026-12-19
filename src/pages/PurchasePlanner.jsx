@@ -8,12 +8,12 @@ import EmptyState from "../components/ui/EmptyState";
 import LoadingState from "../components/ui/LoadingState";
 import { OwnerQuestions } from "../components/SmartPurchaseAssistant";
 import {
-  BUCKET_LABELS, DEMAND_LEVELS, DRY_RUSH, ensureCalendarSeeded, nextDryDay, rushLabel, noRecentSales, EVENT_TYPES, ORDERABLE, daysLeftText, draftPoArgs, filterItems, levelLabel,
+  BUCKET_LABELS, DEMAND_LEVELS, DRY_RUSH, ensureCalendarSeeded, nextDryDay, rushLabel, casesForShort, shortOrder, noRecentSales, EVENT_TYPES, ORDERABLE, daysLeftText, draftPoArgs, filterItems, levelLabel,
   emailLink, money, orderWhen, shortDate, supplierOrderHtml, supplierOrderText, supplierOrders, whatsappLink,
 } from "../lib/purchasePlan";
 
 const FILTERS = [
-  ["TO_ORDER", "To order"], ["ORDER_NOW", "Order now"], ["ORDER_7D", "Within 7 days"], ["ORDER_14D", "Within 14 days"],
+  ["TO_ORDER", "To order"], ["SHORT", "Short in 14 days"], ["ORDER_NOW", "Order now"], ["ORDER_7D", "Within 7 days"], ["ORDER_14D", "Within 14 days"],
   ["LATER", "Later"], ["AVOID", "Avoid buying"], ["ALL", "All products"],
 ];
 const emptyEvent = () => ({ id: null, title: "", type: "DRY_DAY", start: "", end: "", level: "UNKNOWN", notes: "" });
@@ -68,6 +68,8 @@ export default function PurchasePlanner() {
     const items = Array.isArray(p.data?.items) ? p.data.items : [];
     setSelected(new Set(items.filter((it) => ORDERABLE.includes(it.bucket) && Number(it.order_cases) > 0).map((it) => it.product_id)));
     setCases({});
+    // Nothing urgent: show every product so the owner can still build an order.
+    if (!items.some((it) => ORDERABLE.includes(it.bucket))) setFilter((f) => (f === "TO_ORDER" ? "ALL" : f));
   }, [isAdmin, profile?.shop_id]);
 
   useEffect(() => { void load(); }, [load]);
@@ -97,7 +99,19 @@ export default function PurchasePlanner() {
   }
 
   function toggle(id) {
+    const it = items.find((x) => x.product_id === id);
+    const adding = !selected.has(id);
     setSelected((prev) => { const next = new Set(prev); if (next.has(id)) next.delete(id); else next.add(id); return next; });
+    // Ticking a product with no suggested cases fills in enough for 14 days (at least 1 case).
+    if (adding && it && !(Number(cases[id] ?? it.order_cases) > 0)) setCases((c) => ({ ...c, [id]: Math.max(casesForShort(it), 1) }));
+  }
+
+  function orderAllShort() {
+    const { selected: sel, cases: cs } = shortOrder(items);
+    if (!sel.size) return say(true, "Nothing is short in the next 14 days.");
+    setSelected((prev) => new Set([...prev, ...sel]));
+    setCases((prev) => { const next = { ...prev }; for (const [id, c] of Object.entries(cs)) next[id] = Math.max(Number(prev[id]) || 0, c); return next; });
+    say(true, `${sel.size} product${sel.size === 1 ? "" : "s"} added to the supplier orders below, sized to cover the next 14 days.`);
   }
 
   function answer(q, level) {
@@ -242,6 +256,18 @@ export default function PurchasePlanner() {
         <small>{money(summary.budget_30d)} over 30 days{Number(summary.blocked_value) > 0 ? ` · ${money(summary.blocked_value)} stuck in slow stock` : ""}</small></div>
     </div>
 
+    <section className="panel plan-need">
+      <div className="section-row"><h3>Stock today vs next 14 days</h3>
+        <button type="button" className="primary-button" disabled={!Number(summary.short_14d_products)} onClick={orderAllShort}>Order everything short</button></div>
+      <div className="plan-need-row">
+        <div><span>In stock today</span><strong>{Number(summary.stock_units || 0).toLocaleString("en-IN")} btl</strong><small>worth {money(summary.stock_value)} at cost</small></div>
+        <div><span>Expected to sell · 14 days</span><strong>{Math.round(Number(summary.need_14d_units || 0)).toLocaleString("en-IN")} btl</strong><small>forecast incl. dry days &amp; festivals</small></div>
+        <div className={Number(summary.short_14d_products) ? "is-short" : ""}><span>Short in 14 days</span>
+          <strong>{Number(summary.short_14d_units || 0).toLocaleString("en-IN")} btl</strong>
+          <small>{Number(summary.short_14d_products) ? `${summary.short_14d_products} product${Number(summary.short_14d_products) === 1 ? "" : "s"} · ${money(summary.short_14d_cost)} to buy` : "Stock covers the next 14 days"}</small></div>
+      </div>
+    </section>
+
     <OwnerQuestions questions={plan?.owner_questions} canAnswer={isAdmin} onAnswer={answer} busy={busy}/>
 
     <section className="panel">
@@ -254,7 +280,7 @@ export default function PurchasePlanner() {
       </div>
       {visible.length === 0 ? <EmptyState title={filter === "TO_ORDER" ? "Nothing to order in the next 14 days" : "No products here"} message="The plan updates every time you open it, from current stock, sales and open purchase orders."/> :
       <div className="table-wrap"><table className="data-table plan-table">
-        <thead><tr><th aria-label="Add to order"></th><th>Product</th><th>In stock</th><th>Sells / day</th><th>Lasts</th><th>Runs out</th><th>Order</th><th>Cases</th><th>Supplier</th><th>Est. cost</th><th>Why</th></tr></thead>
+        <thead><tr><th aria-label="Add to order"></th><th>Product</th><th>In stock</th><th>Need 14 days</th><th>Short by</th><th>Sells / day</th><th>Runs out</th><th>Order</th><th>Cases</th><th>Supplier</th><th>Est. cost</th><th>Why</th></tr></thead>
         <tbody>{visible.map((it) => {
           const orderable = true;
           return <tr key={it.product_id} className={`plan-row plan-${String(it.bucket).toLowerCase()}`}>
@@ -262,9 +288,10 @@ export default function PurchasePlanner() {
             <td><strong>{it.product_name}</strong>{it.size_ml ? <small className="muted-text"> {it.size_ml}ml</small> : null}
               {it.confidence === "LOW" && it.forecast_daily > 0 ? <small className="plan-low-confidence"> · rough</small> : null}</td>
             <td>{it.current_stock}{Number(it.committed_inbound_qty) > 0 ? <small className="muted-text"> +{it.committed_inbound_qty} coming</small> : null}</td>
+            <td>{it.forecast_14d == null ? "—" : Math.round(Number(it.forecast_14d))}</td>
+            <td>{Number(it.short_14d) > 0 ? <strong className="plan-short">{it.short_14d}</strong> : <span className="muted-text">0</span>}</td>
             <td>{Number(it.forecast_daily || 0).toFixed(1)}</td>
-            <td>{daysLeftText(it)}</td>
-            <td>{it.stockout_date ? shortDate(it.stockout_date) : "—"}</td>
+            <td>{it.stockout_date ? <>{shortDate(it.stockout_date)} <small className="muted-text">({daysLeftText(it)})</small></> : daysLeftText(it)}</td>
             <td><span className={`plan-badge plan-badge-${String(it.bucket).toLowerCase()}`}>{ORDERABLE.includes(it.bucket) ? orderWhen(it) : BUCKET_LABELS[it.bucket]}</span></td>
             <td>{orderable ? <input className="plan-cases" type="number" min="0" step="1" aria-label={`Cases of ${it.product_name}`}
               value={cases[it.product_id] ?? it.order_cases ?? 0} onChange={(e) => { const v = e.target.value; setCases((c) => ({ ...c, [it.product_id]: v }));
@@ -280,7 +307,7 @@ export default function PurchasePlanner() {
 
     <section className="panel">
       <div className="section-row"><h3><FileText size={17}/> Purchase orders to send</h3><small className="muted-text">Ticked products, grouped by supplier. Change cases or tick any product in the table above.</small></div>
-      {orders.length === 0 ? <p className="muted-text">Tick products in the table to build supplier orders.</p> : orders.map((g) =>
+      {orders.length === 0 ? <p className="muted-text">Tick products in the table, or press "Order everything short" above, to build an order table per supplier that you can send on WhatsApp or email.</p> : orders.map((g) =>
         <div className="plan-po" key={g.supplierId || "none"}>
           <div className="section-row"><strong>{g.supplierName}{g.mobile ? <small className="muted-text"> · {g.mobile}</small> : null}</strong>
             <span>{g.lines.reduce((s, l) => s + l.cases, 0)} cases · {money(g.total)}{g.missingCost ? ` + ${g.missingCost} without cost` : ""}</span></div>

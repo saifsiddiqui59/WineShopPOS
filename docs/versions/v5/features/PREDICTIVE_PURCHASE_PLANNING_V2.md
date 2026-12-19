@@ -22,3 +22,8 @@ Migration: `supabase/migrations/20261219090000_predictive_purchase_planning_v2.s
 
 ## Not included
 - Automatic sending of WhatsApp/email by the server. That needs a paid provider and is left for the owner to choose.
+
+## Stock today vs next 14 days (migration `20261219110000_purchase_plan_need_vs_stock.sql`)
+- Per item: `forecast_14d` (expected sales over the next 14 days, dry days and festivals applied), `short_14d` (need minus stock, inbound within 14 days and draft/approval POs), `stock_value`.
+- Summary: `stock_units`, `stock_value`, `need_14d_units`, `short_14d_units`, `short_14d_products`, `short_14d_cost`.
+- Planner shows a "Stock today vs next 14 days" panel with an "Order everything short" button that ticks every short product sized to cover 14 days; the table has "Need 14 days" and "Short by" columns; a "Short in 14 days" filter; when nothing is urgent the table opens on all products.
