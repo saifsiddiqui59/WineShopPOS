@@ -66,7 +66,7 @@ jobs:
         run: npm run lint
 
       - name: Run offline, read-only regression tests
-        run: node --test tests/pos_clear_bill_state_reset.test.mjs tests/v5EnvironmentBadgeProdSafety.test.mjs tests/login_brand_orbit.test.mjs tests/adminSettingsDataGuards.test.mjs tests/bulkProductEntry.test.mjs tests/posQuickSnacks.test.mjs tests/platformInfraCosts.test.mjs tests/invoiceProfit.test.mjs tests/counterFloat.test.mjs tests/wineshopTheme.test.mjs tests/accountThemeAndReview.test.mjs tests/payroll.test.mjs tests/declutter.test.mjs tests/shopAlerts.test.mjs tests/smartPurchaseAlerts.test.mjs tests/predictivePurchasePlan.test.mjs tests/azureCostLines.test.mjs tests/f04PeriodCompare.test.mjs tests/profitGroups.test.mjs tests/staffPerformance.test.mjs tests/exciseRegister.test.mjs tests/lossGuide.test.mjs tests/lazyPages.test.mjs tests/uiConsistency.test.mjs tests/visionCheckoutCamera.test.mjs tests/appErrorSource.test.mjs tests/purchaseDailyEmail.test.mjs tests/visionCounterWatch.test.mjs
+        run: node --test tests/pos_clear_bill_state_reset.test.mjs tests/v5EnvironmentBadgeProdSafety.test.mjs tests/login_brand_orbit.test.mjs tests/adminSettingsDataGuards.test.mjs tests/bulkProductEntry.test.mjs tests/posQuickSnacks.test.mjs tests/platformInfraCosts.test.mjs tests/invoiceProfit.test.mjs tests/counterFloat.test.mjs tests/wineshopTheme.test.mjs tests/accountThemeAndReview.test.mjs tests/payroll.test.mjs tests/declutter.test.mjs tests/shopAlerts.test.mjs tests/smartPurchaseAlerts.test.mjs tests/predictivePurchasePlan.test.mjs tests/azureCostLines.test.mjs tests/f04PeriodCompare.test.mjs tests/profitGroups.test.mjs tests/staffPerformance.test.mjs tests/exciseRegister.test.mjs tests/lossGuide.test.mjs tests/lazyPages.test.mjs tests/uiConsistency.test.mjs tests/visionCheckoutCamera.test.mjs tests/appErrorSource.test.mjs tests/purchaseDailyEmail.test.mjs tests/visionCounterWatch.test.mjs tests/visionPhotoToBill.test.mjs
 
       - name: Test quick snack financial functions in disposable PostgreSQL
         shell: bash
@@ -171,6 +171,10 @@ jobs:
           docker exec wsp-vision-test-db pg_isready -U postgres
           for file in tests/sql/visionEventsFixture.sql supabase/migrations/20261219230000_vision_counter_events_v1.sql tests/sql/visionEventsAssertions.sql; do
             docker exec -i wsp-vision-test-db psql -X -U postgres -v ON_ERROR_STOP=1 < "$file"
+          done
+          docker exec wsp-vision-test-db psql -X -U postgres -v ON_ERROR_STOP=1 -c 'create database photos'
+          for file in tests/sql/visionPhotosFixture.sql supabase/migrations/20261220010000_vision_product_photos_v1.sql tests/sql/visionPhotosAssertions.sql; do
+            docker exec -i wsp-vision-test-db psql -X -U postgres -d photos -v ON_ERROR_STOP=1 < "$file"
           done
       - name: Test predictive purchase planning in disposable PostgreSQL
         shell: bash

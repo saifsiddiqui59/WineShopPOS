@@ -15,6 +15,7 @@ export const DEFAULT_CAMERA_CONFIG = Object.freeze({
   billingView: "counter", // counter (crop to counter area) | full
   wallHidden: [], // camera names hidden from the camera wall on this device
   watch: null, // counter watch settings, see DEFAULT_WATCH (null = defaults)
+  photoBill: false, // show the "Photo bill" button on this PC's billing screen
   updatedAt: null,
 });
 
@@ -104,6 +105,7 @@ export function loadCameraConfig(shopId) {
       showOnBilling: Boolean(saved.showOnBilling),
       wallHidden: Array.isArray(saved.wallHidden) ? saved.wallHidden.filter((n) => typeof n === "string").slice(0, 64) : [],
       watch: normalizeWatch(saved.watch),
+      photoBill: Boolean(saved.photoBill),
     };
   } catch {
     return { ...DEFAULT_CAMERA_CONFIG, watch: normalizeWatch(null) };

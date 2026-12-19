@@ -17,7 +17,7 @@ import { CounterFloatPanel } from "../components/CounterFloat";
 import { useCounterFloat } from "../components/useCounterFloat";
 import Receipt80mm from "../components/Receipt80mm";
 import CounterCameraSlot from "../components/vision/CounterCameraSlot";
-import { notifySaleConfirmed } from "../lib/vision/saleEvents.js";
+import { PHOTO_PICK_EVENT, notifySaleConfirmed } from "../lib/vision/saleEvents.js";
 import { loadAuthoritativeReceipt } from "../lib/receipt";
 import {
   loadActiveCheckoutAttempt,
@@ -346,6 +346,17 @@ export default function POS(){
           message:`${p.name} was received by PC but could not be added to the cart.`,
         };
   }
+
+  // Photo to bill: the cashier tapped a suggested product; add it exactly like a scan would.
+  useEffect(()=>{
+    function onPhotoPick(e){
+      const p=active.find((x)=>x.id===e.detail?.productId);
+      const ok=p?add(p):false;
+      e.detail?.respond?.(ok);
+    }
+    window.addEventListener(PHOTO_PICK_EVENT,onPhotoPick);
+    return()=>window.removeEventListener(PHOTO_PICK_EVENT,onPhotoPick);
+  });
 
   useEffect(()=>{
     if(!lastScan?.barcode)return;
@@ -1288,6 +1299,6 @@ export default function POS(){
       </aside>
     </div>
     {counterFloat.portal}
-    <CounterCameraSlot shopId={profile?.shop_id}/>
+    <CounterCameraSlot shopId={profile?.shop_id} products={active}/>
   </div>
 }
