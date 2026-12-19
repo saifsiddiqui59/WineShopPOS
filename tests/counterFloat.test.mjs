@@ -221,7 +221,8 @@ test("floating window grows one line per extra product and stops at the cap", as
   const m = await import("../src/lib/counterFloat.js");
   assert.equal(m.floatWindowHeight(0), m.FLOAT_BASE_HEIGHT);
   assert.equal(m.floatWindowHeight(3), m.FLOAT_BASE_HEIGHT);
-  assert.equal(m.floatWindowHeight(5), m.FLOAT_BASE_HEIGHT + 2 * m.FLOAT_LINE_HEIGHT);
+  assert.equal(m.floatWindowHeight(5), m.FLOAT_BASE_HEIGHT + 1 * m.FLOAT_LINE_HEIGHT);
+  assert.equal(m.floatWindowHeight(4), m.FLOAT_BASE_HEIGHT, "4 lines fit the start size");
   assert.equal(m.floatWindowHeight(500), m.FLOAT_MAX_HEIGHT);
   assert.equal(m.floatWindowHeight(500, 400), 400);
   assert.equal(m.floatWindowHeight(500, 100), m.FLOAT_BASE_HEIGHT, "never smaller than the start size");
@@ -235,5 +236,6 @@ test("the hook resizes the window from the bill line count and the list uses the
   assert.ok(!/reverse\(\)\.slice\(/.test(view), "float lists every line");
   assert.match(hook, /pip\.resizeBy\(0, target - inner\)/);
   assert.match(hook, /\}, \[pip, floatLineCount\]\);/);
-  assert.match(view, /max-height:max\(64px,calc\(100vh - 196px\)\)/);
+  assert.match(view, /max-height:max\(84px,calc\(100vh - 176px\)\)/);
+  assert.match(view, /grid-template-rows:28px minmax\(0,1fr\) 56px 36px;row-gap:10px;padding:12px;border:1px solid/, "176px chrome = 2+24+28+56+36+30");
 });

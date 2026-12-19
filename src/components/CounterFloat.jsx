@@ -3,26 +3,49 @@ import { IDLE_CHOICES, formatRupees } from "../lib/counterFloat";
 // Self-contained styles for the small window (it is a separate document, so the app CSS
 // does not reach it). Plain CSS so the shared theme can replace the colours later.
 export const FLOAT_CSS = `
-html,body{margin:0;height:100%;background:#180b12;color:#fff7ea;font-family:system-ui,"Segoe UI",Roboto,sans-serif}
-.cf{box-sizing:border-box;height:100%;display:flex;flex-direction:column;gap:6px;padding:8px 12px 10px;border-top:3px solid #8a1c3d;user-select:none}
-.cf-top{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:11px;color:#d9c4b0}
-.cf-dot::before{content:"\\25CB  "}
-.cf-on::before{content:"\\25CF  ";color:#7ee2a1}
-.cf-main{flex:1;min-height:0;display:flex;flex-direction:column;justify-content:center;gap:2px}
-.cf-ready{font-size:22px;font-weight:700;color:#f3c969}
-.cf-sub{font-size:12px;color:#d9c4b0}
-.cf-count{font-size:14px;font-weight:600;color:#d9c4b0}
-.cf-total{font-size:34px;font-weight:800;color:#f3c969;font-variant-numeric:tabular-nums;line-height:1.05}
-.cf-list{margin:4px 0 0;padding:0;list-style:none;overflow-y:auto;max-height:max(64px,calc(100vh - 196px));font-size:12px}
-.cf-list li{display:flex;justify-content:space-between;gap:8px;padding:2px 0;border-bottom:1px solid rgba(255,255,255,.08)}
-.cf-list span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.cf-fb{min-height:16px;font-size:12px;font-weight:600}
-.cf-ok{color:#7ee2a1}
-.cf-bad{color:#ff9b9b}
+:root{--bg:#FFFCF7;--well:#EFE7DA;--hover:#F4EBDD;--text:#241A1C;--muted:#68575B;--subtle:#746266;--border:#D8CBBB;--strong:#A89482;
+  --primary:#6E1734;--primary-hover:#571027;--primary-active:#420A1D;--soft:#F1DFE2;--soft-text:#6E1734;--on-primary:#FFF9F0;
+  --accent:#8B5E13;--focus:#8B5E13;--ok:#176B45;--ok-soft:#E2F1E8;--warn:#7A4B00;--warn-soft:#F7EACB;--bad:#A52734;color-scheme:light}
+html[data-theme="dark"]{--bg:#181316;--well:#0B090A;--hover:#2B2025;--text:#F8F0E7;--muted:#C4B5B3;--subtle:#AA9998;--border:#403237;--strong:#675057;
+  --primary:#A43B5B;--primary-hover:#BC4C6E;--primary-active:#8E2D4B;--soft:#351B25;--soft-text:#F1B8C6;--accent:#D7B56D;--focus:#F2C66D;
+  --ok:#6ED7A4;--ok-soft:#153027;--warn:#F4C56A;--warn-soft:#352A17;--bad:#FF929B;color-scheme:dark}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font-family:"DM Sans",system-ui,"Segoe UI",Roboto,sans-serif}
+*{box-sizing:border-box}
+.cf{height:100%;display:grid;grid-template-rows:28px minmax(0,1fr) 56px 36px;row-gap:10px;padding:12px;border:1px solid var(--strong);user-select:none;font-variant-numeric:tabular-nums}
+.cf-top{display:flex;justify-content:space-between;align-items:center;gap:8px;min-width:0}
+.cf-pill{display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 10px;border-radius:999px;font-size:11px;line-height:14px;font-weight:700;border:1px solid currentColor;white-space:nowrap}
+.cf-pill::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
+.cf-pill.ready{background:var(--ok-soft);color:var(--ok)}
+.cf-pill.idle{background:var(--well);color:var(--muted)}
+.cf-pill.locked{background:var(--warn-soft);color:var(--warn)}
+.cf-pill.done{background:var(--soft);color:var(--soft-text);border-color:var(--primary)}
+.cf-meta{font-size:12px;line-height:16px;font-weight:600;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.cf-meta .cf-ok{color:var(--ok)}
+.cf-meta .cf-bad{color:var(--bad)}
+.cf-main{min-height:0;display:flex;flex-direction:column}
+.cf-empty{margin:auto;text-align:center;font-size:12px;line-height:16px;font-weight:500;color:var(--muted)}
+.cf-empty strong{display:block;font-size:14px;line-height:20px;color:var(--text);margin-bottom:2px}
+.cf-list{margin:0;padding:0;list-style:none;overflow-y:auto;max-height:max(84px,calc(100vh - 176px));scrollbar-width:thin;scrollbar-color:var(--strong) transparent}
+.cf-list li{height:21px;display:grid;grid-template-columns:minmax(0,1fr) 32px 76px;column-gap:8px;align-items:center;border-bottom:1px solid var(--border)}
+.cf-list li:last-child{border-bottom:0}
+.cf-list li:hover{background:var(--hover)}
+.cf-name{font-size:12px;line-height:15px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cf-qty{font-size:11px;line-height:15px;font-weight:600;color:var(--muted);text-align:right}
+.cf-amt{font-size:12px;line-height:15px;font-weight:700;text-align:right}
+.cf-total{display:grid;grid-template-columns:1fr auto;align-items:center;padding:8px 10px;background:var(--well);border:1px solid var(--border);border-left:3px solid var(--accent);border-radius:10px}
+.cf-total span{font-size:10px;line-height:12px;font-weight:700;letter-spacing:.08em;color:var(--muted)}
+.cf-total b{font-size:28px;line-height:32px;font-weight:700}
 .cf-actions{display:flex;gap:8px}
-.cf-actions button{flex:1;min-height:40px;border:0;border-radius:10px;font:inherit;font-weight:700;cursor:pointer;background:#3a2530;color:#fff7ea}
-.cf-actions button:focus-visible{outline:2px solid #f3c969;outline-offset:2px}
-.cf-actions .cf-open{background:#8a1c3d}
+.cf-actions button{flex:1;height:36px;border-radius:10px;font:inherit;font-size:12px;line-height:16px;font-weight:600;cursor:pointer;background:transparent;color:var(--soft-text);border:1px solid transparent}
+.cf-actions button:hover{background:var(--soft)}
+.cf-actions .cf-secondary{background:var(--bg);color:var(--primary);border-color:var(--strong)}
+html[data-theme="dark"] .cf-actions .cf-secondary{color:var(--text)}
+.cf-actions .cf-secondary:hover{background:var(--hover)}
+.cf-actions .cf-open{background:var(--primary);color:var(--on-primary);border-color:var(--primary)}
+.cf-actions .cf-open:hover{background:var(--primary-hover)}
+.cf-actions .cf-open:active{background:var(--primary-active)}
+.cf-actions button:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+@media (prefers-reduced-motion:no-preference){.cf-list li{transition:background-color .12s}}
 `;
 
 export function FloatView({ mode, phase, summary, feedback, listening, countdown, canRestore, onRestore, onOpenApp, onNewSale }) {
@@ -35,65 +58,49 @@ export function FloatView({ mode, phase, summary, feedback, listening, countdown
   const latest = [...summary.lines].reverse();
   const done = phase === "DONE";
 
+  const pill = done ? ["done", "Sale done"] : mode === "LOCKED" ? ["locked", "Locked"] : listening ? ["ready", "Scanner ready"] : ["idle", "Click here, then scan"];
+  const meta = feedback
+    ? <span className={feedback.ok ? "cf-ok" : "cf-bad"}>{feedback.ok ? "✓ " : "⚠ "}{feedback.text}</span>
+    : countdown
+      ? `Clears if idle in ${countdown}`
+      : mode === "BUILDING" ? `${summary.count} ${summary.count === 1 ? "item" : "items"}` : "";
+
   return (
     <div className={`cf cf-${mode.toLowerCase()}`}>
       <div className="cf-top">
-        <span>WineShop bill</span>
-        <span className={listening ? "cf-dot cf-on" : "cf-dot"}>{listening ? "Scanner ready" : "Click here, then scan"}</span>
+        <span className={`cf-pill ${pill[0]}`}>{pill[1]}</span>
+        <span className="cf-meta" role="status" aria-live="polite">{meta}</span>
       </div>
 
       <div className="cf-main">
-        {mode === "READY" ? (
-          <>
-            <div className="cf-ready">Ready to bill</div>
-            <div className="cf-sub">Scan a bottle to start</div>
-          </>
-        ) : null}
         {mode === "BUILDING" ? (
-          <>
-            <div className="cf-count">
-              {summary.count} {summary.count === 1 ? "item" : "items"}
-            </div>
-            <div className="cf-total">{formatRupees(summary.total)}</div>
-            <ul className="cf-list">
-              {latest.map((line) => (
-                <li key={line.id}>
-                  <span>
-                    {line.qty} × {line.name}
-                  </span>
-                  <b>{formatRupees(line.amount)}</b>
-                </li>
-              ))}
-            </ul>
-          </>
-        ) : null}
-        {mode === "LOCKED" ? (
-          <>
-            <div className="cf-ready">{done ? "Sale completed" : "Checkout in progress"}</div>
-            <div className="cf-sub">{done ? "Press New sale for the next customer" : "Finish it in the app"}</div>
-          </>
-        ) : null}
+          <ul className="cf-list">
+            {latest.map((line) => (
+              <li key={line.id}>
+                <span className="cf-name">{line.name}</span>
+                <span className="cf-qty">{line.qty}×</span>
+                <span className="cf-amt">{formatRupees(line.amount)}</span>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <div className="cf-empty">
+            {mode === "READY" ? <><strong>Ready to bill</strong>Waiting for first scan</> : null}
+            {mode === "LOCKED" ? <><strong>{done ? "Sale completed" : "Checkout in progress"}</strong>{done ? "Press New sale for the next customer" : "Finish it in the app"}</> : null}
+          </div>
+        )}
       </div>
 
-      <div className="cf-fb" role="status" aria-live="polite">
-        {feedback ? (
-          <span className={feedback.ok ? "cf-ok" : "cf-bad"}>
-            {feedback.ok ? "✓ " : "⚠ "}
-            {feedback.text}
-          </span>
-        ) : countdown ? (
-          <span className="cf-sub">Clears if idle in {countdown}</span>
-        ) : null}
-      </div>
+      <div className="cf-total"><span>GRAND TOTAL</span><b>{formatRupees(mode === "BUILDING" ? summary.total : 0)}</b></div>
 
       <div className="cf-actions">
         {canRestore ? (
-          <button type="button" onClick={(e) => release(e, onRestore)}>
-            Restore last bill
+          <button type="button" className="cf-secondary" onClick={(e) => release(e, onRestore)}>
+            Restore
           </button>
         ) : null}
         {done ? (
-          <button type="button" onClick={(e) => release(e, onNewSale)}>
+          <button type="button" className="cf-secondary" onClick={(e) => release(e, onNewSale)}>
             New sale
           </button>
         ) : null}

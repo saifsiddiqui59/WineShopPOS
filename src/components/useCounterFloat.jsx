@@ -219,6 +219,9 @@ export function useCounterFloat({ cart, discount, locked, donePhase, scannerSett
       window.documentPictureInPicture.window?.close();
       const w = await window.documentPictureInPicture.requestWindow({ width: 340, height: FLOAT_BASE_HEIGHT });
       autoHeightRef.current = FLOAT_BASE_HEIGHT;
+      // The floating window follows the app's light/dark theme.
+      const theme = document.documentElement.dataset.theme;
+      if (theme) w.document.documentElement.dataset.theme = theme;
       const style = w.document.createElement("style");
       style.textContent = FLOAT_CSS;
       w.document.head.appendChild(style);
