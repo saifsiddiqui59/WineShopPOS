@@ -8,6 +8,7 @@ import { createBarcodeGate, createOfflineTracker, fitSize, zoneRect } from "../.
 import { SALE_CONFIRMED_EVENT, recentSaleTimes } from "../../lib/vision/saleEvents.js";
 import { appendEvent, folderPermission, loadClipFolder, pruneOldDays, writeClip } from "../../lib/vision/clipStore.js";
 import { validateGtin } from "../../lib/barcode";
+import { setCounterFrameGetter } from "../../lib/vision/counterFrame.js";
 import { getTerminalId } from "../../lib/terminalIdentity";
 import { supabase } from "../../lib/supabase";
 import { useScanner } from "../../context/ScannerContext";
@@ -262,7 +263,15 @@ function Watch({ shopId }) {
     }
 
     const loop = setInterval(() => { if (!stopped) tick(); }, TICK_MS);
+    // Photo-to-bill can take a still of the counter area from this same picture.
+    setCounterFrameGetter(() => {
+      const src = frameSource(mediaRef.current);
+      if (!src) return null;
+      const canvas = document.createElement("canvas");
+      return drawZone(canvas.getContext("2d"), canvas, src, 1280, 960) ? canvas : null;
+    });
     return () => {
+      setCounterFrameGetter(null);
       stopped = true;
       clearInterval(loop);
       timers.forEach(clearTimeout);

@@ -1,5 +1,5 @@
 import { Link } from "react-router-dom";
-import { Cctv, Film, LayoutGrid, Printer, ScanBarcode, Tags } from "lucide-react";
+import { Camera, Cctv, Film, LayoutGrid, Printer, ScanBarcode, Tags } from "lucide-react";
 import PageHeader from "../components/ui/PageHeader";
 export default function HardwareSetup() {
   return <div><PageHeader title="Hardware & Device Setup" subtitle="Keep scanner, printer and camera setup in one predictable place."/>
@@ -9,6 +9,7 @@ export default function HardwareSetup() {
       <Link className="capability-card" to="/admin/hardware/cameras"><Cctv/><div><strong>CCTV Cameras · Vision Checkout</strong><span>Live counter camera, counter area, no-bill and camera-offline alerts.</span></div></Link>
       <Link className="capability-card" to="/admin/hardware/camera-wall"><LayoutGrid/><div><strong>Camera Wall</strong><span>Watch all shop cameras live in one screen.</span></div></Link>
       <Link className="capability-card" to="/admin/hardware/counter-recordings"><Film/><div><strong>Counter Clips</strong><span>Counter clips saved on this PC, with the bills made at that time.</span></div></Link>
+      <Link className="capability-card" to="/admin/hardware/product-photos"><Camera/><div><strong>Product Photos · Photo to Bill</strong><span>Teach products from phone photos; billing suggests the product from a photo.</span></div></Link>
       <Link className="capability-card" to="/products/labels"><Tags/><div><strong>Barcode Labels</strong><span>Generate and print product barcode labels.</span></div></Link>
     </div>
   </div>;

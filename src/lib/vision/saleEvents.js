@@ -2,6 +2,8 @@
 // the server; vision features (clip recorder, no-bill alert) listen. It can never throw
 // into checkout.
 export const SALE_CONFIRMED_EVENT = "wineshop:sale-confirmed";
+// Vision → Billing: { productId, respond(ok) } asks the POS to add a product the cashier picked.
+export const PHOTO_PICK_EVENT = "wineshop:vision-photo-pick";
 const recent = [];
 
 export function notifySaleConfirmed(saleId, receipt) {
