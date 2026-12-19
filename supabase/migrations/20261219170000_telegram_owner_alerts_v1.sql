@@ -28,6 +28,7 @@ create table if not exists public.telegram_chats (
   linked_by uuid,
   linked_at timestamptz not null default now(),
   disabled_reason text,
+  app_url text,  -- where buttons in messages link to (the app origin the owner connected from)
   unique (shop_id, chat_id)
 );
 
@@ -38,7 +39,8 @@ create table if not exists public.telegram_link_codes (
   created_at timestamptz not null default now(),
   expires_at timestamptz not null,
   used_at timestamptz,
-  used_chat_id bigint
+  used_chat_id bigint,
+  app_url text
 );
 
 -- Single row written by the telegram-bot function's setup action (keeps env-specific URLs out of SQL).
@@ -46,7 +48,6 @@ create table if not exists public.telegram_runtime (
   id boolean primary key default true check (id),
   function_url text,
   bot_username text,
-  app_url text,
   webhook_set_at timestamptz,
   updated_at timestamptz not null default now()
 );
@@ -408,16 +409,16 @@ as $function$
   select decrypted_secret from vault.decrypted_secrets where name = 'telegram_bot_token' order by created_at desc limit 1;
 $function$;
 
-create or replace function public.telegram_set_runtime_v1(p_function_url text, p_bot_username text, p_app_url text)
+create or replace function public.telegram_set_runtime_v1(p_function_url text, p_bot_username text)
 returns void
 language sql
 security definer
 set search_path to 'public'
 as $function$
-  insert into public.telegram_runtime(id, function_url, bot_username, app_url, webhook_set_at, updated_at)
-  values (true, p_function_url, p_bot_username, nullif(p_app_url,''), now(), now())
+  insert into public.telegram_runtime(id, function_url, bot_username, webhook_set_at, updated_at)
+  values (true, p_function_url, p_bot_username, now(), now())
   on conflict (id) do update set function_url = excluded.function_url, bot_username = excluded.bot_username,
-    app_url = coalesce(excluded.app_url, telegram_runtime.app_url), webhook_set_at = now(), updated_at = now();
+    webhook_set_at = now(), updated_at = now();
 $function$;
 
 create or replace function public.telegram_claim_v1(p_limit integer default 20)
@@ -440,9 +441,10 @@ begin
     update public.notification_outbox o
        set status = 'SENDING', attempts = o.attempts + 1, next_attempt_at = now()
       from due where o.id = due.id
-    returning o.id, o.recipient, o.kind, o.body, o.payload
+    returning o.id, o.shop_id, o.recipient, o.kind, o.body, o.payload
   )
-  select upd.id, upd.recipient, upd.kind, upd.body, upd.payload, (select r.app_url from public.telegram_runtime r where r.id)
+  select upd.id, upd.recipient, upd.kind, upd.body, upd.payload,
+         (select c.app_url from public.telegram_chats c where c.shop_id = upd.shop_id and c.chat_id::text = upd.recipient limit 1)
   from upd;
 end;
 $function$;
@@ -489,10 +491,11 @@ begin
   if c.used_at is not null then return jsonb_build_object('ok', false, 'reason', 'USED'); end if;
   if c.expires_at < now() then return jsonb_build_object('ok', false, 'reason', 'EXPIRED'); end if;
   update public.telegram_link_codes set used_at = now(), used_chat_id = p_chat_id where code = p_code;
-  insert into public.telegram_chats(shop_id, chat_id, display_name, linked_by)
-  values (c.shop_id, p_chat_id, left(p_display_name, 120), c.created_by)
+  insert into public.telegram_chats(shop_id, chat_id, display_name, linked_by, app_url)
+  values (c.shop_id, p_chat_id, left(p_display_name, 120), c.created_by, c.app_url)
   on conflict (shop_id, chat_id) do update
-    set enabled = true, disabled_reason = null, display_name = excluded.display_name, linked_by = excluded.linked_by, linked_at = now();
+    set enabled = true, disabled_reason = null, display_name = excluded.display_name, linked_by = excluded.linked_by,
+        app_url = coalesce(excluded.app_url, telegram_chats.app_url), linked_at = now();
   select name into v_shop from public.shops where id = c.shop_id;
   return jsonb_build_object('ok', true, 'shop_name', v_shop);
 end;
@@ -513,13 +516,13 @@ end;
 $function$;
 
 create or replace function public.telegram_chat_shop_v1(p_chat_id bigint)
-returns uuid
+returns table(shop_id uuid, app_url text)
 language sql
 stable
 security definer
 set search_path to 'public'
 as $function$
-  select shop_id from public.telegram_chats where chat_id = p_chat_id and enabled order by linked_at desc limit 1;
+  select c.shop_id, c.app_url from public.telegram_chats c where c.chat_id = p_chat_id and c.enabled order by c.linked_at desc limit 1;
 $function$;
 
 -- ------------------------------------------------------------------
@@ -553,7 +556,7 @@ begin
 end;
 $function$;
 
-create or replace function public.telegram_create_link_code_v1()
+create or replace function public.telegram_create_link_code_v1(p_app_url text default null)
 returns jsonb
 language plpgsql
 security definer
@@ -568,7 +571,9 @@ begin
   select bot_username into v_bot from public.telegram_runtime where id;
   if v_bot is null then raise exception 'Telegram bot is not set up yet'; end if;
   delete from public.telegram_link_codes where expires_at < now() - interval '1 day';
-  insert into public.telegram_link_codes(code, shop_id, created_by, expires_at) values (v_code, v_shop, auth.uid(), v_exp);
+  insert into public.telegram_link_codes(code, shop_id, created_by, expires_at, app_url)
+  values (v_code, v_shop, auth.uid(), v_exp,
+          case when p_app_url ~ '^https://[A-Za-z0-9.-]+(:[0-9]+)?$' then p_app_url end);
   return jsonb_build_object('code', v_code, 'url', 'https://t.me/' || v_bot || '?start=' || v_code, 'expires_at', v_exp);
 end;
 $function$;
@@ -640,7 +645,7 @@ revoke all on function public.telegram_on_shift_change_v1() from public, anon, a
 revoke all on function public.telegram_daily_purchase_summaries_v1() from public, anon, authenticated;
 revoke all on function public.telegram_drain_if_pending_v1() from public, anon, authenticated;
 revoke all on function public.telegram_bot_token_v1() from public, anon, authenticated;
-revoke all on function public.telegram_set_runtime_v1(text, text, text) from public, anon, authenticated;
+revoke all on function public.telegram_set_runtime_v1(text, text) from public, anon, authenticated;
 revoke all on function public.telegram_claim_v1(integer) from public, anon, authenticated;
 revoke all on function public.telegram_mark_v1(uuid, boolean, text, boolean) from public, anon, authenticated;
 revoke all on function public.telegram_link_chat_v1(text, bigint, text) from public, anon, authenticated;
@@ -648,16 +653,16 @@ revoke all on function public.telegram_unlink_chat_v1(bigint) from public, anon,
 revoke all on function public.telegram_chat_shop_v1(bigint) from public, anon, authenticated;
 grant execute on function public.purchase_owner_summary_v1(uuid, integer), public.shift_owner_summary_v1(uuid),
   public.shop_today_owner_summary_v1(uuid), public.notification_enqueue_owner_v1(uuid, text, text, text, text, jsonb),
-  public.telegram_bot_token_v1(), public.telegram_set_runtime_v1(text, text, text), public.telegram_claim_v1(integer),
+  public.telegram_bot_token_v1(), public.telegram_set_runtime_v1(text, text), public.telegram_claim_v1(integer),
   public.telegram_mark_v1(uuid, boolean, text, boolean), public.telegram_link_chat_v1(text, bigint, text),
   public.telegram_unlink_chat_v1(bigint), public.telegram_chat_shop_v1(bigint) to service_role;
 
 revoke all on function public.telegram_status_v1() from public, anon;
-revoke all on function public.telegram_create_link_code_v1() from public, anon;
+revoke all on function public.telegram_create_link_code_v1(text) from public, anon;
 revoke all on function public.telegram_update_chat_v1(uuid, boolean, boolean, boolean) from public, anon;
 revoke all on function public.telegram_remove_chat_v1(uuid) from public, anon;
 revoke all on function public.telegram_send_now_v1(text) from public, anon;
-grant execute on function public.telegram_status_v1(), public.telegram_create_link_code_v1(),
+grant execute on function public.telegram_status_v1(), public.telegram_create_link_code_v1(text),
   public.telegram_update_chat_v1(uuid, boolean, boolean, boolean), public.telegram_remove_chat_v1(uuid),
   public.telegram_send_now_v1(text) to authenticated;
 

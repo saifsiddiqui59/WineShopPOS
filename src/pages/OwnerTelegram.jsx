@@ -62,7 +62,7 @@ export default function OwnerTelegram() {
   async function connect() {
     setBusy(true);
     setMsg("");
-    const { data, error } = await supabase.rpc("telegram_create_link_code_v1");
+    const { data, error } = await supabase.rpc("telegram_create_link_code_v1", { p_app_url: window.location.origin });
     setBusy(false);
     if (error) { setMsg(error.message || "Unable to create a connect link."); return; }
     const next = { ...data, known: chats.map((c) => `${c.id}:${c.linked_at}`) };

@@ -12,10 +12,8 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
-// Buttons link back to the app of the same environment. Never taken from a request body.
-const APP_URL_BY_REF: Record<string, string> = { uiurgplnsgmawvxhjzzp: "https://wineshoppos.z29.web.core.windows.net" };
-const PROJECT_REF = (SUPABASE_URL.match(/^https:\/\/([a-z0-9]+)\./) || [])[1] || "";
-const DEFAULT_APP_URL = Deno.env.get("WSP_APP_URL") || APP_URL_BY_REF[PROJECT_REF] || "";
+// Buttons link back to the app origin the owner connected from (stored per chat by the app), or WSP_APP_URL.
+const DEFAULT_APP_URL = Deno.env.get("WSP_APP_URL") || "";
 const admin = createClient(SUPABASE_URL, SERVICE_KEY, { auth: { persistSession: false } });
 
 const FUNCTION_URL = `${SUPABASE_URL.replace(/\/$/, "")}/functions/v1/telegram-bot`;
@@ -129,10 +127,9 @@ async function setup() {
   await tg("setMyDescription", {
     description: "WineShopPOS owner alerts: shift close summaries and the daily purchase plan. Connect it from WineShopPOS → Owner → Telegram Alerts.",
   });
-  const safeApp = DEFAULT_APP_URL || null;
-  const { error } = await admin.rpc("telegram_set_runtime_v1", { p_function_url: FUNCTION_URL, p_bot_username: username, p_app_url: safeApp });
+  const { error } = await admin.rpc("telegram_set_runtime_v1", { p_function_url: FUNCTION_URL, p_bot_username: username });
   if (error) throw new Error(`runtime save failed: ${error.message}`);
-  return { ok: true, bot_username: username, webhook: FUNCTION_URL, app_url: safeApp };
+  return { ok: true, bot_username: username, webhook: FUNCTION_URL };
 }
 
 // ------------------------------------------------------------------ updates
@@ -175,16 +172,15 @@ async function handleUpdate(update: Record<string, unknown>) {
   }
 
   if (cmd === "/plan" || cmd === "/today") {
-    const { data: shop } = await admin.rpc("telegram_chat_shop_v1", { p_chat_id: chatId });
+    const { data: link } = await admin.rpc("telegram_chat_shop_v1", { p_chat_id: chatId });
+    const row = Array.isArray(link) ? link[0] : link;
+    const shop = row?.shop_id;
     if (!shop) return reply(chatId, `This chat is not connected to a shop yet.\n\n${HELP}`);
     const fn = cmd === "/plan" ? "purchase_owner_summary_v1" : "shop_today_owner_summary_v1";
     const args2 = cmd === "/plan" ? { p_shop: shop, p_horizon_days: 60 } : { p_shop: shop };
     const { data: body, error } = await admin.rpc(fn, args2);
     if (error || !body) return reply(chatId, "Sorry, the summary could not be prepared right now. Please try again in a minute.");
-    let appUrl: string | null = null;
-    const { data: rt } = await admin.from("telegram_runtime").select("app_url").eq("id", true).maybeSingle();
-    appUrl = (rt?.app_url as string) || null;
-    return reply(chatId, String(body), cmd === "/plan" ? plannerButton(appUrl) : undefined);
+    return reply(chatId, String(body), cmd === "/plan" ? plannerButton(row?.app_url) : undefined);
   }
 
   if (cmd === "/stop") {
