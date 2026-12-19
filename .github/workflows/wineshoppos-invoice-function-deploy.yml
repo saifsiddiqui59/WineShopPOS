@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       confirm:
-        description: Type DEPLOY to deploy to the PROD invoice Function, or STATUS for a read-only health check
+        description: Type DEPLOY to deploy to the PROD invoice Function, STATUS for a read-only health check, or START to start the stopped invoice app
         required: true
 
 permissions:
@@ -21,7 +21,7 @@ concurrency:
 
 jobs:
   deploy:
-    if: github.ref == 'refs/heads/main' && (inputs.confirm == 'DEPLOY' || inputs.confirm == 'STATUS')
+    if: github.ref == 'refs/heads/main' && (inputs.confirm == 'DEPLOY' || inputs.confirm == 'STATUS' || inputs.confirm == 'START')
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment: wineshoppos-deploy
@@ -46,8 +46,16 @@ jobs:
           client-id: ${{ secrets.AZURE_CLIENT_ID }}
           tenant-id: ${{ secrets.AZURE_TENANT_ID }}
           subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - name: Start the invoice app (reversible)
+        if: inputs.confirm == 'START'
+        shell: bash
+        run: |
+          set -euo pipefail
+          az functionapp start -g wineshopPOS -n "$APP"
+          sleep 60
+          az functionapp show -g wineshopPOS -n "$APP" --query state -o tsv
       - name: Read-only status
-        if: inputs.confirm == 'STATUS'
+        if: inputs.confirm == 'STATUS' || inputs.confirm == 'START'
         shell: bash
         run: |
           set -uo pipefail
@@ -58,6 +66,8 @@ jobs:
           echo "Functions:"; az rest --method get --url "https://management.azure.com$ID/functions?api-version=2022-03-01" --query "value[].name" -o tsv || true
           echo "Health:"; curl -s -m 60 -w ' HTTP %{http_code}\n' "https://$APP.azurewebsites.net/api/email/health" || true
           echo "Storage health:"; curl -s -m 60 -w ' HTTP %{http_code}\n' "https://$APP.azurewebsites.net/api/invoice/storage-health" || true
+          echo "AI Manager service:"; curl -s -m 60 -o /dev/null -w 'HTTP %{http_code}\n' "https://wineshoppos-ai-1a61d5885c.azurewebsites.net/" || true
+          curl -s -m 60 -X OPTIONS -H 'Origin: https://wineshoppos.z29.web.core.windows.net' -H 'Access-Control-Request-Method: POST' -D - -o /dev/null "https://wineshoppos-ai-1a61d5885c.azurewebsites.net/api/ai/chat" | head -12 || true
           echo "Deployments:"; az rest --method get --url "https://management.azure.com$ID/deployments?api-version=2022-03-01" --query "value[0:3].properties.{status:status,complete:complete,end:end_time,msg:message}" -o json || true
       - name: Refuse to overwrite unknown live functions
         if: inputs.confirm == 'DEPLOY'
