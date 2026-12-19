@@ -8,7 +8,7 @@ import EmptyState from "../components/ui/EmptyState";
 import LoadingState from "../components/ui/LoadingState";
 import { OwnerQuestions } from "../components/SmartPurchaseAssistant";
 import {
-  BUCKET_LABELS, DEMAND_LEVELS, DRY_RUSH, ensureCalendarSeeded, nextDryDay, rushLabel, casesForShort, shortOrder, purchaseSummaryText, noRecentSales, EVENT_TYPES, ORDERABLE, daysLeftText, draftPoArgs, filterItems, levelLabel,
+  BUCKET_LABELS, DEMAND_LEVELS, DRY_RUSH, ensureCalendarSeeded, nextDryDay, rushLabel, casesForShort, shortOrder, purchaseSummaryText, saveDraft, loadDraft, noRecentSales, EVENT_TYPES, ORDERABLE, daysLeftText, draftPoArgs, filterItems, levelLabel,
   emailLink, money, orderWhen, shortDate, supplierOrderHtml, supplierOrderText, supplierOrders, whatsappLink,
 } from "../lib/purchasePlan";
 
@@ -66,8 +66,12 @@ export default function PurchasePlanner() {
     if (!st.error) setSettings(st.data || null);
     setAccuracy(acc.error ? null : acc.data || null);
     const items = Array.isArray(p.data?.items) ? p.data.items : [];
-    setSelected(new Set(items.filter((it) => ORDERABLE.includes(it.bucket) && Number(it.order_cases) > 0).map((it) => it.product_id)));
-    setCases({});
+    const draft = loadDraft(globalThis.localStorage, profile?.shop_id, p.data?.generated_on, items);
+    if (draft) { setSelected(draft.selected); setCases(draft.cases); }
+    else {
+      setSelected(new Set(items.filter((it) => ORDERABLE.includes(it.bucket) && Number(it.order_cases) > 0).map((it) => it.product_id)));
+      setCases({});
+    }
     // Nothing urgent: show every product so the owner can still build an order.
     if (!items.some((it) => ORDERABLE.includes(it.bucket))) setFilter((f) => (f === "TO_ORDER" ? "ALL" : f));
   }, [isAdmin, profile?.shop_id]);
@@ -85,6 +89,8 @@ export default function PurchasePlanner() {
   const visible = useMemo(() => filterItems(items, filter, query), [items, filter, query]);
   const orders = useMemo(() => supplierOrders(items, selected, cases), [items, selected, cases]);
   const summary = plan?.summary || {};
+  // Remember ticks and edited cases for today's plan, so a refresh or a phone lock doesn't lose them.
+  useEffect(() => { if (plan?.generated_on) saveDraft(globalThis.localStorage, profile?.shop_id, plan.generated_on, selected, cases); }, [plan?.generated_on, profile?.shop_id, selected, cases]);
   const dry = useMemo(() => nextDryDay(events, items, plan?.generated_on), [events, items, plan?.generated_on]);
 
   async function run(call, okText, failText) {
@@ -291,22 +297,23 @@ export default function PurchasePlanner() {
         <tbody>{visible.map((it) => {
           const orderable = true;
           return <tr key={it.product_id} className={`plan-row plan-${String(it.bucket).toLowerCase()}`}>
-            <td>{orderable ? <input type="checkbox" aria-label={`Add ${it.product_name} to order`} checked={selected.has(it.product_id)} onChange={() => toggle(it.product_id)}/> : null}</td>
-            <td><strong>{it.product_name}</strong>{it.size_ml ? <small className="muted-text"> {it.size_ml}ml</small> : null}
-              {it.confidence === "LOW" && it.forecast_daily > 0 ? <small className="plan-low-confidence"> · rough</small> : null}</td>
-            <td>{it.current_stock}{Number(it.committed_inbound_qty) > 0 ? <small className="muted-text"> +{it.committed_inbound_qty} coming</small> : null}</td>
-            <td>{it.forecast_14d == null ? "—" : Math.round(Number(it.forecast_14d))}</td>
-            <td>{Number(it.short_14d) > 0 ? <strong className="plan-short">{it.short_14d}</strong> : <span className="muted-text">0</span>}</td>
-            <td>{Number(it.forecast_daily || 0).toFixed(1)}</td>
-            <td>{it.stockout_date ? <>{shortDate(it.stockout_date)} <small className="muted-text">({daysLeftText(it)})</small></> : daysLeftText(it)}</td>
-            <td><span className={`plan-badge plan-badge-${String(it.bucket).toLowerCase()}`}>{ORDERABLE.includes(it.bucket) ? orderWhen(it) : BUCKET_LABELS[it.bucket]}</span></td>
-            <td>{orderable ? <input className="plan-cases" type="number" min="0" step="1" aria-label={`Cases of ${it.product_name}`}
+            <td data-label="Add">{orderable ? <input type="checkbox" aria-label={`Add ${it.product_name} to order`} checked={selected.has(it.product_id)} onChange={() => toggle(it.product_id)}/> : null}</td>
+            <td data-label="Product"><strong>{it.product_name}</strong>{it.size_ml ? <small className="muted-text"> {it.size_ml}ml</small> : null}
+              {it.confidence === "LOW" && it.forecast_daily > 0 ? <small className="plan-low-confidence"> · rough</small> : null}
+              {Number(it.out_of_stock_days_30) > 0 ? <small className="plan-low-confidence" title="Days with an empty shelf are left out of the forecast"> · out of stock {it.out_of_stock_days_30}d</small> : null}</td>
+            <td data-label="In stock">{it.current_stock}{Number(it.committed_inbound_qty) > 0 ? <small className="muted-text"> +{it.committed_inbound_qty} coming</small> : null}</td>
+            <td data-label="Need 14 days">{it.forecast_14d == null ? "—" : Math.round(Number(it.forecast_14d))}</td>
+            <td data-label="Short by">{Number(it.short_14d) > 0 ? <strong className="plan-short">{it.short_14d}</strong> : <span className="muted-text">0</span>}</td>
+            <td data-label="Sells / day">{Number(it.forecast_daily || 0).toFixed(1)}</td>
+            <td data-label="Runs out">{it.stockout_date ? <>{shortDate(it.stockout_date)} <small className="muted-text">({daysLeftText(it)})</small></> : daysLeftText(it)}</td>
+            <td data-label="Order"><span className={`plan-badge plan-badge-${String(it.bucket).toLowerCase()}`}>{ORDERABLE.includes(it.bucket) ? orderWhen(it) : BUCKET_LABELS[it.bucket]}</span></td>
+            <td data-label="Cases">{orderable ? <input className="plan-cases" type="number" min="0" step="1" aria-label={`Cases of ${it.product_name}`}
               value={cases[it.product_id] ?? it.order_cases ?? 0} onChange={(e) => { const v = e.target.value; setCases((c) => ({ ...c, [it.product_id]: v }));
                 if (Number(v) > 0 && !selected.has(it.product_id)) toggle(it.product_id); }}/> : "—"}
               {orderable ? <small className="muted-text"> ×{it.units_per_case}</small> : null}</td>
-            <td>{it.supplier_name || <span className="muted-text">Not set</span>}{it.lead_days ? <small className="muted-text"> · {it.lead_days}d</small> : null}</td>
-            <td>{it.bucket === "AVOID" ? (it.blocked_value != null ? <small>{money(it.blocked_value)} held</small> : "—") : (it.estimated_cost != null ? money(it.estimated_cost) : "—")}</td>
-            <td className="plan-reason">{it.reason}</td>
+            <td data-label="Supplier">{it.supplier_name || <span className="muted-text">Not set</span>}{it.lead_days ? <small className="muted-text"> · {it.lead_days}d</small> : null}</td>
+            <td data-label="Est. cost">{it.bucket === "AVOID" ? (it.blocked_value != null ? <small>{money(it.blocked_value)} held</small> : "—") : (it.estimated_cost != null ? money(it.estimated_cost) : "—")}</td>
+            <td data-label="Why" className="plan-reason">{it.reason}</td>
           </tr>;
         })}</tbody>
       </table></div>}

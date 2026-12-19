@@ -7,6 +7,8 @@ import { buildShopAlerts, pruneSeen, unseenAlerts } from "../lib/shopAlerts";
 import { purchasePlanAlerts } from "../lib/purchasePlan";
 
 const REFRESH_MS = 5 * 60 * 1000;
+// The purchase plan is heavier and changes slowly: recalculate it at most every 30 minutes.
+const PLAN_REFRESH_MS = 30 * 60 * 1000;
 
 function readSeen(key) {
   try { const v = JSON.parse(window.localStorage.getItem(key) || "[]"); return Array.isArray(v) ? v : []; } catch { return []; }
@@ -26,18 +28,21 @@ export default function ShopAlertCenter() {
   const [open, setOpen] = useState(false);
   const [failed, setFailed] = useState(false);
   const lastLoad = useRef(0);
+  const planCache = useRef({ at: 0, alerts: [] });
 
   const load = useCallback(async () => {
     if (!isAdmin) return;
     lastLoad.current = Date.now();
+    const planDue = Date.now() - planCache.current.at > PLAN_REFRESH_MS;
     const [rec, exc, plan] = await Promise.all([
       supabase.rpc("owner_recommendations", { p_history_days: 30 }),
       supabase.rpc("loss_control_exceptions_v3", { p_days: 7 }),
-      supabase.rpc("predictive_purchase_plan_v1", { p_horizon_days: 60 }),
+      planDue ? supabase.rpc("predictive_purchase_plan_v1", { p_horizon_days: 60 }) : Promise.resolve(null),
     ]);
-    if (rec.error && exc.error && plan.error) { setFailed(true); return; }
+    if (plan && !plan.error) planCache.current = { at: Date.now(), alerts: purchasePlanAlerts(plan.data) };
+    if (rec.error && exc.error && (!plan || plan.error)) { setFailed(true); return; }
     setFailed(false);
-    const next = buildShopAlerts(rec.data || [], exc.data || [], plan.error ? [] : purchasePlanAlerts(plan.data));
+    const next = buildShopAlerts(rec.data || [], exc.data || [], planCache.current.alerts);
     setAlerts(next);
     setSeen((prev) => { const kept = pruneSeen(prev, next); writeSeen(storageKey, kept); return kept; });
   }, [isAdmin, storageKey]);

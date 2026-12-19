@@ -27,3 +27,9 @@ Migration: `supabase/migrations/20261219090000_predictive_purchase_planning_v2.s
 - Per item: `forecast_14d` (expected sales over the next 14 days, dry days and festivals applied), `short_14d` (need minus stock, inbound within 14 days and draft/approval POs), `stock_value`.
 - Summary: `stock_units`, `stock_value`, `need_14d_units`, `short_14d_units`, `short_14d_products`, `short_14d_cost`.
 - Planner shows a "Stock today vs next 14 days" panel with an "Order everything short" button that ticks every short product sized to cover 14 days; the table has "Need 14 days" and "Short by" columns; a "Short in 14 days" filter; when nothing is urgent the table opens on all products.
+
+## Maturity pass (migration `20261219130000_purchase_plan_stockout_correction.sql`)
+- **Out-of-stock correction:** a day with no sales while the product was out of stock is excluded from its demand rate. End-of-day stock comes from the nightly snapshot when present, otherwise it is rebuilt backwards from today's stock, later net sales and later received lots (`inventory_receipt_lots`). A window that is mostly out of stock (fewer than 3 of 7 / 7 of 30 in-stock days) falls back to the longer window. Item field `out_of_stock_days_30`; reason text explains it. Manual adjustments without lots are not visible to the rebuild; the snapshot corrects this going forward.
+- **Speed:** per-product totals use joins instead of per-row lookups. A 1,000-product shop with 90 days of sales went from 81 s to under 1 s in a local test. The alert bell recalculates the plan at most every 30 minutes.
+- Ticks and edited cases are kept in the browser for the same plan date.
+- Phone layout: the plan table becomes product cards under 720 px; tiles, filters and the Owner Center card fit the screen.
