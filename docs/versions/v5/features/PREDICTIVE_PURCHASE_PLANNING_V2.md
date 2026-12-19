@@ -1,0 +1,24 @@
+# Predictive Purchase Planning V2
+
+Migration: `supabase/migrations/20261219090000_predictive_purchase_planning_v2.sql` (additive; run once in the SQL editor).
+
+## Engine changes
+- **Returns:** approved customer returns (`sale_return_requests.status='APPROVED'`, dated by `reviewed_at`) are subtracted from demand. Pending/rejected returns are ignored.
+- **Fast sellers:** "Avoid buying" for overstock now uses `stock / max(blended rate, last-7-day rate) > 60`, so a product that just took off is not marked as overstock. `recent_daily` is returned per item.
+- **Dry day rush per dry day:** a dry day's `demand_level` now sets the rush on the day before: `LOWER` none (×1), `NORMAL` shop setting, `MODERATE` setting ×1.25, `HIGH` setting ×1.6 (capped at ×4).
+- **Festival suggestion:** for each unanswered festival question, the last past event with the same key is compared with the 4 weeks before it (excluding dry days, at least 14 baseline days). Ratio <0.9 LOWER, <1.15 NORMAL, <1.45 MODERATE, otherwise HIGH. Shown as `suggested_level`; the owner still decides.
+- **Learned dry-day eve:** average day-before ratio over past dry days in the last 365 days, shown as a suggestion (`settings.learned_dry_eve_multiplier`).
+- **Calendar history:** past 2026 India dates (Independence Day, Ganesh Chaturthi 14 Sep, Gandhi Jayanti, Dussehra 20 Oct, Diwali 8 Nov) are stored as history so the above can learn. Past events never ask questions or change the forecast ahead.
+- **Forecast accuracy:** `purchase_forecast_snapshots` stores tomorrow's forecast per product every night at 23:50 IST (pg_cron job `wsp-purchase-forecast-snapshot`, `20 18 * * *`). `purchase_forecast_accuracy_v2(p_days)` returns accuracy (1 − WAPE), bias, by-day totals and the biggest misses.
+- `predictive_purchase_plan_v1` keeps its signature and grants; it is now a wrapper around the internal `purchase_plan_core_v2(shop, horizon)`.
+
+## Owner ease of use
+- "+ Dry day" button on the planner header and "Add dry day" on the Owner Center card (date, name, rush).
+- Edit any calendar event (date, type, demand, rush) instead of delete-and-re-add.
+- Next-dry-day banner listing products that run out before the shop reopens.
+- Supplier WhatsApp/email/print messages and the draft PO carry a "deliver by" date (earliest needed arrival).
+- Any product can be ticked into an order; slow-moving lines are flagged.
+- Order-now / order-this-week / near festival questions appear in the owner's alert bell.
+
+## Not included
+- Automatic sending of WhatsApp/email by the server. That needs a paid provider and is left for the owner to choose.

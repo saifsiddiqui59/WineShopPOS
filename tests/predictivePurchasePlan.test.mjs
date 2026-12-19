@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { ensureCalendarSeeded, emailLink, noRecentSales, daysLeftText, draftPoArgs, filterItems, orderWhen, shortDate, supplierOrderHtml, supplierOrderText, supplierOrders, whatsappLink } from "../src/lib/purchasePlan.js";
+import { ensureCalendarSeeded, emailLink, noRecentSales, daysLeftText, draftPoArgs, filterItems, orderWhen, shortDate, supplierOrderHtml, supplierOrderText, supplierOrders, whatsappLink, nextDryDay, purchasePlanAlerts, rushLabel, suggestionText, addDays } from "../src/lib/purchasePlan.js";
 const read = (p) => fs.readFileSync(new URL(p, import.meta.url), "utf8");
 
 const items = [
@@ -83,5 +83,83 @@ test("India calendar is added once per shop, only for the owner", async () => {
   assert.equal(await ensureCalendarSeeded({ shopId: "s", isAdmin: true, seedFn, storage }), false, "not twice");
   assert.equal(calls, 1);
   assert.equal(await ensureCalendarSeeded({ shopId: "t", isAdmin: true, seedFn: async () => ({ error: { message: "x" } }), storage }), false);
-  assert.equal(mem.has("wsp-demand-calendar-seeded-v1:t"), false, "failed seed retried next time");
+  assert.equal(mem.has("wsp-demand-calendar-seeded-v2:t"), false, "failed seed retried next time");
+});
+
+test("supplier order carries a deliver-by date and flags slow stock", () => {
+  const list = [
+    { ...items[0], expected_arrival: "2027-01-06" },
+    { ...items[1], expected_arrival: "2026-12-23" },
+    { ...items[3], order_cases: 0, supplier_id: "s1", supplier_name: "Depot A", unit_cost: 900, expected_arrival: null },
+  ];
+  const [g] = supplierOrders(list, new Set(["a", "b", "d"]), { d: 1 });
+  assert.equal(g.deliverBy, "2026-12-23", "earliest arrival wins");
+  assert.equal(g.slowLines, 1);
+  assert.ok(g.lines.find((l) => l.productId === "d").slow);
+  assert.equal(draftPoArgs(g).args.p_expected_date, "2026-12-23");
+  const text = supplierOrderText({ shopName: "My Shop", group: g, date: "2026-12-19" });
+  assert.match(text, /Please deliver by 23 Dec 2026\./);
+  assert.match(supplierOrderHtml({ shopName: "My Shop", group: g, date: "2026-12-19" }), /Please deliver by <strong>23 Dec 2026<\/strong>/);
+  const [noDate] = supplierOrders([{ ...items[0] }], new Set(["a"]));
+  assert.equal(noDate.deliverBy, null);
+  assert.equal(draftPoArgs(noDate).args.p_expected_date, null);
+  assert.match(supplierOrderText({ group: noDate }), /confirm availability and delivery date/);
+});
+
+test("next dry day lists products that run out before reopening", () => {
+  const events = [
+    { id: "f", event_type: "FESTIVAL", start_date: "2026-12-25", end_date: "2026-12-25" },
+    { id: "d2", event_type: "DRY_DAY", title: "Republic Day", start_date: "2027-01-26", end_date: "2027-01-26", demand_level: "NORMAL" },
+    { id: "d1", event_type: "DRY_DAY", title: "Election", start_date: "2026-12-28", end_date: "2026-12-29", demand_level: "HIGH" },
+  ];
+  const list = [
+    { product_id: "x", product_name: "X", stockout_date: "2026-12-31" },
+    { product_id: "y", product_name: "Y", stockout_date: "2027-01-01" },
+    { product_id: "z", product_name: "Z", stockout_date: "2026-12-27" },
+    { product_id: "w", product_name: "W", stockout_date: null },
+  ];
+  const r = nextDryDay(events, list, "2026-12-19");
+  assert.equal(r.event.id, "d1");
+  assert.equal(r.daysAway, 9);
+  assert.deepEqual(r.atRisk.map((i) => i.product_id), ["z", "x"], "until 2 days after the last dry day");
+  assert.equal(nextDryDay([], list, "2026-12-19"), null);
+  assert.equal(addDays("2026-12-31", 1), "2027-01-01");
+  assert.match(rushLabel("HIGH"), /Big rush/);
+  assert.match(rushLabel(undefined), /Usual/);
+});
+
+test("planner alerts for the bell", () => {
+  const plan = { generated_on: "2026-12-19",
+    items: [{ product_name: "A", bucket: "ORDER_NOW" }, { product_name: "B", bucket: "ORDER_NOW" }, { product_name: "C", bucket: "ORDER_7D" }, { product_name: "D", bucket: "OK" }],
+    owner_questions: [
+      { id: "q1", title: "Christmas", days_away: 6, suggested_level: "HIGH", suggestion_ratio: 1.8, suggestion_title: "Christmas", suggestion_year: 2025 },
+      { id: "q2", title: "Holi", days_away: 40 },
+    ] };
+  const a = purchasePlanAlerts(plan);
+  assert.deepEqual(a.map((x) => x.severity), ["HIGH", "MEDIUM", "MEDIUM"]);
+  assert.match(a[0].title, /Order today: 2 products/);
+  assert.equal(a[0].detail, "A, B");
+  assert.ok(a.every((x) => x.path === "/purchasing/planner" && x.id));
+  assert.match(a[2].detail, /In 2025, Christmas sold 1\.8× a normal day\./);
+  assert.deepEqual(purchasePlanAlerts(null), []);
+  assert.equal(suggestionText({ title: "x" }), "");
+});
+
+test("V2 wiring and migration safety", () => {
+  const page = read("../src/pages/PurchasePlanner.jsx");
+  const card = read("../src/components/SmartPurchaseAssistant.jsx");
+  const bell = read("../src/components/ShopAlertCenter.jsx");
+  assert.ok(page.includes("purchase_forecast_accuracy_v2"));
+  assert.ok(page.includes("p_id: eventForm.id || null"), "events can be edited");
+  assert.ok(page.includes('params.get("add") === "dry"'));
+  assert.ok(card.includes("/purchasing/planner?add=dry"));
+  assert.ok(card.includes("suggested_level"));
+  assert.ok(bell.includes("purchasePlanAlerts(plan.data)"));
+  const sql = read("../supabase/migrations/20261219090000_predictive_purchase_planning_v2.sql");
+  assert.ok(!/\bdrop\s+(table|column|function)\b/i.test(sql), "no drops");
+  assert.ok(!/\bdelete\s+from\b/i.test(sql), "no deletes");
+  assert.match(sql, /revoke all on table public\.purchase_forecast_snapshots from public, anon, authenticated/);
+  assert.match(sql, /revoke all on function public\.purchase_plan_core_v2\(uuid,integer\) from public, anon, authenticated/);
+  assert.match(sql, /rr\.status='APPROVED'/);
+  assert.match(sql, /cron\.schedule\('wsp-purchase-forecast-snapshot','20 18 \* \* \*'/);
 });

@@ -18,6 +18,8 @@ create table public.purchase_orders(id uuid primary key default gen_random_uuid(
 create table public.purchase_order_items(id uuid primary key default gen_random_uuid(), shop_id uuid not null, purchase_order_id uuid not null references public.purchase_orders(id), product_id uuid not null, ordered_quantity integer not null, received_quantity integer not null default 0);
 create table public.purchases(id uuid primary key default gen_random_uuid(), shop_id uuid not null, supplier_id uuid, invoice_date date not null, purchase_order_id uuid);
 create table public.purchase_items(id uuid primary key default gen_random_uuid(), purchase_id uuid not null references public.purchases(id), product_id uuid not null, purchase_price numeric not null, landed_unit_cost numeric);
+create table public.sale_return_requests(id uuid primary key default gen_random_uuid(), shop_id uuid not null, sale_id uuid, status text not null default 'PENDING', created_at timestamptz not null default now(), reviewed_at timestamptz);
+create table public.sale_return_items(id uuid primary key default gen_random_uuid(), shop_id uuid not null, return_request_id uuid not null references public.sale_return_requests(id), product_id uuid not null, quantity integer not null);
 create table public.audit_log(id bigserial primary key, shop_id uuid, action text, entity_id text, meta jsonb);
 create function public.assert_shop_access() returns uuid language sql stable as $$select current_setting('wsp.test_shop')::uuid$$;
 create function public.current_user_role() returns text language sql stable as $$select nullif(current_setting('wsp.test_role',true),'')$$;

@@ -23,6 +23,17 @@ export const EVENT_TYPES = Object.freeze([
   { value: "FESTIVAL", label: "Festival" },
   { value: "LOCAL_EVENT", label: "Local event" },
 ]);
+// For a dry day the stored level is the rush on the day before (shop setting × this).
+export const DRY_RUSH = Object.freeze([
+  { value: "NORMAL", label: "Usual rush the day before", short: "usual rush" },
+  { value: "MODERATE", label: "More rush (+25%)", short: "more rush (+25%)" },
+  { value: "HIGH", label: "Big rush (+60%), e.g. election", short: "big rush (+60%)" },
+  { value: "LOWER", label: "No extra rush", short: "no extra rush" },
+]);
+export function rushLabel(level, short = false) {
+  const r = DRY_RUSH.find((l) => l.value === level) || DRY_RUSH[0];
+  return short ? r.short : r.label;
+}
 export function levelLabel(level) {
   if (level === "UNKNOWN") return "Not answered";
   return DEMAND_LEVELS.find((l) => l.value === level)?.label || level || "";
@@ -62,7 +73,7 @@ export function daysLeftText(item) {
 // Returns true when it ran. seedFn calls seed_demand_calendar_v1; storage defaults to localStorage.
 export async function ensureCalendarSeeded({ shopId, isAdmin, hasEvents, seedFn, storage = globalThis.localStorage }) {
   if (!isAdmin || !shopId || hasEvents || typeof seedFn !== "function") return false;
-  const key = `wsp-demand-calendar-seeded-v1:${shopId}`;
+  const key = `wsp-demand-calendar-seeded-v2:${shopId}`;
   try { if (storage?.getItem(key)) return false; } catch { /* private mode */ }
   const { error } = await seedFn();
   if (error) return false;
@@ -96,13 +107,17 @@ export function supplierOrders(items, selected, quantities = {}) {
     if (cases <= 0) continue;
     const key = it.supplier_id || "NONE";
     if (!groups.has(key)) {
-      groups.set(key, { supplierId: it.supplier_id || null, supplierName: it.supplier_name || "No supplier yet", mobile: it.supplier_mobile || "", lines: [], total: 0, missingCost: 0 });
+      groups.set(key, { supplierId: it.supplier_id || null, supplierName: it.supplier_name || "No supplier yet", mobile: it.supplier_mobile || "", lines: [], total: 0, missingCost: 0, deliverBy: null, slowLines: 0 });
     }
     const g = groups.get(key);
     const upc = Math.max(1, Number(it.units_per_case) || 1);
     const units = cases * upc;
     const cost = it.unit_cost == null ? null : Number(it.unit_cost);
-    g.lines.push({ productId: it.product_id, name: it.product_name, sizeMl: it.size_ml, cases, upc, units, unitCost: cost, lineTotal: cost == null ? null : cost * units });
+    g.lines.push({ productId: it.product_id, name: it.product_name, sizeMl: it.size_ml, cases, upc, units, unitCost: cost, lineTotal: cost == null ? null : cost * units, slow: it.bucket === "AVOID" });
+    if (it.bucket === "AVOID") g.slowLines += 1;
+    // Deliver by the earliest date any line needs to arrive.
+    const need = /^\d{4}-\d{2}-\d{2}/.test(String(it.expected_arrival || "")) ? String(it.expected_arrival).slice(0, 10) : null;
+    if (need && (!g.deliverBy || need < g.deliverBy)) g.deliverBy = need;
     if (cost == null) g.missingCost += 1; else g.total += cost * units;
   }
   return [...groups.values()].sort((a, b) => (a.supplierId ? 0 : 1) - (b.supplierId ? 0 : 1) || a.supplierName.localeCompare(b.supplierName));
@@ -116,7 +131,7 @@ export function draftPoArgs(group, notes = "Predictive purchase plan") {
     args: {
       p_supplier_id: group.supplierId,
       p_items: group.lines.map((l) => ({ product_id: l.productId, quantity: l.units, purchase_price: l.unitCost ?? 0 })),
-      p_expected_date: null,
+      p_expected_date: group.deliverBy || null,
       p_notes: notes,
     },
   };
@@ -133,7 +148,8 @@ export function supplierOrderText({ shopName, group, date }) {
     ...lines,
     "",
     `Total: ${group.lines.reduce((s, l) => s + l.cases, 0)} cases`,
-    "Please confirm availability and delivery date.",
+    group.deliverBy ? `Please deliver by ${shortDate(group.deliverBy, true)}.` : null,
+    group.deliverBy ? "Please confirm availability." : "Please confirm availability and delivery date.",
   ].filter((x) => x !== null).join("\n");
 }
 
@@ -169,7 +185,71 @@ th{font-size:12px;text-transform:uppercase;color:#68575b}td:nth-child(n+3),th:nt
 <p><strong>To: ${esc(group.supplierName)}</strong>${group.mobile ? `<br><span class="meta">${esc(group.mobile)}</span>` : ""}</p>
 <table><thead><tr><th>#</th><th>Product</th><th>Cases</th><th>Bottles</th>${showCost ? "<th>Unit cost</th><th>Amount</th>" : ""}</tr></thead><tbody>${rows}
 <tr class="total"><td></td><td>Total</td><td>${esc(group.lines.reduce((s, l) => s + l.cases, 0))}</td><td>${esc(group.lines.reduce((s, l) => s + l.units, 0))}</td>${showCost ? `<td></td><td>${esc(money(group.total))}${group.missingCost ? " + items without cost" : ""}</td>` : ""}</tr></tbody></table>
-<p class="meta">Please confirm availability and delivery date.</p>
+<p class="meta">${group.deliverBy ? `Please deliver by <strong>${esc(shortDate(group.deliverBy, true))}</strong>. Please confirm availability.` : "Please confirm availability and delivery date."}</p>
 <div class="sign"><span>Prepared by</span><span>Supplier acknowledgement</span></div>
 <p><button onclick="window.print()">Print</button></p></body></html>`;
+}
+
+// The next dry day and the products that will run out before the shop reopens.
+export function nextDryDay(events, items, today) {
+  const t = String(today || "").slice(0, 10);
+  const dry = (Array.isArray(events) ? events : [])
+    .filter((e) => e.event_type === "DRY_DAY" && String(e.end_date || e.start_date) >= t)
+    .sort((a, b) => String(a.start_date).localeCompare(String(b.start_date)))[0];
+  if (!dry) return null;
+  const end = String(dry.end_date || dry.start_date).slice(0, 10);
+  const atRisk = (Array.isArray(items) ? items : [])
+    .filter((it) => it.stockout_date && String(it.stockout_date).slice(0, 10) <= addDays(end, 2))
+    .sort((a, b) => String(a.stockout_date).localeCompare(String(b.stockout_date)));
+  return { event: dry, daysAway: diffDays(t, String(dry.start_date).slice(0, 10)), atRisk };
+}
+
+export function addDays(iso, n) {
+  const m = String(iso || "").match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (!m) return "";
+  const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]) + n));
+  return d.toISOString().slice(0, 10);
+}
+
+function diffDays(a, b) {
+  const pa = Date.parse(`${a}T00:00:00Z`), pb = Date.parse(`${b}T00:00:00Z`);
+  return Number.isFinite(pa) && Number.isFinite(pb) ? Math.round((pb - pa) / 86400000) : null;
+}
+
+// "Last time: 3.0× normal sales" -> suggested answer for a festival question.
+export function suggestionText(q) {
+  if (!q?.suggested_level || q.suggestion_ratio == null) return "";
+  const r = Number(q.suggestion_ratio);
+  return `In ${q.suggestion_year || "the past"}, ${q.suggestion_title || "this"} sold ${r.toFixed(1)}× a normal day.`;
+}
+
+// Bell alerts from the plan: urgent orders, orders due this week, unanswered festivals within 10 days.
+export function purchasePlanAlerts(plan) {
+  if (!plan || typeof plan !== "object") return [];
+  const items = Array.isArray(plan.items) ? plan.items : [];
+  const out = [];
+  const now = items.filter((it) => it.bucket === "ORDER_NOW");
+  const soon = items.filter((it) => it.bucket === "ORDER_7D");
+  if (now.length) out.push({
+    id: `plan-now-${plan.generated_on}-${now.length}`, severity: "HIGH", kind: "PURCHASE_PLAN",
+    title: `Order today: ${now.length} product${now.length === 1 ? "" : "s"}`,
+    detail: now.slice(0, 3).map((it) => it.product_name).join(", ") + (now.length > 3 ? ` and ${now.length - 3} more` : ""),
+    path: "/purchasing/planner",
+  });
+  if (soon.length) out.push({
+    id: `plan-7d-${plan.generated_on}-${soon.length}`, severity: "MEDIUM", kind: "PURCHASE_PLAN",
+    title: `Order this week: ${soon.length} product${soon.length === 1 ? "" : "s"}`,
+    detail: soon.slice(0, 3).map((it) => it.product_name).join(", ") + (soon.length > 3 ? ` and ${soon.length - 3} more` : ""),
+    path: "/purchasing/planner",
+  });
+  for (const q of Array.isArray(plan.owner_questions) ? plan.owner_questions : []) {
+    if (Number(q.days_away) > 10) continue;
+    out.push({
+      id: `plan-q-${q.id}`, severity: "MEDIUM", kind: "PURCHASE_PLAN",
+      title: `${q.title} in ${Number(q.days_away) <= 0 ? "0 days" : `${q.days_away} day${Number(q.days_away) === 1 ? "" : "s"}`}: expected demand?`,
+      detail: suggestionText(q) || "Tell the planner if you expect more customers, so orders are sized right.",
+      path: "/purchasing/planner",
+    });
+  }
+  return out;
 }

@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { CalendarDays, ClipboardCopy, FileText, Mail, MessageCircle, Printer, RefreshCw } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
+import { CalendarDays, CalendarPlus, ClipboardCopy, FileText, Gauge, Mail, MessageCircle, Printer, RefreshCw } from "lucide-react";
 import { supabase } from "../lib/supabase";
 import { useAuth } from "../context/AuthContext";
 import PageHeader from "../components/ui/PageHeader";
@@ -7,7 +8,7 @@ import EmptyState from "../components/ui/EmptyState";
 import LoadingState from "../components/ui/LoadingState";
 import { OwnerQuestions } from "../components/SmartPurchaseAssistant";
 import {
-  BUCKET_LABELS, DEMAND_LEVELS, ensureCalendarSeeded, noRecentSales, EVENT_TYPES, ORDERABLE, daysLeftText, draftPoArgs, filterItems, levelLabel,
+  BUCKET_LABELS, DEMAND_LEVELS, DRY_RUSH, ensureCalendarSeeded, nextDryDay, rushLabel, noRecentSales, EVENT_TYPES, ORDERABLE, daysLeftText, draftPoArgs, filterItems, levelLabel,
   emailLink, money, orderWhen, shortDate, supplierOrderHtml, supplierOrderText, supplierOrders, whatsappLink,
 } from "../lib/purchasePlan";
 
@@ -15,7 +16,8 @@ const FILTERS = [
   ["TO_ORDER", "To order"], ["ORDER_NOW", "Order now"], ["ORDER_7D", "Within 7 days"], ["ORDER_14D", "Within 14 days"],
   ["LATER", "Later"], ["AVOID", "Avoid buying"], ["ALL", "All products"],
 ];
-const emptyEvent = () => ({ title: "", type: "DRY_DAY", start: "", end: "", level: "UNKNOWN", notes: "" });
+const emptyEvent = () => ({ id: null, title: "", type: "DRY_DAY", start: "", end: "", level: "UNKNOWN", notes: "" });
+const emptyDry = () => ({ open: false, title: "Dry day", date: "", level: "NORMAL" });
 
 export default function PurchasePlanner() {
   const { profile } = useAuth();
@@ -33,6 +35,10 @@ export default function PurchasePlanner() {
   const [cases, setCases] = useState({});
   const [eventForm, setEventForm] = useState(emptyEvent);
   const [showSettings, setShowSettings] = useState(false);
+  const [quickDry, setQuickDry] = useState(emptyDry);
+  const [accuracy, setAccuracy] = useState(null);
+  const [params, setParams] = useSearchParams();
+  const eventFormRef = useRef(null);
 
   const say = (ok, text) => setMessage({ ok, text });
 
@@ -45,11 +51,12 @@ export default function PurchasePlanner() {
         if ((existing.data || []).length) return { error: null };
         return supabase.rpc("seed_demand_calendar_v1");
       } });
-    const [p, e, s, st] = await Promise.all([
+    const [p, e, s, st, acc] = await Promise.all([
       supabase.rpc("predictive_purchase_plan_v1", { p_horizon_days: 90 }),
       supabase.rpc("demand_events_v1", { p_from: null, p_to: null }),
       supabase.from("suppliers").select("id,supplier_name,lead_time_days,active,email,mobile").order("supplier_name"),
       supabase.rpc("purchase_plan_settings_v1"),
+      supabase.rpc("purchase_forecast_accuracy_v2", { p_days: 28 }),
     ]);
     setLoading(false);
     if (p.error) { say(false, "Unable to build the purchase plan. " + (p.error.message || "")); return; }
@@ -57,17 +64,26 @@ export default function PurchasePlanner() {
     if (!e.error) setEvents(e.data || []);
     if (!s.error) setSuppliers((s.data || []).filter((x) => x.active !== false));
     if (!st.error) setSettings(st.data || null);
+    setAccuracy(acc.error ? null : acc.data || null);
     const items = Array.isArray(p.data?.items) ? p.data.items : [];
     setSelected(new Set(items.filter((it) => ORDERABLE.includes(it.bucket) && Number(it.order_cases) > 0).map((it) => it.product_id)));
     setCases({});
   }, [isAdmin, profile?.shop_id]);
 
   useEffect(() => { void load(); }, [load]);
+  // Owner Center "+ Dry day" opens the quick form here.
+  useEffect(() => {
+    if (params.get("add") === "dry" && isAdmin) {
+      setQuickDry((q) => ({ ...q, open: true }));
+      const next = new URLSearchParams(params); next.delete("add"); setParams(next, { replace: true });
+    }
+  }, [params, setParams, isAdmin]);
 
   const items = useMemo(() => (Array.isArray(plan?.items) ? plan.items : []), [plan]);
   const visible = useMemo(() => filterItems(items, filter, query), [items, filter, query]);
   const orders = useMemo(() => supplierOrders(items, selected, cases), [items, selected, cases]);
   const summary = plan?.summary || {};
+  const dry = useMemo(() => nextDryDay(events, items, plan?.generated_on), [events, items, plan?.generated_on]);
 
   async function run(call, okText, failText) {
     if (busy) return false;
@@ -125,12 +141,39 @@ export default function PurchasePlanner() {
 
   async function saveEvent(e) {
     e.preventDefault();
+    const isDry = eventForm.type === "DRY_DAY";
+    const level = isDry ? (DRY_RUSH.some((r) => r.value === eventForm.level) ? eventForm.level : "NORMAL") : eventForm.level;
     const ok = await run(() => supabase.rpc("save_demand_event_v1", {
-      p_id: null, p_title: eventForm.title, p_event_type: eventForm.type, p_start_date: eventForm.start,
-      p_end_date: eventForm.end || eventForm.start, p_demand_level: eventForm.type === "DRY_DAY" ? "NORMAL" : eventForm.level,
+      p_id: eventForm.id || null, p_title: eventForm.title, p_event_type: eventForm.type, p_start_date: eventForm.start,
+      p_end_date: eventForm.end || eventForm.start, p_demand_level: level,
       p_notes: eventForm.notes || null,
-    }), `${eventForm.title} added to the calendar.`, "Unable to add the event.");
+    }), eventForm.id ? `${eventForm.title} updated. The plan is recalculated.` : `${eventForm.title} added to the calendar. The plan is recalculated.`,
+    eventForm.id ? "Unable to update the event." : "Unable to add the event.");
     if (ok) setEventForm(emptyEvent());
+  }
+
+  function editEvent(ev) {
+    setEventForm({ id: ev.id, title: ev.title, type: ev.event_type, start: ev.start_date, end: ev.end_date !== ev.start_date ? ev.end_date : "",
+      level: ev.demand_level || (ev.event_type === "DRY_DAY" ? "NORMAL" : "UNKNOWN"), notes: ev.notes || "" });
+    window.setTimeout(() => eventFormRef.current?.scrollIntoView({ behavior: "smooth", block: "center" }), 0);
+  }
+
+  async function saveQuickDry(e) {
+    e.preventDefault();
+    if (!quickDry.date) return;
+    const ok = await run(() => supabase.rpc("save_demand_event_v1", {
+      p_id: null, p_title: quickDry.title || "Dry day", p_event_type: "DRY_DAY", p_start_date: quickDry.date,
+      p_end_date: quickDry.date, p_demand_level: quickDry.level, p_notes: null,
+    }), `Dry day on ${shortDate(quickDry.date, true)} added. Orders now plan around it.`, "Unable to add the dry day.");
+    if (ok) setQuickDry(emptyDry());
+  }
+
+  function applyLearnedEve() {
+    const v = Number(plan?.settings?.learned_dry_eve_multiplier);
+    if (!settings || !Number.isFinite(v)) return;
+    run(() => supabase.rpc("set_purchase_plan_settings_v1", {
+      p_lead_days: settings.lead_days, p_safety_days: settings.safety_days, p_cover_days: settings.cover_days, p_dry_eve_multiplier: v,
+    }), `Day-before-dry-day sales set to ${v}× from your own sales.`, "Unable to save the setting.");
   }
 
   function deleteEvent(ev) {
@@ -166,10 +209,29 @@ export default function PurchasePlanner() {
     <PageHeader title="Purchase Planner"
       subtitle={`What to order, how much and by when. Based on ${plan?.history_days || 0} day(s) of sales, ${st.lead_days ?? 4}-day delivery, ${st.safety_days ?? 2} safety day(s) and ${st.cover_days ?? 14} days of cover per order.`}
       tier="PRO"
-      actions={<button type="button" className="secondary-button" onClick={load} disabled={loading || busy}><RefreshCw size={15}/> Refresh</button>}/>
+      actions={<div className="button-row">
+        {isAdmin ? <button type="button" className="secondary-button" onClick={() => setQuickDry((q) => ({ ...q, open: !q.open }))} aria-expanded={quickDry.open}><CalendarPlus size={15}/> Dry day</button> : null}
+        <button type="button" className="secondary-button" onClick={load} disabled={loading || busy}><RefreshCw size={15}/> Refresh</button></div>}/>
+    {quickDry.open && isAdmin ? <form className="panel settings-fields plan-quick-dry" onSubmit={saveQuickDry}>
+      <strong><CalendarPlus size={16}/> Add a dry day</strong>
+      <label>Date<input type="date" required autoFocus value={quickDry.date} min={plan?.generated_on || undefined} onChange={(e) => setQuickDry({ ...quickDry, date: e.target.value })}/></label>
+      <label>Name<input maxLength={80} value={quickDry.title} onChange={(e) => setQuickDry({ ...quickDry, title: e.target.value })} placeholder="e.g. Election"/></label>
+      <label>Day before<select value={quickDry.level} onChange={(e) => setQuickDry({ ...quickDry, level: e.target.value })}>
+        {DRY_RUSH.map((r) => <option key={r.value} value={r.value}>{r.label}</option>)}</select></label>
+      <div className="button-row"><button className="primary-button" disabled={busy || !quickDry.date}>Add dry day</button>
+        <button type="button" className="secondary-button" onClick={() => setQuickDry(emptyDry())}>Cancel</button></div>
+    </form> : null}
     {message.text ? <div className={message.ok ? "purchase-message" : "purchase-message error"} role="status">{message.text}</div> : null}
     {noRecentSales(items) ? <div className="purchase-message" role="status">No sales were billed in the last 30 days, so every product shows as not selling and there is nothing to forecast yet. Bill through POS and the plan fills in automatically.</div> : null}
     {!noRecentSales(items) && Number(plan?.history_days || 0) < 21 ? <div className="purchase-message" role="status">Sales history is short ({plan?.history_days || 0} days), so forecasts are rough. They improve automatically as you bill.</div> : null}
+
+    {dry && dry.daysAway != null && dry.daysAway <= 21 ? <div className="plan-dry-banner" role="status">
+      <CalendarDays size={18}/>
+      <div><strong>{dry.event.title}: {dry.daysAway <= 0 ? "today" : dry.daysAway === 1 ? "tomorrow" : `in ${dry.daysAway} days`} ({shortDate(dry.event.start_date)})</strong>
+        <span>Shop closed. The day before is planned with {rushLabel(dry.event.demand_level, true)}.{" "}
+          {dry.atRisk.length ? `${dry.atRisk.length} product${dry.atRisk.length === 1 ? " runs" : "s run"} out before you reopen: ${dry.atRisk.slice(0, 4).map((it) => it.product_name).join(", ")}${dry.atRisk.length > 4 ? "…" : ""}. See them in the table below.` : "Your stock covers it."}</span></div>
+      {isAdmin ? <button type="button" className="text-button" onClick={() => editEvent(dry.event)}>Change</button> : null}
+    </div> : null}
 
     <div className="plan-tiles">
       {[["ORDER_NOW", summary.order_now, "plan-tile-urgent"], ["ORDER_7D", summary.order_7d, "plan-tile-soon"], ["ORDER_14D", summary.order_14d, "plan-tile-later"], ["AVOID", summary.avoid, "plan-tile-avoid"]].map(([key, count, cls]) =>
@@ -194,7 +256,7 @@ export default function PurchasePlanner() {
       <div className="table-wrap"><table className="data-table plan-table">
         <thead><tr><th aria-label="Add to order"></th><th>Product</th><th>In stock</th><th>Sells / day</th><th>Lasts</th><th>Runs out</th><th>Order</th><th>Cases</th><th>Supplier</th><th>Est. cost</th><th>Why</th></tr></thead>
         <tbody>{visible.map((it) => {
-          const orderable = ORDERABLE.includes(it.bucket) || it.bucket === "LATER";
+          const orderable = true;
           return <tr key={it.product_id} className={`plan-row plan-${String(it.bucket).toLowerCase()}`}>
             <td>{orderable ? <input type="checkbox" aria-label={`Add ${it.product_name} to order`} checked={selected.has(it.product_id)} onChange={() => toggle(it.product_id)}/> : null}</td>
             <td><strong>{it.product_name}</strong>{it.size_ml ? <small className="muted-text"> {it.size_ml}ml</small> : null}
@@ -205,7 +267,8 @@ export default function PurchasePlanner() {
             <td>{it.stockout_date ? shortDate(it.stockout_date) : "—"}</td>
             <td><span className={`plan-badge plan-badge-${String(it.bucket).toLowerCase()}`}>{ORDERABLE.includes(it.bucket) ? orderWhen(it) : BUCKET_LABELS[it.bucket]}</span></td>
             <td>{orderable ? <input className="plan-cases" type="number" min="0" step="1" aria-label={`Cases of ${it.product_name}`}
-              value={cases[it.product_id] ?? it.order_cases ?? 0} onChange={(e) => setCases((c) => ({ ...c, [it.product_id]: e.target.value }))}/> : "—"}
+              value={cases[it.product_id] ?? it.order_cases ?? 0} onChange={(e) => { const v = e.target.value; setCases((c) => ({ ...c, [it.product_id]: v }));
+                if (Number(v) > 0 && !selected.has(it.product_id)) toggle(it.product_id); }}/> : "—"}
               {orderable ? <small className="muted-text"> ×{it.units_per_case}</small> : null}</td>
             <td>{it.supplier_name || <span className="muted-text">Not set</span>}{it.lead_days ? <small className="muted-text"> · {it.lead_days}d</small> : null}</td>
             <td>{it.bucket === "AVOID" ? (it.blocked_value != null ? <small>{money(it.blocked_value)} held</small> : "—") : (it.estimated_cost != null ? money(it.estimated_cost) : "—")}</td>
@@ -216,13 +279,15 @@ export default function PurchasePlanner() {
     </section>
 
     <section className="panel">
-      <div className="section-row"><h3><FileText size={17}/> Purchase orders to send</h3><small className="muted-text">Ticked products, grouped by supplier. Edit cases in the table above.</small></div>
+      <div className="section-row"><h3><FileText size={17}/> Purchase orders to send</h3><small className="muted-text">Ticked products, grouped by supplier. Change cases or tick any product in the table above.</small></div>
       {orders.length === 0 ? <p className="muted-text">Tick products in the table to build supplier orders.</p> : orders.map((g) =>
         <div className="plan-po" key={g.supplierId || "none"}>
           <div className="section-row"><strong>{g.supplierName}{g.mobile ? <small className="muted-text"> · {g.mobile}</small> : null}</strong>
             <span>{g.lines.reduce((s, l) => s + l.cases, 0)} cases · {money(g.total)}{g.missingCost ? ` + ${g.missingCost} without cost` : ""}</span></div>
+          {g.deliverBy ? <p className="muted-text">Deliver by <strong>{shortDate(g.deliverBy, true)}</strong>. This date goes in the message and the draft PO.</p> : null}
+          {g.slowLines ? <p className="plan-warning">{g.slowLines} product{g.slowLines === 1 ? " is" : "s are"} slow-moving with plenty of stock. Only order if you are sure.</p> : null}
           <table className="data-table compact"><thead><tr><th>Product</th><th>Cases</th><th>Bottles</th><th>Unit cost</th><th>Amount</th></tr></thead>
-            <tbody>{g.lines.map((l) => <tr key={l.productId}><td>{l.name}{l.sizeMl ? ` ${l.sizeMl}ml` : ""}</td><td>{l.cases}</td><td>{l.units}</td>
+            <tbody>{g.lines.map((l) => <tr key={l.productId}><td>{l.name}{l.sizeMl ? ` ${l.sizeMl}ml` : ""}{l.slow ? <small className="plan-low-confidence"> · slow</small> : null}</td><td>{l.cases}</td><td>{l.units}</td>
               <td>{l.unitCost == null ? "—" : money(l.unitCost)}</td><td>{l.lineTotal == null ? "—" : money(l.lineTotal)}</td></tr>)}</tbody></table>
           <div className="button-row">
             <button type="button" className="primary-button" disabled={busy || !g.supplierId} onClick={() => createPo(g)}>Create draft PO</button>
@@ -245,18 +310,23 @@ export default function PurchasePlanner() {
           <tbody>{events.map((ev) => <tr key={ev.id}>
             <td>{shortDate(ev.start_date, true)}{ev.end_date !== ev.start_date ? ` – ${shortDate(ev.end_date)}` : ""}</td>
             <td>{ev.title}{ev.event_type === "DRY_DAY" ? <span className="plan-badge plan-badge-dry"> Dry day</span> : null}{ev.notes ? <small className="muted-text"> · {ev.notes}</small> : null}</td>
-            <td>{ev.event_type === "DRY_DAY" ? "Closed" : levelLabel(ev.demand_level)}</td>
-            <td>{isAdmin ? <button type="button" className="text-button" disabled={busy} onClick={() => deleteEvent(ev)}>Remove</button> : null}</td>
+            <td>{ev.event_type === "DRY_DAY" ? `Closed · ${rushLabel(ev.demand_level, true)}` : levelLabel(ev.demand_level)}</td>
+            <td className="plan-event-actions">{isAdmin ? <><button type="button" className="text-button" disabled={busy} onClick={() => editEvent(ev)}>Edit</button>
+              <button type="button" className="text-button" disabled={busy} onClick={() => deleteEvent(ev)}>Remove</button></> : null}</td>
           </tr>)}</tbody></table>}
-        {isAdmin ? <form className="settings-fields plan-event-form" onSubmit={saveEvent}>
+        {isAdmin ? <form ref={eventFormRef} className={eventForm.id ? "settings-fields plan-event-form is-editing" : "settings-fields plan-event-form"} onSubmit={saveEvent}>
+          {eventForm.id ? <p className="plan-editing-note">Editing <strong>{eventForm.title}</strong></p> : null}
           <label>Event<input required maxLength={80} value={eventForm.title} placeholder="e.g. Municipal election" onChange={(e) => setEventForm({ ...eventForm, title: e.target.value })}/></label>
           <label>Type<select value={eventForm.type} onChange={(e) => setEventForm({ ...eventForm, type: e.target.value })}>
             {EVENT_TYPES.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}</select></label>
           <label>From<input type="date" required value={eventForm.start} onChange={(e) => setEventForm({ ...eventForm, start: e.target.value })}/></label>
           <label>To (optional)<input type="date" value={eventForm.end} min={eventForm.start || undefined} onChange={(e) => setEventForm({ ...eventForm, end: e.target.value })}/></label>
           {eventForm.type !== "DRY_DAY" ? <label>Expected demand<select value={eventForm.level} onChange={(e) => setEventForm({ ...eventForm, level: e.target.value })}>
-            <option value="UNKNOWN">Not sure (ask me later)</option>{DEMAND_LEVELS.map((l) => <option key={l.value} value={l.value}>{l.label}</option>)}</select></label> : null}
-          <div className="button-row"><button className="primary-button" disabled={busy}>Add to calendar</button></div>
+            <option value="UNKNOWN">Not sure (ask me later)</option>{DEMAND_LEVELS.map((l) => <option key={l.value} value={l.value}>{l.label}</option>)}</select></label>
+            : <label>Day before<select value={DRY_RUSH.some((r) => r.value === eventForm.level) ? eventForm.level : "NORMAL"} onChange={(e) => setEventForm({ ...eventForm, level: e.target.value })}>
+            {DRY_RUSH.map((r) => <option key={r.value} value={r.value}>{r.label}</option>)}</select></label>}
+          <div className="button-row"><button className="primary-button" disabled={busy}>{eventForm.id ? "Save changes" : "Add to calendar"}</button>
+            {eventForm.id ? <button type="button" className="secondary-button" onClick={() => setEventForm(emptyEvent())}>Cancel</button> : null}</div>
         </form> : null}
       </section>
 
@@ -275,6 +345,10 @@ export default function PurchasePlanner() {
           <li>Safety days: <strong>{st.safety_days ?? 2}</strong></li>
           <li>Each order covers: <strong>{st.cover_days ?? 14} days</strong></li>
           <li>Day before a dry day sells: <strong>{st.dry_eve_multiplier ?? 1.5}× normal</strong></li>
+          {Number(st.learned_dry_eve_samples) > 0 && st.learned_dry_eve_multiplier != null ? <li className="plan-learned">
+            Your own sales: the day before your last {st.learned_dry_eve_samples} dry day{Number(st.learned_dry_eve_samples) === 1 ? "" : "s"} sold <strong>{Number(st.learned_dry_eve_multiplier).toFixed(2)}× normal</strong>.
+            {isAdmin && Number(st.learned_dry_eve_multiplier) !== Number(st.dry_eve_multiplier) ? <> <button type="button" className="text-button" disabled={busy} onClick={applyLearnedEve}>Use this</button></> : null}
+          </li> : null}
         </ul>}
         <h4>Delivery time by supplier</h4>
         <p className="muted-text">Leave blank to use the usual delivery time, or the time learned from your received purchase orders.</p>
@@ -285,5 +359,29 @@ export default function PurchasePlanner() {
               aria-label={`Delivery days for ${s.supplier_name}`} onBlur={(e) => saveLead(s, e.target.value)}/></td></tr>)}</tbody></table>}
       </section>
     </div>
+
+    <ForecastAccuracy accuracy={accuracy}/>
   </div>;
+}
+
+function ForecastAccuracy({ accuracy }) {
+  if (!accuracy) return null;
+  const tracked = Number(accuracy.days_tracked || 0);
+  return <section className="panel plan-accuracy">
+    <div className="section-row"><h3><Gauge size={17}/> How accurate is the forecast?</h3><small className="muted-text">Last {accuracy.days_requested} days</small></div>
+    {tracked === 0 || accuracy.accuracy_pct == null ? <p className="muted-text">
+      Every night at 11:50 PM the planner saves its forecast for the next day, then checks it against what you really sold.
+      {accuracy.first_snapshot ? ` Tracking started for ${shortDate(accuracy.first_snapshot, true)}; the first score appears the day after.` : " The first score appears after the first night."}</p> : <>
+      <div className="plan-accuracy-row">
+        <div><strong>{Number(accuracy.accuracy_pct).toFixed(0)}%</strong><span>accuracy</span></div>
+        <div><strong>{Number(accuracy.bias_pct) > 0 ? "+" : ""}{Number(accuracy.bias_pct).toFixed(0)}%</strong><span>{Number(accuracy.bias_pct) > 0 ? "forecast too high" : Number(accuracy.bias_pct) < 0 ? "forecast too low" : "no bias"}</span></div>
+        <div><strong>{Number(accuracy.actual_units).toFixed(0)}</strong><span>bottles sold vs {Number(accuracy.forecast_units).toFixed(0)} forecast</span></div>
+        <div><strong>{tracked}</strong><span>day{tracked === 1 ? "" : "s"} checked</span></div>
+      </div>
+      {accuracy.worst_products?.length ? <><h4>Biggest misses</h4>
+        <table className="data-table compact"><thead><tr><th>Product</th><th>Forecast</th><th>Sold</th><th>Off by</th></tr></thead>
+          <tbody>{accuracy.worst_products.map((w) => <tr key={w.product_id}><td>{w.product_name}</td><td>{w.forecast}</td><td>{w.actual}</td><td>{w.error}</td></tr>)}</tbody></table></> : null}
+      <p className="muted-text">Accuracy is 100% minus total error over total sold, for whole-day totals per product. Small shops with few bottles per product per day often score 50–70%; what matters is that it improves and the bias stays near zero.</p>
+    </>}
+  </section>;
 }

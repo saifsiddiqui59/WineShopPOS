@@ -135,7 +135,7 @@ jobs:
             sleep 1
           done
           docker exec wsp-purchase-plan-test-db pg_isready -U postgres
-          for file in tests/sql/predictivePurchaseFixture.sql supabase/migrations/20261219070000_predictive_purchase_planning_v1.sql tests/sql/predictivePurchaseAssertions.sql; do
+          for file in tests/sql/predictivePurchaseFixture.sql supabase/migrations/20261219070000_predictive_purchase_planning_v1.sql supabase/migrations/20261219090000_predictive_purchase_planning_v2.sql tests/sql/predictivePurchaseAssertions.sql tests/sql/predictivePurchaseV2Assertions.sql; do
             docker exec -i wsp-purchase-plan-test-db psql -X -U postgres -v ON_ERROR_STOP=1 < "$file"
           done
 
