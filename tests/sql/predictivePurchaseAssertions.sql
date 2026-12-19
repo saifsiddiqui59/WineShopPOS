@@ -1,4 +1,4 @@
--- Run after predictivePurchaseFixture.sql and 20261219070000_predictive_purchase_planning_v1.sql.
+-- Run after predictivePurchaseFixture.sql, the V1 and the V2 purchase planning migrations.
 select set_config('wsp.test_shop','00000000-0000-0000-0000-0000000000a1',false), set_config('wsp.test_role','ADMIN',false);
 do $$
 declare
@@ -76,17 +76,18 @@ begin
   assert caught, 'no role blocked';
   perform set_config('wsp.test_role','ADMIN',false);
 
-  -- Calendar seed is idempotent and only adds future dates.
+  -- Calendar seed is idempotent; past dates come only from the fixed history list (V2).
   n:=(public.seed_demand_calendar_v1()->>'added')::integer;
   assert n>0, 'seeded';
   assert (public.seed_demand_calendar_v1()->>'added')::integer=0, 'seed idempotent';
-  assert not exists(select 1 from public.shop_demand_events where start_date<t), 'no past seeds';
+  assert not exists(select 1 from public.shop_demand_events e where e.start_date<t
+    and not exists(select 1 from public.purchase_calendar_history_v2() h where h.event_key=e.event_key and h.d=e.start_date)), 'no past seeds';
   assert not exists(select 1 from public.shop_demand_events where event_type='DRY_DAY' and demand_level<>'NORMAL'), 'dry level';
 
   -- ---------------- Shop B: dry day ----------------
   perform set_config('wsp.test_shop','00000000-0000-0000-0000-0000000000b1',false);
-  perform public.save_demand_event_v1(null,'Local election','DRY_DAY',t+5,t+5,'HIGH','Collector order');
-  assert (select demand_level from public.shop_demand_events where shop_id='00000000-0000-0000-0000-0000000000b1')='NORMAL', 'dry day level forced';
+  perform public.save_demand_event_v1(null,'Local election','DRY_DAY',t+5,t+5,null,'Collector order');
+  assert (select demand_level from public.shop_demand_events where shop_id='00000000-0000-0000-0000-0000000000b1')='NORMAL', 'dry day defaults to the usual rush';
   select x into it from jsonb_array_elements(public.predictive_purchase_plan_v1(90)->'items') x where x->>'product_name'='Dry Beer';
   -- 3/day, eve x1.5, dry day 0: cum d4=16.5, d5=16.5, d6=19.5, d7=22.5>20 -> out day 7 (day 6 without the calendar).
   assert (it->>'stockout_date')::date=t+7, 'dry stockout '||(it->>'stockout_date');

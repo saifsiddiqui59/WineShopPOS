@@ -7617,3 +7617,25 @@ html[data-theme="dark"] .global-phone-setup p { color:#d1d5db; }
 .spa-urgent li{display:flex;flex-wrap:wrap;gap:6px;font-size:13px}.spa-urgent span{color:var(--ws-muted)}
 .spa-dry{display:flex;align-items:center;gap:6px;font-size:13px;margin:6px 0}
 .plan-po .section-row,.smart-purchase-assistant>.section-row{display:flex;gap:12px;justify-content:space-between;align-items:baseline;flex-wrap:wrap}
+
+/* Purchase planner V2 */
+.plan-quick-dry{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;align-items:end;margin-bottom:14px}
+.plan-quick-dry>strong{display:flex;align-items:center;gap:6px;grid-column:1/-1}
+.plan-quick-dry .button-row{margin:0;display:flex;gap:8px;flex-wrap:nowrap}
+.plan-dry-banner{display:flex;gap:12px;align-items:flex-start;padding:12px 14px;margin:0 0 14px;border-radius:12px;border:1px solid color-mix(in srgb,var(--ws-gold,#d4af37) 55%,transparent);background:color-mix(in srgb,var(--ws-gold,#d4af37) 12%,transparent)}
+.plan-dry-banner>div{display:flex;flex-direction:column;gap:3px;flex:1}
+.plan-dry-banner span{font-size:13px}
+.plan-warning{font-size:13px;color:var(--ws-danger,#b42318);margin:4px 0}
+.plan-suggestion{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:13px;margin:6px 0 0}
+.plan-event-actions{white-space:nowrap}
+.plan-event-actions .text-button+.text-button{margin-left:8px}
+.plan-event-form.is-editing{outline:2px solid color-mix(in srgb,var(--ws-gold,#d4af37) 60%,transparent);outline-offset:6px;border-radius:8px}
+.plan-editing-note{width:100%;margin:0 0 4px;font-size:13px}
+.plan-learned{list-style:none;margin-top:6px;font-size:13px}
+.plan-accuracy-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px;margin:8px 0 12px}
+.plan-accuracy-row>div{display:flex;flex-direction:column;padding:10px 12px;border-radius:10px;background:color-mix(in srgb,currentColor 5%,transparent)}
+.plan-accuracy-row strong{font-size:22px}
+.plan-accuracy-row span{font-size:12px;opacity:.75}
+.spa-links{display:flex;gap:14px;align-items:center}
+.spa-links a{display:inline-flex;align-items:center;gap:4px}
+.shop-alert-tag.is-soon{color:var(--ws-gold-deep,#8d6518)}

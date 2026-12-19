@@ -4,6 +4,7 @@ import { useNavigate } from "react-router-dom";
 import { supabase } from "../lib/supabase";
 import { useAuth } from "../context/AuthContext";
 import { buildShopAlerts, pruneSeen, unseenAlerts } from "../lib/shopAlerts";
+import { purchasePlanAlerts } from "../lib/purchasePlan";
 
 const REFRESH_MS = 5 * 60 * 1000;
 
@@ -29,13 +30,14 @@ export default function ShopAlertCenter() {
   const load = useCallback(async () => {
     if (!isAdmin) return;
     lastLoad.current = Date.now();
-    const [rec, exc] = await Promise.all([
+    const [rec, exc, plan] = await Promise.all([
       supabase.rpc("owner_recommendations", { p_history_days: 30 }),
       supabase.rpc("loss_control_exceptions_v3", { p_days: 7 }),
+      supabase.rpc("predictive_purchase_plan_v1", { p_horizon_days: 60 }),
     ]);
-    if (rec.error && exc.error) { setFailed(true); return; }
+    if (rec.error && exc.error && plan.error) { setFailed(true); return; }
     setFailed(false);
-    const next = buildShopAlerts(rec.data || [], exc.data || []);
+    const next = buildShopAlerts(rec.data || [], exc.data || [], plan.error ? [] : purchasePlanAlerts(plan.data));
     setAlerts(next);
     setSeen((prev) => { const kept = pruneSeen(prev, next); writeSeen(storageKey, kept); return kept; });
   }, [isAdmin, storageKey]);
@@ -70,12 +72,12 @@ export default function ShopAlertCenter() {
       {fresh.length ? <span className="purchase-alert-count">{fresh.length > 9 ? "9+" : fresh.length}</span> : null}
     </button>
     {open ? <div className="purchase-alert-panel shop-alert-panel" role="dialog" aria-label="High-priority shop alerts">
-      <div className="shop-alert-head"><strong>High-priority alerts</strong>
+      <div className="shop-alert-head"><strong>Shop alerts</strong>
         <button type="button" className="purchase-alert-icon-button" aria-label="Close" onClick={() => setOpen(false)}><X size={16}/></button></div>
       {failed ? <p className="muted-text">Could not load alerts. They will retry automatically.</p> : null}
       {!failed && alerts.length === 0 ? <p className="muted-text">All clear. Nothing high-priority right now.</p> : null}
       <ul className="shop-alert-list">{alerts.map((a) => <li key={a.id} className={seen.includes(a.id) ? "is-seen" : ""}>
-        <button type="button" onClick={() => go(a)}><span className="shop-alert-tag">HIGH</span><strong>{a.title}</strong>{a.detail ? <small>{a.detail}</small> : null}</button>
+        <button type="button" onClick={() => go(a)}><span className={a.severity === "MEDIUM" ? "shop-alert-tag is-soon" : "shop-alert-tag"}>{a.severity === "MEDIUM" ? "SOON" : "HIGH"}</span><strong>{a.title}</strong>{a.detail ? <small>{a.detail}</small> : null}</button>
       </li>)}</ul>
       {fresh.length ? <button type="button" className="secondary-button shop-alert-seen" onClick={markAllSeen}>Mark all as seen</button> : null}
     </div> : null}
