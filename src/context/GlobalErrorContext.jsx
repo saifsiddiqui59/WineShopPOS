@@ -7,6 +7,7 @@ import {
   useState,
 } from "react";
 import GlobalErrorDialog from "../components/ui/GlobalErrorDialog";
+import { errorWhere, isOwnScriptError } from "../lib/appErrorSource.js";
 
 const GlobalErrorContext = createContext(null);
 
@@ -47,8 +48,16 @@ export function GlobalErrorProvider({ children }) {
   useEffect(() => {
     function onWindowError(event) {
       if (!event?.error && !event?.message) return;
+      const file = String(event.filename || "");
+      // Browser extensions and other sites' scripts also raise window errors. They are not
+      // WineShopPOS failures, so log them instead of showing the owner an error dialog.
+      if (!isOwnScriptError(file, event.message)) {
+        console.warn("Ignored error from outside WineShopPOS:", file || "(unknown script)", event.message);
+        return;
+      }
       showError(event.error || event.message, {
         title: "Application error",
+        details: errorWhere(file, event.lineno, event.colno),
       });
     }
 
