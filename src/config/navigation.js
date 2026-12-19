@@ -72,6 +72,7 @@ export const MODULE_TABS = {
   reports: [
     { path: "/reports", label: "Reports & Exports", roles: ["ADMIN", "MANAGER"] },
     { path: "/reports/compliance", label: "Liquor Compliance", roles: ["ADMIN", "MANAGER"] },
+    { path: "/reports/excise-register", label: "Excise Register", roles: ["ADMIN", "MANAGER"] },
   ],
   admin: [
     { path: "/admin/users", label: "Users", roles: ["ADMIN"] },
