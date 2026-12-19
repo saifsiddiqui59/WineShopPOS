@@ -16,6 +16,7 @@ import MobileBarcodeScanner from "../components/MobileBarcodeScanner";
 import { CounterFloatPanel } from "../components/CounterFloat";
 import { useCounterFloat } from "../components/useCounterFloat";
 import Receipt80mm from "../components/Receipt80mm";
+import CounterCameraSlot from "../components/vision/CounterCameraSlot";
 import { loadAuthoritativeReceipt } from "../lib/receipt";
 import {
   loadActiveCheckoutAttempt,
@@ -1285,5 +1286,6 @@ export default function POS(){
       </aside>
     </div>
     {counterFloat.portal}
+    <CounterCameraSlot shopId={profile?.shop_id}/>
   </div>
 }
