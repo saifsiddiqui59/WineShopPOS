@@ -2,7 +2,8 @@ import { useEffect, useMemo, useState } from "react";
 import { supabase } from "../lib/supabase";
 import { useAuth } from "../context/AuthContext";
 import PageHeader from "../components/ui/PageHeader";
-import { purchaseSummaryLines } from "../lib/purchasePlan";
+import { purchaseSummaryLines, telegramShareLink } from "../lib/purchasePlan";
+import { Link } from "react-router-dom";
 
 const money=new Intl.NumberFormat("en-IN",{style:"currency",currency:"INR",minimumFractionDigits:2,maximumFractionDigits:2});
 
@@ -53,8 +54,8 @@ export default function OwnerWhatsApp(){
     <div className="panel filter-bar"><button className="secondary-button" onClick={load} disabled={busy}>{busy?"Refreshing...":"Refresh Summary"}</button><button className="secondary-button" onClick={copy}>Copy Summary</button></div>
     {msg?<div className="purchase-message">{msg}</div>:null}
     <div className="settings-grid" style={{marginTop:16}}>
-      <section className="panel"><h3>Preview</h3><pre className="share-preview">{text}</pre><button className="primary-button" onClick={share}>Share with Owner</button></section>
-      <section className="panel"><h3>Privacy & Sending</h3><p>WineShopPOS does not call a WhatsApp API, does not send background alerts and does not schedule messages.</p><p>Your device opens WhatsApp or WhatsApp Web with this text. The user chooses the recipient and manually sends it.</p></section>
+      <section className="panel"><h3>Preview</h3><pre className="share-preview">{text}</pre><button className="primary-button" onClick={share}>Share with Owner</button> <button className="secondary-button" onClick={()=>window.open(telegramShareLink(text),"_blank","noopener,noreferrer")}>Share on Telegram</button></section>
+      <section className="panel"><h3>Privacy & Sending</h3><p>WineShopPOS does not call a WhatsApp API, does not send background alerts and does not schedule messages.</p><p>Your device opens WhatsApp or WhatsApp Web with this text. The user chooses the recipient and manually sends it.</p><p>Want summaries automatically? <Link to="/owner/telegram">Telegram Alerts</Link> sends shift and purchase summaries to the owner's Telegram for free.</p></section>
     </div>
   </div>
 }

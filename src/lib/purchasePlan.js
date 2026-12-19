@@ -344,3 +344,9 @@ export function dailyEmailText(setting) {
   const last = s.last_date ? ` Last: ${shortDate(s.last_date, true)}${s.last_status && s.last_status !== "SENT" ? ` (${String(s.last_status).toLowerCase()})` : ""}.` : "";
   return `Daily purchase email: on, 9 AM to the owner's email, only when something needs you.${last}`;
 }
+
+// Telegram share sheet with the text filled in. Nothing is sent by the server:
+// the user picks the chat (owner, partner or supplier) and presses send.
+export function telegramShareLink(text) {
+  return `https://t.me/share/url?url=${encodeURIComponent(String(text || ""))}`;
+}

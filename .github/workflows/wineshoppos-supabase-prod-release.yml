@@ -1,0 +1,113 @@
+name: WineShopPOS Supabase PROD release
+
+# Applies an explicit allowlist of migrations and edge functions to PROD Supabase.
+# The allowlist is supabase/prod-release/release.json; a merge to main that changes it runs this.
+# Needs the SUPABASE_ACCESS_TOKEN secret (Supabase personal access token) in the wineshoppos-deploy environment.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "supabase/prod-release/release.json"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: wineshoppos-supabase-prod-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: wineshoppos-deploy
+    env:
+      PROD_REF: uiurgplnsgmawvxhjzzp
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+    steps:
+      - name: Main only
+        run: |
+          [[ "$GITHUB_REPOSITORY" == "saifsiddiqui59/WineShopPOS" ]] || exit 10
+          [[ "$GITHUB_REF" == "refs/heads/main" ]] || exit 11
+          if [[ -z "$SUPABASE_ACCESS_TOKEN" ]]; then
+            echo "::error::Add the SUPABASE_ACCESS_TOKEN secret (supabase.com/dashboard/account/tokens) to the wineshoppos-deploy environment."
+            exit 1
+          fi
+
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+
+      - name: Apply allowlisted migrations
+        run: |
+          python3 - <<'PY'
+          import json, os, re, sys, urllib.request
+          ref = os.environ["PROD_REF"]; tok = os.environ["SUPABASE_ACCESS_TOKEN"]
+          def q(sql):
+              req = urllib.request.Request(f"https://api.supabase.com/v1/projects/{ref}/database/query",
+                  data=json.dumps({"query": sql}).encode(), method="POST",
+                  headers={"Authorization": f"Bearer {tok}", "Content-Type": "application/json"})
+              try:
+                  with urllib.request.urlopen(req, timeout=120) as r: return json.loads(r.read() or b"null")
+              except urllib.error.HTTPError as e:
+                  print(f"::error::Query failed: HTTP {e.code} {e.read().decode()[:2000]}"); sys.exit(1)
+          rel = json.load(open("supabase/prod-release/release.json"))
+          for f in rel.get("migrations", []):
+              if not re.fullmatch(r"\d{14}_[a-z0-9_]+\.sql", f): sys.exit(f"bad migration name {f}")
+              version, name = f[:14], f[15:-4]
+              done = q(f"select count(*)::int n from supabase_migrations.schema_migrations where version = '{version}'")
+              if done and done[0]["n"]:
+                  print(f"{f}: already applied, skipping"); continue
+              sql = open(f"supabase/migrations/{f}", encoding="utf-8").read()
+              q(sql)
+              q("insert into supabase_migrations.schema_migrations(version, name) values ('%s', '%s') on conflict do nothing" % (version, name))
+              print(f"{f}: applied")
+          PY
+
+      - name: Deploy allowlisted edge functions
+        run: |
+          python3 -c "import json;[print(f['name'], 'true' if f.get('verify_jwt', True) else 'false') for f in json.load(open('supabase/prod-release/release.json')).get('functions', [])]" |
+          while read -r name verify; do
+            [[ "$name" =~ ^[a-z0-9-]+$ ]] || exit 1
+            flag=""; [[ "$verify" == "false" ]] && flag="--no-verify-jwt"
+            supabase functions deploy "$name" --project-ref "$PROD_REF" $flag --use-api
+          done
+
+      - name: Post-deploy calls
+        run: |
+          python3 - <<'PY'
+          import json, os, sys, time, urllib.request
+          ref = os.environ["PROD_REF"]
+          for c in json.load(open("supabase/prod-release/release.json")).get("post_deploy", []):
+              for attempt in range(5):
+                  req = urllib.request.Request(f"https://{ref}.supabase.co/functions/v1/{c['function']}",
+                      data=json.dumps(c.get("body", {})).encode(), method="POST", headers={"Content-Type": "application/json"})
+                  try:
+                      with urllib.request.urlopen(req, timeout=60) as r: body = r.read().decode()
+                  except urllib.error.HTTPError as e: body = e.read().decode()
+                  except Exception as e: body = str(e)
+                  if c.get("expect", "") in body: print(f"{c['function']}: {body[:300]}"); break
+                  print(f"attempt {attempt+1}: {body[:300]}"); time.sleep(10)
+              else:
+                  print(f"::error::{c['function']} post-deploy call did not succeed"); sys.exit(1)
+          PY
+
+      - name: Verify
+        run: |
+          python3 - <<'PY'
+          import json, os, sys, urllib.request
+          ref = os.environ["PROD_REF"]; tok = os.environ["SUPABASE_ACCESS_TOKEN"]
+          sql = json.load(open("supabase/prod-release/release.json")).get("verify_sql")
+          if not sql: sys.exit(0)
+          req = urllib.request.Request(f"https://api.supabase.com/v1/projects/{ref}/database/query",
+              data=json.dumps({"query": sql}).encode(), method="POST",
+              headers={"Authorization": f"Bearer {tok}", "Content-Type": "application/json"})
+          with urllib.request.urlopen(req, timeout=60) as r: res = json.loads(r.read())
+          print(res)
+          if not (res and res[0].get("ok")): print("::error::Verification failed"); sys.exit(1)
+          PY

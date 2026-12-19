@@ -1,0 +1,7 @@
+{
+  "release": "telegram-owner-alerts-v1",
+  "migrations": ["20261219170000_telegram_owner_alerts_v1.sql"],
+  "functions": [{ "name": "telegram-bot", "verify_jwt": false }],
+  "post_deploy": [{ "function": "telegram-bot", "body": { "action": "setup" }, "expect": "\"ok\":true" }],
+  "verify_sql": "select to_regclass('public.notification_outbox') is not null and to_regclass('public.telegram_chats') is not null and exists (select 1 from public.telegram_runtime where function_url is not null) and (select count(*) from cron.job where jobname like 'wsp-telegram-%') = 2 as ok"
+}

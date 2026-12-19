@@ -12,6 +12,8 @@ import {
   emailLink, money, orderWhen, shortDate, supplierOrderHtml, supplierOrderText, supplierOrders, whatsappLink,
   paydayText, dailyEmailText,
 } from "../lib/purchasePlan";
+import { telegramShareLink } from "../lib/purchasePlan";
+import { Send } from "lucide-react";
 
 const FILTERS = [
   ["TO_ORDER", "To order"], ["SHORT", "Short in 14 days"], ["ORDER_NOW", "Order now"], ["ORDER_7D", "Within 7 days"], ["ORDER_14D", "Within 14 days"],
@@ -285,6 +287,7 @@ export default function PurchasePlanner() {
       <div className="section-row"><h3>Stock today vs next 14 days</h3>
         <div className="button-row">
           <button type="button" className="secondary-button" onClick={shareSummary} title="Opens WhatsApp with the summary. You choose who to send it to."><MessageCircle size={15}/> Share summary</button>
+          <button type="button" className="secondary-button" onClick={() => window.open(telegramShareLink(purchaseSummaryText({ shopName: profile?.shop_name, plan })), "_blank", "noopener,noreferrer")} title="Opens Telegram with the summary. You choose who to send it to."><Send size={15}/> Telegram</button>
           <button type="button" className="primary-button" disabled={!Number(summary.short_14d_products)} onClick={orderAllShort}>Order everything short</button></div></div>
       <div className="plan-need-row">
         <div><span>In stock today</span><strong>{Number(summary.stock_units || 0).toLocaleString("en-IN")} btl</strong><small>worth {money(summary.stock_value)} at cost</small></div>
@@ -347,6 +350,7 @@ export default function PurchasePlanner() {
           <div className="button-row">
             <button type="button" className="primary-button" disabled={busy || !g.supplierId} onClick={() => createPo(g)}>Create draft PO</button>
             <button type="button" className="secondary-button" onClick={() => shareOrder(g)}><MessageCircle size={15}/> WhatsApp</button>
+            <button type="button" className="secondary-button" onClick={() => window.open(telegramShareLink(supplierOrderText({ shopName: profile?.shop_name, group: g, date: plan?.generated_on })), "_blank", "noopener,noreferrer")} title="Opens Telegram with the order. You choose the supplier and press send."><Send size={15}/> Telegram</button>
             <button type="button" className="secondary-button" onClick={() => emailOrder(g)} title={supplierEmail(g) ? `Email ${supplierEmail(g)}` : "No email saved for this supplier; your mail app opens without a recipient"}><Mail size={15}/> Email</button>
             <button type="button" className="secondary-button" onClick={() => printOrder(g)}><Printer size={15}/> Print / PDF</button>
             <button type="button" className="secondary-button" onClick={() => copyOrder(g)}><ClipboardCopy size={15}/> Copy</button>
