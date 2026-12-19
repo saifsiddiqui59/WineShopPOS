@@ -51,7 +51,7 @@ export function GlobalErrorProvider({ children }) {
       const file = String(event.filename || "");
       // Browser extensions and other sites' scripts also raise window errors. They are not
       // WineShopPOS failures, so log them instead of showing the owner an error dialog.
-      if (!isOwnScriptError(file, event.message)) {
+      if (!isOwnScriptError(file, event.message, window.location.origin, event.error?.stack)) {
         console.warn("Ignored error from outside WineShopPOS:", file || "(unknown script)", event.message);
         return;
       }
