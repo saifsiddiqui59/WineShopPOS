@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { supabase } from "../lib/supabase";
 import { useAuth } from "../context/AuthContext";
 import PageHeader from "../components/ui/PageHeader";
+import { purchaseSummaryLines } from "../lib/purchasePlan";
 
 const money=new Intl.NumberFormat("en-IN",{style:"currency",currency:"INR",minimumFractionDigits:2,maximumFractionDigits:2});
 
@@ -10,12 +11,17 @@ export default function OwnerWhatsApp(){
   const[s,setS]=useState({});
   const[msg,setMsg]=useState("");
   const[busy,setBusy]=useState(false);
+  const[plan,setPlan]=useState(null);
 
   async function load(){
     setBusy(true);
-    const{data,error}=await supabase.rpc("owner_center_summary",{});
+    const[{data,error},pp]=await Promise.all([
+      supabase.rpc("owner_center_summary",{}),
+      supabase.rpc("predictive_purchase_plan_v1",{p_horizon_days:60}),
+    ]);
     if(error)setMsg("Unable to generate summary.");
     else{setS(data||{});setMsg("");}
+    setPlan(pp.error?null:pp.data||null);
     setBusy(false);
   }
   useEffect(()=>{void load()},[]);
@@ -35,8 +41,9 @@ export default function OwnerWhatsApp(){
     `Current FIFO Inventory Cost: ${money.format(s.inventory_cost||0)}`,
     `Cash Variance: ${money.format(s.cash_variance||0)}`,
     `Low Stock SKUs: ${s.low_stock_count||0}`,
+    ...(plan?["","Purchasing",...purchaseSummaryLines(plan)]:[]),
     "Note: Net Revenue and profit already reflect invoice discounts and approved returns.",
-  ].join("\n"),[s,profile]);
+  ].join("\n"),[s,profile,plan]);
 
   function share(){window.open(`https://wa.me/?text=${encodeURIComponent(text)}`,"_blank","noopener,noreferrer")}
   async function copy(){try{await navigator.clipboard.writeText(text);setMsg("Summary copied.");}catch{setMsg("Copy is unavailable in this browser. Use the preview text or Share with Owner.");}}

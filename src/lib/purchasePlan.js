@@ -272,3 +272,39 @@ export function shortOrder(items) {
   }
   return { selected, cases };
 }
+
+// Owner purchase summary for WhatsApp (like the end-of-shift summary). Nothing is sent automatically:
+// the device opens WhatsApp and the user picks the recipient.
+export function purchaseSummaryLines(plan) {
+  if (!plan || typeof plan !== "object") return [];
+  const s = plan.summary || {};
+  const items = Array.isArray(plan.items) ? plan.items : [];
+  const now = items.filter((it) => it.bucket === "ORDER_NOW");
+  const week = items.filter((it) => it.bucket === "ORDER_7D");
+  const dry = (Array.isArray(plan.upcoming_events) ? plan.upcoming_events : []).find((e) => e.event_type === "DRY_DAY");
+  const lines = [
+    `Stock today: ${Number(s.stock_units || 0).toLocaleString("en-IN")} btl (${money(s.stock_value)} at cost)`,
+    `Expected to sell in 14 days: ${Math.round(Number(s.need_14d_units || 0)).toLocaleString("en-IN")} btl`,
+    Number(s.short_14d_products) > 0
+      ? `Short in 14 days: ${s.short_14d_products} product(s), ${Number(s.short_14d_units || 0).toLocaleString("en-IN")} btl, ${money(s.short_14d_cost)} to buy`
+      : "Short in 14 days: none",
+    `Order today: ${now.length} · this week: ${week.length} · budget 14 days: ${money(s.budget_14d)}`,
+  ];
+  for (const it of now.slice(0, 8)) lines.push(`  • ${it.product_name}: ${it.order_cases} case(s)${it.estimated_cost != null ? `, ${money(it.estimated_cost)}` : ""}${it.supplier_name ? ` from ${it.supplier_name}` : ""}`);
+  if (now.length > 8) lines.push(`  • and ${now.length - 8} more`);
+  if (dry) lines.push(`Next dry day: ${dry.title}, ${shortDate(dry.start_date)}${dry.days_away != null ? ` (in ${dry.days_away} day${dry.days_away === 1 ? "" : "s"})` : ""}`);
+  const q = Array.isArray(plan.owner_questions) ? plan.owner_questions.length : 0;
+  if (q) lines.push(`Festival questions waiting for the owner: ${q}`);
+  if (Number(s.blocked_value) > 0) lines.push(`Money stuck in slow stock: ${money(s.blocked_value)}`);
+  return lines;
+}
+
+export function purchaseSummaryText({ shopName, plan }) {
+  return [
+    "WineShopPOS — Purchase Summary",
+    `Shop: ${shopName || "Current Shop"}`,
+    plan?.generated_on ? `Date: ${shortDate(plan.generated_on, true)}` : null,
+    ...purchaseSummaryLines(plan),
+    "Open Purchase Planner to review and approve orders.",
+  ].filter((x) => x !== null).join("\n");
+}
