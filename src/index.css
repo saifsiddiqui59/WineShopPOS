@@ -7673,3 +7673,10 @@ html[data-theme="dark"] .global-phone-setup p { color:#d1d5db; }
   .excise-table{font-size:10px}
   .print-only{display:flex!important;justify-content:space-between;margin-top:40px;font-size:12px}
 }
+
+/* Owner Center per Lovable spec: KPI cards, change line, attention tiles, single list */
+.metric-card{border-radius:18px}
+.metric-card .change-line span{color:var(--ws-muted);font-weight:400}
+.attention-metrics > div,.attention-metrics > .attention-metric-link{min-height:72px;border-radius:10px}
+.attention-metrics > .is-warning strong{color:var(--ws-warning)}
+.owner-single-list{display:grid;grid-template-columns:minmax(0,1fr)}

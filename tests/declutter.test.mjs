@@ -8,7 +8,7 @@ test("Owner Center shows one note instead of empty charts, and keeps every secti
   assert.match(src, /const hasChartData = useMemo/);
   assert.match(src, /hasChartData \? <div className="dashboard-chart-grid primary"/);
   assert.match(src, /className="owner-empty-note"/);
-  for (const keep of ["LineChartCard", "DonutChartCard", "HorizontalBarChartCard", "Business Attention", "What Should I Do Next?", "Requires Review · 30D", "quick-action-grid"]) assert.ok(src.includes(keep), keep);
+  for (const keep of ["LineChartCard", "DonutChartCard", "HorizontalBarChartCard", "Needs attention", "What Should I Do Next?", "Requires Review · 30D", "quick-action-grid"]) assert.ok(src.includes(keep), keep);
 });
 
 test("an all-zero line chart is shown as empty, not as a slope", () => {
@@ -32,4 +32,14 @@ test("top-bar titles: new pages are named and unknown pages are title-cased", ()
   const src = read("../src/components/Layout.jsx");
   assert.match(src, /payroll: "Payroll", staff: "Staff Performance"/);
   assert.match(src, /labels\[part\] \|\| titleCase\(part\)/);
+});
+
+test("Owner Center hides empty attention tiles, empty lists and baseless change lines (Lovable spec)", () => {
+  const src = read("../src/pages/OwnerCenter.jsx");
+  assert.match(src, /const hasAttention = Boolean\(/);
+  assert.match(src, /\{hasAttention \? <section className="chart-card attention-card">/);
+  assert.match(src, /\{Number\(summary\.expenses\) \? <div>/);
+  assert.match(src, /\{recommendations\.length \|\| exceptions\.length \? <div/);
+  assert.ok(!src.includes("Nothing needs action right now."));
+  assert.match(src, /if \(pct === null\) return null;/);
 });
