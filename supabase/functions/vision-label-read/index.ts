@@ -5,9 +5,11 @@
 //
 // Model is configurable (no lock-in), from edge-function secrets:
 //   VISION_LLM_PROVIDER = "gemini" (Google AI Studio key in GEMINI_API_KEY, model VISION_LLM_MODEL,
-//                          default gemini-2.5-flash-lite; a photo it cannot read is retried once
-//                          with VISION_LLM_STRONG_MODEL, default gemini-2.5-flash). Gemini is used
-//                          automatically when only GEMINI_API_KEY is set.
+//                          default gemini-3.1-flash-lite with thinking kept minimal; if Google
+//                          refuses that model the call falls back to gemini-2.5-flash-lite; a photo
+//                          it cannot read is retried once with VISION_LLM_STRONG_MODEL, default
+//                          gemini-2.5-flash, or "off"). Gemini is used automatically when only
+//                          GEMINI_API_KEY is set.
 //                       | "openai" (any OpenAI-compatible endpoint: Qwen2.5-VL on Alibaba Model Studio,
 //                          OpenRouter, DeepInfra, or a shop mini PC running Ollama/vLLM;
 //                          VISION_LLM_BASE_URL, VISION_LLM_API_KEY, VISION_LLM_MODEL)
@@ -71,22 +73,52 @@ function parseJsonText(text: string) {
   return JSON.parse(start >= 0 && end > start ? text.slice(start, end + 1) : text);
 }
 
-async function readWithGemini(base64: string, signal: AbortSignal, strong = false) {
-  const key = Deno.env.get("GEMINI_API_KEY") || "";
-  const model = strong ? (Deno.env.get("VISION_LLM_STRONG_MODEL") || "gemini-2.5-flash") : (Deno.env.get("VISION_LLM_MODEL") || "gemini-2.5-flash-lite");
+const GEMINI_DEFAULT = "gemini-3.1-flash-lite";
+const GEMINI_FALLBACK = "gemini-2.5-flash-lite";
+const GEMINI_STRONG = "gemini-2.5-flash";
+
+// Reading a label needs no long reasoning; thinking tokens are billed as output, so keep it minimal.
+function thinkingFor(model: string) {
+  if (/^gemini-3/.test(model)) return { thinkingLevel: "minimal" };
+  if (/^gemini-2\.5-flash/.test(model)) return { thinkingBudget: 0 };
+  return undefined;
+}
+
+async function callGemini(model: string, base64: string, signal: AbortSignal, withThinking = true) {
+  const thinkingConfig = withThinking ? thinkingFor(model) : undefined;
   const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
     method: "POST",
     signal,
-    headers: { "Content-Type": "application/json", "x-goog-api-key": key },
+    headers: { "Content-Type": "application/json", "x-goog-api-key": Deno.env.get("GEMINI_API_KEY") || "" },
     body: JSON.stringify({
       contents: [{ role: "user", parts: [{ inline_data: { mime_type: "image/jpeg", data: base64 } }, { text: PROMPT }] }],
-      generationConfig: { temperature: 0, maxOutputTokens: 300, responseMimeType: "application/json", responseSchema: SCHEMA },
+      generationConfig: { temperature: 0, maxOutputTokens: 600, responseMimeType: "application/json", responseSchema: SCHEMA, ...(thinkingConfig ? { thinkingConfig } : {}) },
     }),
   });
-  if (!res.ok) throw new Error(`Gemini ${res.status}: ${(await res.text()).slice(0, 200)}`);
+  if (!res.ok) {
+    const err = new Error(`Gemini ${res.status}: ${(await res.text()).slice(0, 200)}`) as Error & { status?: number };
+    err.status = res.status;
+    throw err;
+  }
   const data = await res.json();
-  const text = data?.candidates?.[0]?.content?.parts?.map((p: { text?: string }) => p.text || "").join("") || "{}";
+  const text = data?.candidates?.[0]?.content?.parts?.filter((p: { thought?: boolean }) => !p.thought).map((p: { text?: string }) => p.text || "").join("") || "{}";
   return { label: clean(parseJsonText(text)), model, usage: data?.usageMetadata || null };
+}
+
+async function readWithGemini(base64: string, signal: AbortSignal, strong = false) {
+  const model = strong ? (Deno.env.get("VISION_LLM_STRONG_MODEL") || GEMINI_STRONG) : (Deno.env.get("VISION_LLM_MODEL") || GEMINI_DEFAULT);
+  try {
+    return await callGemini(model, base64, signal);
+  } catch (e) {
+    const status = (e as { status?: number }).status || 0;
+    // 400/404: the model name or the thinking setting is not accepted (renamed or retired model).
+    if (status !== 400 && status !== 404) throw e;
+    if (status === 400 && thinkingFor(model)) {
+      try { return await callGemini(model, base64, signal, false); } catch (e2) { if (strong || model === GEMINI_FALLBACK) throw e2; }
+    }
+    if (strong || model === GEMINI_FALLBACK) throw e;
+    return await callGemini(GEMINI_FALLBACK, base64, signal);
+  }
 }
 
 async function readWithOpenAiCompatible(base64: string, signal: AbortSignal) {
