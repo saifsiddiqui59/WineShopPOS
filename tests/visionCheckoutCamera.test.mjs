@@ -66,3 +66,14 @@ test("PROD deploy publishes the camera-relay setup files the app links to", () =
   assert.match(deploy, /find dist\/assets dist\/login-brands dist\/vision-relay -type f/);
   assert.match(read("src/pages/VisionCameras.jsx"), /"\/vision-relay\/WineShopPOS_Camera_Relay_Setup\.cmd"/);
 });
+
+test("camera wall: grid sizes, route and per-device hidden list", async () => {
+  const { wallColumns } = await import("../src/lib/vision/cameraWall.js");
+  assert.deepEqual([1, 2, 4, 5, 9, 10, 16].map(wallColumns), [1, 2, 2, 3, 3, 4, 4]);
+  const app = read("src/App.jsx");
+  assert.match(app, /<Route path="hardware\/camera-wall" element=\{<VisionCameraWall\/>\}\/>/);
+  const wall = read("src/pages/VisionCameraWall.jsx");
+  assert.match(wall, /visibilitychange/, "streams stop while the window is in the background");
+  assert.match(read("src/lib/vision/cameraConfig.js"), /wallHidden: Array\.isArray\(saved\.wallHidden\)/);
+  assert.match(read("src/pages/VisionCameras.jsx"), /quality: "sub"/, "bulk DVR channels use the sub-stream");
+});

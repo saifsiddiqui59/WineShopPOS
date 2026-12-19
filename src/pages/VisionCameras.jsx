@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import "../components/vision/vision.css";
 import { Link } from "react-router-dom";
-import { Camera, Download, RefreshCw, ScanSearch, ShieldCheck, Trash2 } from "lucide-react";
+import { Camera, Download, LayoutGrid, RefreshCw, ScanSearch, ShieldCheck, Trash2 } from "lucide-react";
 import PageHeader from "../components/ui/PageHeader";
 import LiveCameraView from "../components/vision/LiveCameraView";
 import CounterZoneEditor from "../components/vision/CounterZoneEditor";
@@ -9,7 +9,8 @@ import { useAuth } from "../context/AuthContext";
 import { DEFAULT_RELAY_URL, isLoopbackRelay, loadCameraConfig, normalizeRelayUrl, saveCameraConfig } from "../lib/vision/cameraConfig";
 import { CAMERA_TEMPLATES, buildCameraSource, deleteStream, discoverOnvif, isValidStreamName, listStreams, maskSource, onvifProfiles, saveStream } from "../lib/vision/go2rtcClient";
 
-const EMPTY_CAMERA = { templateId: "hikvision", host: "", port: "", username: "admin", password: "", channel: 1, quality: "main", name: "counter", customUrl: "" };
+const EMPTY_CAMERA = { templateId: "hikvision", host: "", port: "", username: "admin", password: "", channel: 1, quality: "main", name: "counter", customUrl: "", channelCount: 4 };
+const RECORDER_TEMPLATES = ["hikvision", "cpplus", "uniview"];
 const SETUP_FILE = "/vision-relay/WineShopPOS_Camera_Relay_Setup.cmd";
 
 export default function VisionCameras() {
@@ -83,6 +84,28 @@ export default function VisionCameras() {
     }
   }
 
+  async function addAllChannels() {
+    setMessage(null);
+    const count = Math.max(1, Math.min(32, Number(camera.channelCount) || 0));
+    if (!camera.host.trim()) { setMessage({ kind: "error", text: "Enter the DVR/NVR IP address first." }); return; }
+    setBusy("bulk");
+    let saved = 0;
+    try {
+      for (let ch = 1; ch <= count; ch += 1) {
+        // Sub-stream keeps a wall of many cameras light on Wi-Fi and on the PC.
+        await saveStream(config.relayUrl, `ch${ch}`, buildCameraSource({ ...camera, channel: ch, quality: "sub" }));
+        saved += 1;
+      }
+      setMessage({ kind: "success", text: `Added ${saved} DVR/NVR channels (ch1 to ch${saved}) using the lighter sub-stream. Open the camera wall to see them all.` });
+      setCamera((c) => ({ ...c, password: "" }));
+    } catch (error) {
+      setMessage({ kind: "error", text: `Added ${saved} of ${count}. ${error.message}` });
+    } finally {
+      setBusy("");
+      await checkRelay();
+    }
+  }
+
   async function findCameras() {
     setBusy("find");
     setFound(null);
@@ -113,6 +136,7 @@ export default function VisionCameras() {
 
   return <div className="vision-page">
     <PageHeader title="Vision Checkout · Live CCTV" subtitle="Milestone 1: see your existing counter camera inside WineShopPOS. Barcode billing is unchanged and keeps working without the camera."/>
+    <div className="button-row"><Link className="primary-button vision-open-billing" to="/admin/hardware/camera-wall"><LayoutGrid size={15}/> Open camera wall</Link></div>
     {message ? <div className={`purchase-message ${message.kind}`}>{message.text}</div> : null}
 
     <div className="vision-grid">
@@ -167,6 +191,14 @@ export default function VisionCameras() {
             <button className="primary-button" disabled={busy === "add" || relay.state !== "online"}><Camera size={15}/> {busy === "add" ? "Saving…" : "Save camera to relay"}</button>
             <button type="button" className="secondary-button" disabled={busy === "find" || relay.state !== "online"} onClick={findCameras}><ScanSearch size={15}/> {busy === "find" ? "Searching Wi-Fi…" : "Find ONVIF cameras"}</button>
           </div>
+          {RECORDER_TEMPLATES.includes(camera.templateId) ? <div className="vision-bulk">
+            <strong>Cameras go into a DVR/NVR?</strong>
+            <span className="muted-text">Add every channel at once for the camera wall (named ch1, ch2…).</span>
+            <div className="vision-inline-form">
+              <label>Number of channels<input type="number" min="1" max="32" value={camera.channelCount} onChange={(e) => setCamera({ ...camera, channelCount: e.target.value })}/></label>
+              <button type="button" className="secondary-button" disabled={busy === "bulk" || relay.state !== "online"} onClick={addAllChannels}>{busy === "bulk" ? "Adding…" : "Add all channels"}</button>
+            </div>
+          </div> : null}
         </form>
         {found ? <div className="vision-found">{found.length ? found.map((f) => <button type="button" key={f.url} className="secondary-button" onClick={() => { const host = f.name.split(":")[0]; const port = f.name.split(":")[1] || ""; setCamera({ ...camera, templateId: "onvif", host, port }); }}>{f.name}<small>{f.info}</small></button>) : <p className="muted-text">No ONVIF cameras answered. Many DVRs and Wi-Fi cameras keep ONVIF off: pick the brand above and type the IP shown in the camera or DVR app instead.</p>}</div> : null}
         {relay.streams.length ? <div className="vision-stream-list"><strong>Cameras on this relay</strong>{relay.streams.map((s) => <div key={s.name} className={s.name === selected ? "active" : ""}>
