@@ -204,3 +204,20 @@ test("owner purchase summary for WhatsApp", async () => {
   assert.ok(share.includes("purchaseSummaryLines(plan)") && share.includes("predictive_purchase_plan_v1"));
   assert.ok(read("../src/pages/PurchasePlanner.jsx").includes("purchaseSummaryText({ shopName: profile?.shop_name, plan })"));
 });
+
+test("ticks and edited cases survive a refresh for the same plan date only", async () => {
+  const { saveDraft, loadDraft } = await import("../src/lib/purchasePlan.js");
+  const mem = new Map(); const storage = { getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, v) };
+  const items = [{ product_id: "a" }, { product_id: "b" }];
+  saveDraft(storage, "shop", "2026-12-19", new Set(["a", "gone"]), { a: 3, b: "2", gone: 9, bad: -1 });
+  const d = loadDraft(storage, "shop", "2026-12-19", items);
+  assert.deepEqual([...d.selected], ["a"]);
+  assert.deepEqual(d.cases, { a: 3, b: 2 });
+  assert.equal(loadDraft(storage, "shop", "2026-12-20", items), null, "a new day starts fresh");
+  assert.equal(loadDraft(storage, "other", "2026-12-19", items), null);
+  const bell = read("../src/components/ShopAlertCenter.jsx");
+  assert.match(bell, /PLAN_REFRESH_MS = 30 \* 60 \* 1000/);
+  const sql = read("../supabase/migrations/20261219130000_purchase_plan_stockout_correction.sql");
+  assert.ok(!/\bdrop\s+(table|column|function)\b/i.test(sql) && !/\bdelete\s+from\b/i.test(sql));
+  assert.match(sql, /revoke all on function public\.purchase_plan_core_v2\(uuid,integer\) from public, anon, authenticated/);
+});

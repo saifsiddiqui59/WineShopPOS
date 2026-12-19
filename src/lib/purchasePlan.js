@@ -308,3 +308,20 @@ export function purchaseSummaryText({ shopName, plan }) {
     "Open Purchase Planner to review and approve orders.",
   ].filter((x) => x !== null).join("\n");
 }
+
+// Keep the owner's ticked products and edited cases across refreshes, for the same plan date only.
+export function draftKey(shopId) { return `wsp-purchase-draft-v1:${shopId || ""}`; }
+export function saveDraft(storage, shopId, generatedOn, selected, cases) {
+  try { storage?.setItem(draftKey(shopId), JSON.stringify({ on: generatedOn, selected: [...(selected || [])], cases: cases || {} })); } catch { /* storage unavailable */ }
+}
+export function loadDraft(storage, shopId, generatedOn, items) {
+  try {
+    const d = JSON.parse(storage?.getItem(draftKey(shopId)) || "null");
+    if (!d || d.on !== generatedOn) return null;
+    const ids = new Set((Array.isArray(items) ? items : []).map((it) => it.product_id));
+    const selected = new Set((d.selected || []).filter((id) => ids.has(id)));
+    const cases = {};
+    for (const [id, c] of Object.entries(d.cases || {})) if (ids.has(id) && Number.isFinite(Number(c)) && Number(c) >= 0) cases[id] = Math.floor(Number(c));
+    return { selected, cases };
+  } catch { return null; }
+}
