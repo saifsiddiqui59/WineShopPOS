@@ -81,7 +81,14 @@ jobs:
       - name: Confirm the new timer is live
         shell: bash
         run: |
-          sleep 30
-          az functionapp function list -g "$RG" -n "$APP" --query '[].name' -o tsv | sed 's#.*/##' | tee after.txt
-          grep -qx purchase-daily-email after.txt || { echo "::error::purchase-daily-email not found after deploy"; exit 1; }
+          curl -s -m 60 -o /dev/null "https://$APP.azurewebsites.net/api/email/health" || true
+          az resource invoke-action -g "$RG" -n "$APP" --resource-type Microsoft.Web/sites --action syncfunctiontriggers -o none || true
+          found=0
+          for i in $(seq 1 12); do
+            sleep 15
+            az functionapp function list -g "$RG" -n "$APP" --query '[].name' -o tsv | sed 's#.*/##' > after.txt || true
+            if grep -qx purchase-daily-email after.txt; then found=1; break; fi
+          done
+          cat after.txt
+          [ "$found" = 1 ] || { echo "::error::purchase-daily-email not found after deploy"; exit 1; }
           curl -s -m 30 "https://$APP.azurewebsites.net/api/email/health"; echo
