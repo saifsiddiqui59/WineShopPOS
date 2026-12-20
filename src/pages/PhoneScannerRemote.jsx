@@ -202,7 +202,7 @@ export default function PhoneScannerRemote() {
       <main className="phone-scanner-page">
         <section className="phone-scanner-card phone-scanner-simple">
           <h1>Phone Scanner</h1>
-          <p>Open Operations → Phone Scanner on the PC and scan its QR code once.</p>
+          <p>Open Sell → Use Phone as Scanner on the PC and scan its QR code once.</p>
         </section>
       </main>
     );

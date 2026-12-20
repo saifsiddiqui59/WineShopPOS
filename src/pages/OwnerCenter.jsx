@@ -275,7 +275,7 @@ export default function OwnerCenter() {
 
       <div className="quick-action-grid">
         <Link className="quick-action" to="/owner/profit"><strong>Profit Intelligence</strong><span>Net revenue → FIFO COGS → expenses → operating profit</span></Link>
-        <Link className="quick-action" to="/inventory/intelligence"><strong>Inventory Health</strong><span>Dead stock, stockout risk and return-adjusted reordering</span></Link>
+        <Link className="quick-action" to="/reports/stock-health"><strong>Stock Health</strong><span>Dead stock, stockout risk and return-adjusted reordering</span></Link>
         <Link className="quick-action" to="/purchasing/planner"><strong>Purchase Planner</strong><span>What to order, how much and by when, with dry days and festivals</span></Link>
         <Link className="quick-action" to="/owner/share"><strong>Share with Owner</strong><span>Prepare a reconciled WhatsApp operating summary</span></Link>
       </div>

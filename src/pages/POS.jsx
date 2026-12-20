@@ -432,7 +432,7 @@ export default function POS(){
 
     setApprovalRequestId(data);
     setApprovalStatus("PENDING");
-    setMessage("Approval requested. Manager/Admin can review it in Operations → Approvals.");
+    setMessage("Approval requested. Manager/Admin can review it in Day & Staff → Waiting for Approval.");
   }
 
   async function refreshApproval(){

@@ -20,7 +20,7 @@ test("CSV has a date column only in daily mode, quotes text and neutralises form
   assert.match(registerCsv(rows, false).split("\r\n")[0], /^Brand,Product/);
 });
 test("Excise Register tab is wired for owner and manager and calls the register with real arguments", () => {
-  assert.match(read("../src/config/navigation.js"), /\{ path: "\/reports\/excise-register", label: "Excise Register", roles: \["ADMIN", "MANAGER"\] \}/);
+  assert.match(read("../src/config/navigation.js"), /\{ path: "\/reports\/excise-register", label: "Excise Register", roles: \["ADMIN", "MANAGER"\][^}]*\}/);
   assert.match(read("../src/App.jsx"), /<Route path="excise-register" element=\{<ExciseRegister\/>\}\/>/);
   assert.match(read("../src/pages/ExciseRegister.jsx"), /rpc\("excise_stock_register_v1", \{ p_from: from, p_to: to, p_daily: daily \}\)/);
   assert.match(read("../supabase/migrations/20261219080000_excise_stock_register_v1.sql"), /excise_stock_register_v1\(p_from date, p_to date, p_daily boolean default false\)/);

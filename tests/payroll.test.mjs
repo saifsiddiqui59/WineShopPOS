@@ -36,11 +36,15 @@ test("payslip escapes every value and shows the figures", () => {
   assert.match(html, /23,000/); assert.match(html, /November 2026/); assert.match(html, /UPI/);
 });
 
-test("payroll page is an owner-only Owner Center tab", () => {
+test("payroll page is an owner-only tab under Day & Staff", () => {
   const app = read("../src/App.jsx");
-  const ownerBlock = app.slice(app.indexOf('<Route path="owner"'), app.indexOf("</Route>", app.indexOf('<Route path="owner"')));
-  assert.match(ownerBlock, /<Route path="payroll" element=\{<OwnerPayroll\/>\}\/>/);
-  assert.match(read("../src/config/navigation.js"), /\{ path: "\/owner\/payroll", label: "Payroll", roles: \["ADMIN"\] \}/);
+  const opsStart = app.indexOf('<Route path="operations" element=');
+  const adminGate = app.indexOf('<Route element={<RequireRole roles={["ADMIN"]}/>}>', opsStart);
+  const gateBlock = app.slice(adminGate, app.indexOf("</Route>", adminGate));
+  assert.ok(opsStart > 0 && adminGate > opsStart, "Day & Staff must have an ADMIN-only gate");
+  assert.match(gateBlock, /<Route path="payroll" element=\{<OwnerPayroll\/>\}\/>/);
+  assert.match(app, /<Route path="payroll" element=\{<Navigate to="\/operations\/payroll" replace\/>\}\/>/);
+  assert.match(read("../src/config/navigation.js"), /\{ path: "\/operations\/payroll", label: "Payroll", roles: \["ADMIN"\][^}]*\}/);
 });
 
 test("page calls the payroll functions with their real argument names", () => {
