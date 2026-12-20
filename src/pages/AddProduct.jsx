@@ -166,7 +166,7 @@ export default function AddProduct() {
       );
       navigate("/purchasing/ocr");
     } else if (result.productId) {
-      navigate(`/inventory?product=${encodeURIComponent(result.productId)}&new=1`);
+      navigate(`/purchasing/receive?newProduct=${encodeURIComponent(result.productId)}`);
     } else {
       navigate("/products");
     }
@@ -191,7 +191,7 @@ export default function AddProduct() {
               ? "Create the unmatched OCR product. Saving returns to invoice review and links this line."
               : barcode
                 ? "Physically scanned barcode has been prefilled."
-                : "New products start with 0 bottles. After you save, you'll go straight to adding its stock."}
+                : "New products start with 0 bottles. After you save, you'll go to Purchases to receive its stock from the supplier invoice."}
           </p>
         </div>
         <div className="button-row">
