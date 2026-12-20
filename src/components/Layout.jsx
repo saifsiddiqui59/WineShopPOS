@@ -9,7 +9,7 @@ import UserMenu from "./UserMenu";
 import AnimatedBrand from "./AnimatedBrand";
 import SpiritualImageTile from "./SpiritualImageTile";
 import { watchThemePreference } from "../lib/theme";
-import { MAIN_MODULES } from "../config/navigation";
+import { MAIN_MODULES, menuLabelForPath } from "../config/navigation";
 import GlobalPhoneScannerHost from "./GlobalPhoneScannerHost";
 import PurchaseAlertCenter from "./PurchaseAlertCenter";
 import ShopAlertCenter from "./ShopAlertCenter";
@@ -35,6 +35,8 @@ function pageMeta(pathname) {
   // Unknown parts still read as a title ("purchase-planner" -> "Purchase Planner"), never lowercase.
   const titleCase = (part) => part.split("-").filter(Boolean).map((w) => w[0].toUpperCase() + w.slice(1)).join(" ");
   const crumbs = parts.map((part) => labels[part] || titleCase(part));
+  const exact = menuLabelForPath(`/${parts.join("/")}`);
+  if (exact && parts.length > 1) crumbs[crumbs.length - 1] = exact;
   return { title: crumbs.at(-1), crumbs };
 }
 

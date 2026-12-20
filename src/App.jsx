@@ -98,7 +98,7 @@ export default function App() {
         <Route path="account" element={<Account/>}/>
         <Route path="help" element={<Navigate to="/account?tab=about" replace/>}/>
 
-        <Route path="pos" element={module("POS & Billing", "Scan → Cart → Pay → Print. Operational distractions stay outside the cashier flow.", MODULE_TABS.pos)}>
+        <Route path="pos" element={module("POS & Billing", "Make bills, see past bills, handle returns and run your cashier shift.", MODULE_TABS.pos)}>
           <Route index element={<POS/>}/>
           <Route path="sales" element={<Sales/>}/>
           <Route path="returns" element={<Returns/>}/>
@@ -109,7 +109,7 @@ export default function App() {
         <Route path="sales/:id" element={<SaleDetails/>}/>
 
         <Route element={<RequireRole roles={["ADMIN","MANAGER"]}/>}> 
-          <Route path="products" element={module("Products", "Product master, barcode configuration and physical label printing.", MODULE_TABS.products)}>
+          <Route path="products" element={module("Products", "Your product list, prices and barcodes. Products here never change stock; bottles come in through Purchases.", MODULE_TABS.products)}>
             <Route index element={<Products/>}/>
             <Route path="new" element={<AddProduct/>}/>
             <Route path="import" element={<ShopImport/>}/>
@@ -118,7 +118,7 @@ export default function App() {
             <Route path="labels" element={<BarcodeLabels/>}/>
           </Route>
 
-          <Route path="purchasing" element={module("Purchases & Suppliers", "Receive goods, control procurement and understand supplier/purchase cost changes.", MODULE_TABS.purchasing)}>
+          <Route path="purchasing" element={module("Purchases & Suppliers", "Bring stock in from supplier invoices, decide what to order, and manage suppliers.", MODULE_TABS.purchasing)}>
             <Route index element={<Navigate to="receive" replace/>}/>
             <Route path="receive" element={<Purchases/>}/>
             <Route path="receipts/:id" element={<PurchaseDetails/>}/>
@@ -130,7 +130,7 @@ export default function App() {
             <Route path="planner" element={<PurchasePlanner/>}/>
           </Route>
 
-          <Route path="inventory" element={module("Inventory", "Current stock, physical count, inter-branch movement and inventory intelligence.", MODULE_TABS.inventory)}>
+          <Route path="inventory" element={module("Inventory", "See what is in stock, count the shelf, fix damage or missing bottles, and spot slow stock.", MODULE_TABS.inventory)}>
             <Route index element={<Inventory/>}/>
             <Route path="count" element={<StockCount/>}/>
             <Route path="transfers" element={<Transfers/>}/>
@@ -139,7 +139,7 @@ export default function App() {
           </Route>
         </Route>
 
-        <Route path="operations" element={module("Operations", "Day-to-day shifts and reliability, with management controls shown only to authorized roles.", MODULE_TABS.operations)}>
+        <Route path="operations" element={module("Operations", "Daily shop work: shifts, closing the day, expenses, approvals and customer credit.", MODULE_TABS.operations)}>
           <Route index element={<Navigate to="shifts" replace/>}/>
           <Route path="shifts" element={<Shifts/>}/>
           <Route path="offline" element={<OfflineQueue/>}/>
@@ -153,7 +153,7 @@ export default function App() {
         </Route>
 
         <Route element={<RequireRole roles={["ADMIN"]}/>}> 
-          <Route path="owner" element={module("Owner Center", "Business health, profitability, risk and recommended next actions in one place.", MODULE_TABS.owner)}>
+          <Route path="owner" element={module("Owner Center", "How the shop is doing, profit, losses, advice and staff, for the owner.", MODULE_TABS.owner)}>
             <Route index element={<OwnerCenter/>}/>
             <Route path="recommendations" element={<Recommendations/>}/>
             <Route path="share" element={<OwnerWhatsApp/>}/>
@@ -168,7 +168,7 @@ export default function App() {
         </Route>
 
         <Route element={<RequireRole roles={["ADMIN","MANAGER"]}/>}> 
-          <Route path="reports" element={module("Reports & Compliance", "Operational exports plus a safe foundation for verified liquor-compliance requirements.", MODULE_TABS.reports)}>
+          <Route path="reports" element={module("Reports & Compliance", "Download reports and the excise register.", MODULE_TABS.reports)}>
             <Route index element={<ReportsConsolidated/>}/>
             <Route path="compliance" element={<Compliance/>}/>
             <Route path="excise-register" element={<ExciseRegister/>}/>
@@ -176,7 +176,7 @@ export default function App() {
         </Route>
 
         <Route element={<RequireRole roles={["ADMIN"]}/>}> 
-          <Route path="admin" element={module("Settings & Admin", "Users, devices, backup/recovery, audit and shop administration.", MODULE_TABS.admin)}>
+          <Route path="admin" element={module("Settings & Admin", "Shop details, staff logins and permissions, devices and backups.", MODULE_TABS.admin)}>
             <Route index element={<Navigate to="users" replace/>}/>
             <Route path="users" element={<Users/>}/>
             <Route path="access" element={<AccessControl/>}/>

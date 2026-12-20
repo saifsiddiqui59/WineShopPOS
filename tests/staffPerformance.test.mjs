@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 const read = (p) => fs.readFileSync(new URL(p, import.meta.url), "utf8");
 test("Staff tab is owner-only and calls the report with its real arguments", () => {
-  assert.match(read("../src/config/navigation.js"), /\{ path: "\/owner\/staff", label: "Staff", roles: \["ADMIN"\] \}/);
+  assert.match(read("../src/config/navigation.js"), /\{ path: "\/owner\/staff", label: "Staff", roles: \["ADMIN"\][^}]*\}/);
   assert.match(read("../src/App.jsx"), /<Route path="staff" element=\{<OwnerStaff\/>\}\/>/);
   const page = read("../src/pages/OwnerStaff.jsx");
   assert.match(page, /rpc\("owner_staff_performance_v1", \{ p_from: from, p_to: to \}\)/);

@@ -40,7 +40,7 @@ test("payroll page is an owner-only Owner Center tab", () => {
   const app = read("../src/App.jsx");
   const ownerBlock = app.slice(app.indexOf('<Route path="owner"'), app.indexOf("</Route>", app.indexOf('<Route path="owner"')));
   assert.match(ownerBlock, /<Route path="payroll" element=\{<OwnerPayroll\/>\}\/>/);
-  assert.match(read("../src/config/navigation.js"), /\{ path: "\/owner\/payroll", label: "Payroll", roles: \["ADMIN"\] \}/);
+  assert.match(read("../src/config/navigation.js"), /\{ path: "\/owner\/payroll", label: "Payroll", roles: \["ADMIN"\][^}]*\}/);
 });
 
 test("page calls the payroll functions with their real argument names", () => {
