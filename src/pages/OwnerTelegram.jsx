@@ -187,6 +187,13 @@ export default function OwnerTelegram() {
     await load();
   }
 
+  async function setApprover(chat, on) {
+    if (on && !window.confirm(`${chatName(chat)} will get the code that approves AI Manager changes to stock, prices and orders. Continue?`)) return;
+    const { error } = await supabase.rpc("telegram_set_approver_v1", { p_id: chat.id, p_on: on });
+    if (error) setMsg(error.message);
+    await load();
+  }
+
   async function rename(chat) {
     const label = window.prompt("Name for this recipient:", chatName(chat));
     if (label === null) return;
@@ -216,6 +223,7 @@ export default function OwnerTelegram() {
           <label><input type="checkbox" checked={c.shift_alerts} disabled={!c.enabled} onChange={(e) => update(c, { shift_alerts: e.target.checked })}/> Shift summaries</label>
           <label><input type="checkbox" checked={c.purchase_summary} disabled={!c.enabled} onChange={(e) => update(c, { purchase_summary: e.target.checked })}/> 9 AM purchase summary</label>
         </>}
+        {c.supplier_id ? null : <label title="Gets the 6-digit code needed before AI Manager changes stock, prices, products, expenses or purchase orders"><input type="checkbox" checked={Boolean(c.approves_ai_changes)} disabled={!c.enabled} onChange={(e) => setApprover(c, e.target.checked)}/> Approves AI changes</label>}
         <button type="button" className="secondary-button" onClick={() => rename(c)}>Rename</button>
         <button type="button" className="secondary-button" onClick={() => remove(c)}>Remove</button>
       </div>

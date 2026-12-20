@@ -1,7 +1,7 @@
 {
-  "release": "telegram-recipients-v2",
-  "migrations": ["20261220050000_telegram_recipients_v2.sql"],
-  "functions": [{ "name": "telegram-bot", "verify_jwt": false }],
-  "post_deploy": [{ "function": "telegram-bot", "body": { "action": "setup" }, "expect": "\"ok\":true" }],
-  "verify_sql": "select to_regprocedure('public.telegram_create_invite_v1(text,text,text,uuid,boolean)') is not null and to_regprocedure('public.telegram_send_message_v1(uuid[],text)') is not null and to_regprocedure('public.telegram_send_supplier_order_v1(uuid,text)') is not null and to_regprocedure('public.telegram_link_chat_v2(text,bigint,text,text)') is not null and exists (select 1 from information_schema.columns where table_name = 'telegram_chats' and column_name = 'supplier_id') as ok"
+  "release": "ai-manager-approval-codes-v1",
+  "migrations": ["20261220110000_ai_manager_approval_codes_v1.sql"],
+  "functions": [],
+  "post_deploy": [],
+  "verify_sql": "select exists (select 1 from information_schema.columns where table_name = 'telegram_chats' and column_name = 'approves_ai_changes') and exists (select 1 from information_schema.columns where table_name = 'ai_pending_actions' and column_name = 'code_hash') and to_regprocedure('public.ai_confirm_action_v1(uuid,text)') is not null and to_regprocedure('public.ai_confirm_action_v1(uuid)') is null and to_regprocedure('public.telegram_set_approver_v1(uuid,boolean)') is not null as ok"
 }

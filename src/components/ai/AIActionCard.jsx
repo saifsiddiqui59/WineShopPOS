@@ -67,20 +67,33 @@ export default function AIActionCard({ action, onDone }) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState(action.resultMessage || "");
   const [result, setResult] = useState(action.result || null);
+  const [needsCode, setNeedsCode] = useState(Boolean(action.needsCode));
+  const [code, setCode] = useState("");
+  const [codeMsg, setCodeMsg] = useState(action.codeMsg || "");
 
   function finish(next, msg, res) {
     setState(next); setMessage(msg); setResult(res || null);
     onDone?.(action.action_id, { state: next, resultMessage: msg, result: res || null });
   }
 
-  async function confirm() {
+  async function confirm(withCode = null) {
     if (busy || state !== "PENDING") return;
     // Open the WhatsApp window inside the tap itself, so the browser does not block it as a pop-up.
     const waWindow = action.action_type === "SUPPLIER_MESSAGE" ? window.open("", "_blank") : null;
     setBusy(true);
     try {
-      const { data, error } = await supabase.rpc("ai_confirm_action_v1", { p_action_id: action.action_id });
+      const params = { p_action_id: action.action_id };
+      if (withCode) params.p_code = withCode;
+      const { data, error } = await supabase.rpc("ai_confirm_action_v1", params);
       if (error) throw error;
+      if (!data?.ok && data?.needs_code) {
+        waWindow?.close();
+        setNeedsCode(true);
+        setCodeMsg(data.message || "Type the code sent to your Telegram.");
+        if (withCode) setCode("");
+        onDone?.(action.action_id, { needsCode: true, codeMsg: data.message || "" });
+        return;
+      }
       if (!data?.ok) {
         waWindow?.close();
         finish(data?.status === "DONE" ? "DONE" : (data?.status === "CANCELLED" ? "CANCELLED" : "FAILED"), data?.message || "This change could not be applied.");
@@ -100,6 +113,7 @@ export default function AIActionCard({ action, onDone }) {
       } else {
         finish("DONE", "Done.", res);
       }
+      if (data.note) setMessage((m) => `${m} ${data.note}`);
     } catch (e) {
       waWindow?.close();
       finish("FAILED", e?.message || "This change could not be applied.");
@@ -121,9 +135,29 @@ export default function AIActionCard({ action, onDone }) {
       <div className="ai-action-title">{action.title}</div>
       <div className="ai-action-summary">{action.summary}</div>
       <Preview type={action.action_type} preview={action.preview}/>
-      {state === "PENDING" ? (
+      {state === "PENDING" && needsCode ? (
+        <form className="ai-action-code" onSubmit={(e) => { e.preventDefault(); if (code.trim().length === 6) confirm(code.trim()); }}>
+          <div className="ai-action-meta">{codeMsg}</div>
+          <div className="ai-action-buttons">
+            <input
+              className="ai-action-code-input"
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              maxLength={6}
+              placeholder="6-digit code"
+              value={code}
+              onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+              disabled={busy}
+              autoFocus
+            />
+            <button type="submit" className="btn btn-primary" disabled={busy || code.length !== 6}><Check size={14}/> {busy ? "Checking…" : "Apply change"}</button>
+            <button type="button" className="btn" onClick={() => confirm(null)} disabled={busy}>Send new code</button>
+            <button type="button" className="btn" onClick={cancel} disabled={busy}><X size={14}/> Cancel</button>
+          </div>
+        </form>
+      ) : state === "PENDING" ? (
         <div className="ai-action-buttons">
-          <button type="button" className="btn btn-primary" onClick={confirm} disabled={busy}>
+          <button type="button" className="btn btn-primary" onClick={() => confirm(null)} disabled={busy}>
             {action.action_type === "SUPPLIER_MESSAGE" ? <MessageCircle size={14}/> : <Check size={14}/>}
             {busy ? "Working…" : action.action_type === "SUPPLIER_MESSAGE" ? "Open in WhatsApp" : "Confirm"}
           </button>
