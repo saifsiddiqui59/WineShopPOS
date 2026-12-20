@@ -1,0 +1,84 @@
+name: WineShopPOS DEV static release
+on:
+  push:
+    branches: [dev]
+    paths:
+      - '.github/workflows/wineshoppos-dev-release.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  id-token: write
+concurrency:
+  group: wineshoppos-dev-static-release
+  cancel-in-progress: false
+jobs:
+  deploy:
+    if: github.repository == 'saifsiddiqui59/WineShopPOS' && github.ref == 'refs/heads/dev'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: wineshoppos-deploy
+    env:
+      BRANCH_NAME: dev
+      VITE_SUPABASE_URL: https://juhcypzoacauzmtzqnwd.supabase.co
+      SUPABASE_PROJECT_ID: juhcypzoacauzmtzqnwd
+      VITE_SUPABASE_ANON_KEY: sb_publishable_DhG0QdJY7ffQHa8xJNia-g_0SxrFWgI
+      VITE_AI_OWNER_ENABLED: 'false'
+      VITE_AI_API_URL: ''
+      VITE_INVOICE_API_URL: ''
+      ACCOUNT: wspv5qa3a5e8018
+      RG: wineshopPOS
+      WEB: https://wspv5qa3a5e8018.z29.web.core.windows.net/
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Build DEV only
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REF" == refs/heads/dev ]]
+          npm ci
+          npm run build
+          test -f dist/index.html
+          if grep -rFl 'uiurgplnsgmawvxhjzzp' dist/assets --include='*.js'; then
+            echo 'Unexpected PROD database reference in DEV bundle'; exit 1
+          fi
+          if grep -rFl 'wineshoppos-ai-1a61d5885c.azurewebsites.net' dist/assets --include='*.js'; then
+            echo 'Unexpected PROD AI endpoint in DEV bundle'; exit 1
+          fi
+          if grep -rFl 'wsp-v3-invoice-53b6e9a1.azurewebsites.net' dist/assets --include='*.js'; then
+            echo 'Unexpected PROD invoice endpoint in DEV bundle'; exit 1
+          fi
+          grep -rFl 'juhcypzoacauzmtzqnwd' dist/assets --include='*.js' >/dev/null
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - name: Validate existing DEV account and deploy
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REF" == refs/heads/dev && "$ACCOUNT" == wspv5qa3a5e8018 ]]
+          endpoint=$(az storage account show -g "$RG" -n "$ACCOUNT" --query primaryEndpoints.web -o tsv)
+          [[ "$endpoint" == "$WEB" ]]
+          az storage blob-service-properties update -g "$RG" --account-name "$ACCOUNT" --enable-static-website true --index-document index.html -o none
+          export AZURE_STORAGE_KEY
+          AZURE_STORAGE_KEY=$(az storage account keys list -g "$RG" -n "$ACCOUNT" --query '[0].value' -o tsv)
+          test -n "$AZURE_STORAGE_KEY"
+          echo "::add-mask::$AZURE_STORAGE_KEY"
+          az storage blob upload-batch --account-name "$ACCOUNT" --auth-mode key --destination '$web' --source dist --pattern 'assets/*' --overwrite true -o none
+          while IFS= read -r -d '' file; do
+            name="${file#dist/}"
+            case "$name" in index.html|assets/*) continue;; esac
+            az storage blob upload --account-name "$ACCOUNT" --auth-mode key --container-name '$web' --file "$file" --name "$name" --overwrite true -o none
+          done < <(find dist -type f -print0)
+          az storage blob upload --account-name "$ACCOUNT" --auth-mode key --container-name '$web' --file dist/index.html --name index.html --overwrite true --content-type text/html --content-cache-control no-cache -o none
+          unset AZURE_STORAGE_KEY
+          curl -fsSL --retry 5 --retry-delay 3 --max-time 30 "$WEB?release=$GITHUB_SHA" -o "$RUNNER_TEMP/dev-index"
+          cmp dist/index.html "$RUNNER_TEMP/dev-index"
+          echo "DEV_FRONTEND_RELEASE_VERIFIED" >> "$GITHUB_STEP_SUMMARY"
