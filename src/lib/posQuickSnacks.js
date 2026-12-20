@@ -12,31 +12,29 @@ export function resolveSnackProduct(products, price) {
   return {status:"READY",product};
 }
 
-// Quick-add buttons on the billing screen (same place the 10/15 snack buttons always were).
-// 20 and 30 are new. Each button bills a REAL stocked product, so stock, FIFO cost and profit
-// behave exactly like bottles. The product is found by a word in its name plus its exact
-// selling price, e.g. "Snacks" at 10, "Cigarette Small" at 20. With no such product the button
-// does not work: the old zero-stock "Snacks" rows are never billed by these buttons.
-export const QUICK_BUTTONS = Object.freeze([
-  Object.freeze({ price: 10, keyword: "snack", label: "Snacks" }),
-  Object.freeze({ price: 15, keyword: "snack", label: "Snacks" }),
-  Object.freeze({ price: 20, keyword: "cigarette", label: "Cigarette" }),
-  Object.freeze({ price: 30, keyword: "cigarette", label: "Cigarette" }),
-]);
+// Quick-add buttons on the billing screen and on the floating bill: ₹5, ₹10, ₹15 and ₹20.
+// Each button bills a REAL stocked product, so stock, FIFO cost and profit behave exactly
+// like bottles. The product is found by a word in its name ("snack" or "cigarette") plus its
+// exact selling price, e.g. "Snacks" at 5, "Cigarette Small" at 20. Two matches at one price
+// = the button refuses to guess. With no such product the button does not work: the old
+// zero-stock "Snacks" rows are never billed by these buttons.
+export const QUICK_KEYWORDS = Object.freeze(["snack", "cigarette"]);
+export const QUICK_BUTTONS = Object.freeze(
+  [5, 10, 15, 20].map((price) => Object.freeze({ price, keywords: QUICK_KEYWORDS, keyword: "Snacks or Cigarette", label: "item" })),
+);
 
 // stockProducts: normal products (system snack rows already excluded, and ignored here anyway).
 export function resolveQuickButton(stockProducts, button) {
-  const keyword = String(button?.keyword || "").toLowerCase();
+  const words = (Array.isArray(button?.keywords) ? button.keywords : [button?.keyword])
+    .map((word) => String(word || "").trim().toLowerCase())
+    .filter(Boolean);
   const price = Number(button?.price);
-  const matches = (Array.isArray(stockProducts) ? stockProducts : []).filter(
-    (product) =>
-      product?.id &&
-      product.active !== false &&
-      !isQuickSnack(product) &&
-      Number(product.price) === price &&
-      keyword !== "" &&
-      String(product.name || "").toLowerCase().includes(keyword),
-  );
+  const matches = (Array.isArray(stockProducts) ? stockProducts : []).filter((product) => {
+    if (!product?.id || product.active === false || isQuickSnack(product)) return false;
+    if (Number(product.price) !== price) return false;
+    const name = String(product.name || "").toLowerCase();
+    return words.some((word) => name.includes(word));
+  });
   if (matches.length === 1) return { status: "READY", product: matches[0], matches: 1 };
   if (matches.length > 1) return { status: "AMBIGUOUS", product: null, matches: matches.length };
   return { status: "MISSING", product: null, matches: 0 };

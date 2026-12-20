@@ -26,7 +26,7 @@ test("POS help text hides behind a remembered Tips button; key cashier text stay
   const pos = read("../src/pages/POS.jsx");
   assert.match(pos, /localStorage\.getItem\("wsp-pos-tips"\)==="1"/);
   assert.match(pos, /showTips\?"pos-page pos-v5h":"pos-page pos-v5h pos-tips-hidden"/);
-  assert.equal((pos.match(/className="pos-help"/g) || []).length, 5);
+  assert.equal((pos.match(/className="pos-help"/g) || []).length, 1);
   assert.match(pos, /<strong>Ready to bill<\/strong>/);
   assert.match(read("../src/components/CounterFloat.jsx"), /<span className="pos-help">A small always-on-top/);
   assert.match(css, /\.pos-tips-hidden \.pos-help \{ display: none !important; \}/);

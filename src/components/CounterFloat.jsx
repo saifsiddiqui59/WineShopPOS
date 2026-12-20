@@ -12,6 +12,20 @@ html[data-theme="dark"]{--bg:#181316;--well:#0B090A;--hover:#2B2025;--text:#F8F0
 html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font-family:"DM Sans",system-ui,"Segoe UI",Roboto,sans-serif}
 *{box-sizing:border-box}
 .cf{height:100%;display:grid;grid-template-rows:28px minmax(0,1fr) 56px 36px;row-gap:10px;padding:12px;border:1px solid var(--strong);user-select:none;font-variant-numeric:tabular-nums}
+.cf.cf-building{grid-template-rows:28px minmax(0,1fr) 34px 56px 30px 40px;row-gap:8px}
+.cf-quick{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.cf-quick button{height:34px;border-radius:9px;border:1px solid var(--strong);background:var(--bg);color:var(--text);font:inherit;font-size:13px;font-weight:700;cursor:pointer}
+.cf-quick button:hover{background:var(--hover)}
+.cf-quick button.is-off{opacity:.5;border-style:dashed}
+.cf-quick button.is-low{border-color:var(--warn)}
+.cf-pay{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.cf-pay button{height:30px;border-radius:8px;border:1px solid var(--strong);background:transparent;color:var(--muted);font:inherit;font-size:11px;font-weight:800;letter-spacing:.06em;cursor:pointer}
+.cf-pay button[aria-pressed="true"]{background:var(--soft);color:var(--soft-text);border-color:var(--primary)}
+.cf-quick button:focus-visible,.cf-pay button:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+.cf-actions .cf-complete{flex:2.4;height:40px;font-size:14px;font-weight:800;background:var(--primary);color:var(--on-primary);border-color:var(--primary)}
+.cf-actions .cf-complete:hover{background:var(--primary-hover)}
+.cf-actions .cf-complete.is-blocked{opacity:.6}
+.cf-building .cf-actions button{height:40px}
 .cf-top{display:flex;justify-content:space-between;align-items:center;gap:8px;min-width:0}
 .cf-pill{display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 10px;border-radius:999px;font-size:11px;line-height:14px;font-weight:700;border:1px solid currentColor;white-space:nowrap}
 .cf-pill::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
@@ -26,6 +40,7 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font-famil
 .cf-empty{margin:auto;text-align:center;font-size:12px;line-height:16px;font-weight:500;color:var(--muted)}
 .cf-empty strong{display:block;font-size:14px;line-height:20px;color:var(--text);margin-bottom:2px}
 .cf-list{margin:0;padding:0;list-style:none;overflow-y:auto;max-height:max(84px,calc(100vh - 176px));scrollbar-width:thin;scrollbar-color:var(--strong) transparent}
+.cf-building .cf-list{max-height:max(84px,calc(100vh - 256px))}
 .cf-list li{height:21px;display:grid;grid-template-columns:minmax(0,1fr) 32px 76px;column-gap:8px;align-items:center;border-bottom:1px solid var(--border)}
 .cf-list li:last-child{border-bottom:0}
 .cf-list li:hover{background:var(--hover)}
@@ -48,7 +63,8 @@ html[data-theme="dark"] .cf-actions .cf-secondary{color:var(--text)}
 @media (prefers-reduced-motion:no-preference){.cf-list li{transition:background-color .12s}}
 `;
 
-export function FloatView({ mode, phase, summary, feedback, listening, countdown, canRestore, onRestore, onOpenApp, onNewSale }) {
+export function FloatView({ mode, phase, summary, feedback, listening, countdown, canRestore, onRestore, onOpenApp, onNewSale,
+  quickItems = [], onQuickAdd, paymentMethod = "CASH", onPaymentMethod, sale = {}, onCompleteSale }) {
   const release = (event, action) => {
     // Give focus back so a scanner's trailing Enter can never "press" this button.
     event.currentTarget.blur();
@@ -57,13 +73,14 @@ export function FloatView({ mode, phase, summary, feedback, listening, countdown
   // Newest first. All lines are listed; the window grows to fit them and scrolls past its cap.
   const latest = [...summary.lines].reverse();
   const done = phase === "DONE";
+  const building = mode === "BUILDING";
 
   const pill = done ? ["done", "Sale done"] : mode === "LOCKED" ? ["locked", "Locked"] : listening ? ["ready", "Scanner ready"] : ["idle", "Click here, then scan"];
   const meta = feedback
     ? <span className={feedback.ok ? "cf-ok" : "cf-bad"}>{feedback.ok ? "✓ " : "⚠ "}{feedback.text}</span>
     : countdown
       ? `Clears if idle in ${countdown}`
-      : mode === "BUILDING" ? `${summary.count} ${summary.count === 1 ? "item" : "items"}` : "";
+      : building ? `${summary.count} ${summary.count === 1 ? "item" : "items"}` : "";
 
   return (
     <div className={`cf cf-${mode.toLowerCase()}`}>
@@ -73,7 +90,7 @@ export function FloatView({ mode, phase, summary, feedback, listening, countdown
       </div>
 
       <div className="cf-main">
-        {mode === "BUILDING" ? (
+        {building ? (
           <ul className="cf-list">
             {latest.map((line) => (
               <li key={line.id}>
@@ -86,12 +103,43 @@ export function FloatView({ mode, phase, summary, feedback, listening, countdown
         ) : (
           <div className="cf-empty">
             {mode === "READY" ? <><strong>Ready to bill</strong>Waiting for first scan</> : null}
-            {mode === "LOCKED" ? <><strong>{done ? "Sale completed" : "Checkout in progress"}</strong>{done ? "Press New sale for the next customer" : "Finish it in the app"}</> : null}
+            {mode === "LOCKED" ? <><strong>{done ? "Sale completed" : "Checkout in progress"}</strong>{done ? "Press New sale for the next customer" : "Please wait…"}</> : null}
           </div>
         )}
       </div>
 
-      <div className="cf-total"><span>GRAND TOTAL</span><b>{formatRupees(mode === "BUILDING" ? summary.total : 0)}</b></div>
+      {building ? (
+        <div className="cf-quick" aria-label="Quick add">
+          {quickItems.map((item) => {
+            const ready = item.status === "READY";
+            const title = ready ? `${item.product.name} · ${item.stock ?? "?"} left` : item.status === "AMBIGUOUS" ? "Several products match this price" : "Not set up yet";
+            return (
+              <button
+                key={item.price}
+                type="button"
+                className={ready ? (item.low ? "is-low" : "") : "is-off"}
+                title={title}
+                aria-label={`Add ₹${item.price} item`}
+                onClick={(e) => release(e, () => onQuickAdd?.(item))}
+              >
+                +₹{item.price}
+              </button>
+            );
+          })}
+        </div>
+      ) : null}
+
+      <div className="cf-total"><span>GRAND TOTAL</span><b>{formatRupees(building ? summary.total : 0)}</b></div>
+
+      {building ? (
+        <div className="cf-pay" role="group" aria-label="Payment method">
+          {["CASH", "UPI", "CARD"].map((method) => (
+            <button key={method} type="button" aria-pressed={paymentMethod === method} onClick={(e) => release(e, () => onPaymentMethod?.(method))}>
+              {method}
+            </button>
+          ))}
+        </div>
+      ) : null}
 
       <div className="cf-actions">
         {canRestore ? (
@@ -104,8 +152,18 @@ export function FloatView({ mode, phase, summary, feedback, listening, countdown
             New sale
           </button>
         ) : null}
-        <button type="button" className="cf-open" onClick={(e) => release(e, onOpenApp)}>
-          Open app
+        {building ? (
+          <button
+            type="button"
+            className={sale.blocked ? "cf-complete is-blocked" : "cf-complete"}
+            title={sale.blocked || undefined}
+            onClick={(e) => release(e, onCompleteSale)}
+          >
+            {sale.label || `Complete sale · ${formatRupees(summary.total)}`}
+          </button>
+        ) : null}
+        <button type="button" className={building ? "cf-secondary" : "cf-open"} onClick={(e) => release(e, onOpenApp)}>
+          {building ? "App" : "Open app"}
         </button>
       </div>
     </div>
@@ -118,7 +176,7 @@ export function CounterFloatPanel({ float }) {
     <section className="panel counter-float-panel">
       <div className="counter-float-head">
         <strong>Floating bill</strong>
-        <span className="pos-help">A small always-on-top window for the counter PC. It shows the scanned items and total, and clears itself when idle.</span>
+        <span className="pos-help">A small always-on-top window for the counter PC. It shows the scanned items and total, has ₹5/10/15/20 quick add and Complete sale, and clears itself when idle.</span>
       </div>
       {!float.supported ? (
         <p className="muted-text">This browser cannot show a floating window. Use Microsoft Edge or Chrome on the counter PC.</p>

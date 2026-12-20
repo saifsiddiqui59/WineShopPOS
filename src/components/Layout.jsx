@@ -130,22 +130,23 @@ export default function Layout() {
           >
             <PanelLeftOpen size={19}/>
           </button>
-          <div>
-            <h1>{meta.title}</h1>
-            {/* Breadcrumb only when it adds something (not "POS & Billing" under "POS & Billing"). */}
-            {meta.crumbs.length > 1 || meta.crumbs[0] !== meta.title ? <div className="breadcrumbs">
-              {meta.crumbs.map((crumb, index) => (
-                <span key={`${crumb}-${index}`}>
-                  {index ? <ChevronRight size={13}/> : null}{crumb}
-                </span>
-              ))}
-            </div> : null}
-          </div>
         </div>
         <div className="topbar-shop-hero"><ShopSelector/></div>
         <div className="topbar-actions"><ShopAlertCenter/><PurchaseAlertCenter/><OfflineStatus/><UserMenu/></div>
       </header>
       <SaaSBanner/>
+      {/* Page name sits below the shop banner, never inside it. */}
+      <div className="page-titlebar">
+        <h1>{meta.title}</h1>
+        {/* Breadcrumb only when it adds something (not "POS & Billing" under "POS & Billing"). */}
+        {meta.crumbs.length > 1 || meta.crumbs[0] !== meta.title ? <div className="breadcrumbs">
+          {meta.crumbs.map((crumb, index) => (
+            <span key={`${crumb}-${index}`}>
+              {index ? <ChevronRight size={13}/> : null}{crumb}
+            </span>
+          ))}
+        </div> : null}
+      </div>
       <div className="page-area"><Outlet/></div>
     </main>
   </div>;

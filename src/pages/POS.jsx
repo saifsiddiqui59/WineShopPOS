@@ -53,7 +53,6 @@ export default function POS(){
   const[unknown,setUnknown]=useState("");
   const[busy,setBusy]=useState(false);
   const[mobileScannerOpen,setMobileScannerOpen]=useState(false);
-  const[scannerTab,setScannerTab]=useState("USB");
   const[autoPrint,setAutoPrint]=useState(false);
   const[shiftOpen,setShiftOpen]=useState(false);
   const[shiftLoading,setShiftLoading]=useState(true);
@@ -206,6 +205,30 @@ export default function POS(){
     searchInputRef.current?.focus();
   },[]);
 
+  // Keep the whole bill panel (and its Complete Sale button) inside the screen: the panel's
+  // height follows where it currently sits, so the item list scrolls instead of the page.
+  const cartPanelRef=useRef(null);
+  useEffect(()=>{
+    let frame=0;
+    const fit=()=>{
+      frame=0;
+      const panel=cartPanelRef.current;
+      if(!panel)return;
+      if(window.innerWidth<=980){panel.style.removeProperty("--pos-cart-max");return;}
+      const top=Math.max(panel.getBoundingClientRect().top,0);
+      panel.style.setProperty("--pos-cart-max",`${Math.max(360,Math.floor(window.innerHeight-top-12))}px`);
+    };
+    const queue=()=>{if(!frame)frame=window.requestAnimationFrame(fit);};
+    fit();
+    window.addEventListener("resize",queue);
+    window.addEventListener("scroll",queue,{passive:true,capture:true});
+    return()=>{
+      if(frame)window.cancelAnimationFrame(frame);
+      window.removeEventListener("resize",queue);
+      window.removeEventListener("scroll",queue,{capture:true});
+    };
+  },[]);
+
   function toggleAutoPrint(){
     const next=!autoPrint;
     setAutoPrint(next);
@@ -295,19 +318,27 @@ export default function POS(){
     return true;
   }
 
+  // Returns {ok,text,short} so the floating bill can show the same message (short form) as the main screen.
   function addQuickButton(button){
-    if(checkoutPhase!=="EDITING"||busy||postSale)return;
+    if(checkoutPhase!=="EDITING"||busy||postSale)return {ok:false,text:"Checkout in progress. Open the app."};
     const match=resolveQuickButton(regularProducts,button);
+    let text="";
+    let short="";
     if(match.status==="AMBIGUOUS"){
-      setSnackMessage(`More than one active product matches ₹${button.price} ${button.label}. Keep only one active.`);
-      return;
+      text=`More than one active product matches ₹${button.price} ${button.label}. Keep only one active.`;
+      short=`₹${button.price}: several products match`;
+    }else if(match.status!=="READY"){
+      text=`Add an active product with "${button.keyword}" in its name and selling price ₹${button.price} to use this button.`;
+      short=`₹${button.price} button not set up yet`;
+    }else if(add(match.product)){
+      setSnackMessage("");
+      return {ok:true,text:`${match.product.name} added.`};
+    }else{
+      text="Not added. Check stock, the open shift and checkout status.";
+      short=`${match.product.name} not added (stock?)`;
     }
-    if(match.status!=="READY"){
-      setSnackMessage(`Add an active product with "${button.keyword}" in its name and selling price ₹${button.price} to use this button.`);
-      return;
-    }
-    if(add(match.product))setSnackMessage("");
-    else setSnackMessage("Not added. Check stock, the open shift and checkout status.");
+    setSnackMessage(text);
+    return {ok:false,text,short};
   }
 
   function processBarcode(code){
@@ -836,6 +867,13 @@ export default function POS(){
     return true;
   }
 
+  // Quick-add buttons: one view list feeds both the main screen and the floating bill.
+  const quickItems=useMemo(
+    ()=>QUICK_BUTTONS.map((button)=>quickButtonView(regularProducts,button,getStock)),
+    [regularProducts,getStock],
+  );
+  const floatSaleBlocked=needsReason&&!reasonCodeId?"Discount or price change needs a reason. Finish in the app.":"";
+
   const counterFloat=useCounterFloat({
     cart,
     discount,
@@ -846,6 +884,16 @@ export default function POS(){
     onClearBill:clearIdleBill,
     onRestoreRows:restoreFloatRows,
     onNewSale:startNewSale,
+    quickItems,
+    onQuickAdd:addQuickButton,
+    paymentMethod,
+    onPaymentMethod:setPaymentMethod,
+    sale:{
+      label:backendReachable?`Complete sale · ${money.format(finalDue)}`:"Save offline sale",
+      blocked:floatSaleBlocked,
+    },
+    // Same checkout() the main Complete Sale button runs: same safety journal, same server call.
+    onCompleteSale:checkout,
   });
 
   if(postSale){
@@ -884,8 +932,11 @@ export default function POS(){
       {checkoutPhase==="UNKNOWN"?<button type="button" className="primary-button" disabled={busy||!backendReachable} onClick={retryUnknownCheckout}>{busy?"Checking...":"Retry Same Checkout"}</button>:null}
     </div>:null}
     <div className="page-heading pos-v5h-heading">
-      <div>
+      <div className="pos-v5h-title">
         <h2>Fast POS Billing</h2>
+        <span className={`pos-v5h-connection ${backendReachable?"online":"offline"}`}>{backendReachable?"ONLINE":"OFFLINE"}</span>
+        <span className={`pos-v5h-connection ${stockSyncStatus==="LIVE"?"online":"offline"}`}>STOCK {stockSyncStatus}</span>
+        <span className={`pos-v5h-connection ${checkoutPhase==="EDITING"?"online":"offline"}`}>{checkoutPhase==="EDITING"?"Barcode Scanner ready":"SCANNER LOCKED"}</span>
         <p className="pos-help">Scan or tap products, check the bill, take payment. Advanced controls stay out of the way until needed.</p>
       </div>
       <div className="button-row pos-v5h-top-actions">
@@ -933,12 +984,11 @@ export default function POS(){
       <section className="pos-v5h-catalog">
         <div className="panel pos-v5h-search-dock">
           <div className="pos-v5h-search-meta">
-            <div>
-              <span className={`pos-v5h-connection ${backendReachable?"online":"offline"}`}>{backendReachable?"BACKEND ONLINE":"BACKEND OFFLINE"}</span>
-              <span className={`pos-v5h-connection ${stockSyncStatus==="LIVE"?"online":"offline"}`}>STOCK {stockSyncStatus}</span>
-              <strong>Scan barcode or search product</strong>
+            <div><strong>Scan barcode or search product</strong></div>
+            <div className="pos-v5h-search-tools">
+              <small>{active.length} active products</small>
+              <button type="button" className="text-button" onClick={()=>setMobileScannerOpen(true)} disabled={checkoutPhase!=="EDITING"}>This Device Camera</button>
             </div>
-            <small>{active.length} active products</small>
           </div>
           <input
             ref={searchInputRef}
@@ -1119,73 +1169,6 @@ export default function POS(){
           }}
         />
 
-        <section className="panel pos-scanner-hub">
-          <div className="pos-scanner-hub-heading">
-            <div>
-              <strong>Scan Product</strong>
-              <span className="pos-help">Choose how you want to scan. The normal barcode scanner stays active all the time.</span>
-            </div>
-            <span className="pos-scanner-ready-dot">{checkoutPhase==="EDITING"?"SCANNER READY":"SCANNER LOCKED"}</span>
-          </div>
-
-          <div className="pos-scanner-tabs" role="tablist" aria-label="Barcode scanning methods">
-            {[
-              ["USB","Barcode Scanner","USB / Bluetooth"],
-              ["CAMERA","This Device Camera","Camera on this device"],
-            ].map(([value,label,help])=>(
-              <button
-                key={value}
-                type="button"
-                role="tab"
-                aria-selected={scannerTab===value}
-                className={scannerTab===value?"pos-scanner-tab active":"pos-scanner-tab"}
-                onClick={()=>setScannerTab(value)}
-              >
-                <strong>{label}</strong>
-                <span>{help}</span>
-              </button>
-            ))}
-          </div>
-
-          <div className="pos-scanner-tabpanel" role="tabpanel">
-            {scannerTab==="USB"?(
-              <div className="pos-scanner-method">
-                <div className="scanner-method-icon">▥</div>
-                <div>
-                  <strong>Physical Barcode Scanner</strong>
-                  <p className="pos-help">
-                    No button needed. Scan with the USB/Bluetooth barcode machine and
-                    WineShopPOS adds the product automatically.
-                  </p>
-                  <small className="pos-help">
-                    The scanner remains active even when another tab is selected.
-                  </small>
-                </div>
-              </div>
-            ):null}
-
-            {scannerTab==="CAMERA"?(
-              <div className="pos-scanner-method">
-                <div className="scanner-method-icon">⌾</div>
-                <div>
-                  <strong>Camera on this device</strong>
-                  <p className="pos-help">
-                    Use the camera attached to the phone, tablet or PC that is currently
-                    showing this POS screen.
-                  </p>
-                  <button
-                    type="button"
-                    className="primary-button"
-                    onClick={()=>setMobileScannerOpen(true)}
-                  >
-                    Start Camera Scan
-                  </button>
-                </div>
-              </div>
-            ):null}
-          </div>
-        </section>
-
         <CounterFloatPanel float={counterFloat}/>
 
         <details className="panel pos-v5h-customer-tools">
@@ -1217,7 +1200,7 @@ export default function POS(){
         </details>
       </section>
 
-      <aside className="panel pos-v5h-cart-panel">
+      <aside ref={cartPanelRef} className="panel pos-v5h-cart-panel">
         <div className="pos-v5h-cart-header">
           <div><span>CURRENT SALE</span><h3>{cart.length?`${cart.length} line${cart.length===1?"":"s"}`:"New bill"}</h3></div>
           <strong>{cartUnits} item{cartUnits===1?"":"s"}</strong>
@@ -1275,8 +1258,10 @@ export default function POS(){
           <div><span>Gift Voucher</span><b>{money.format(quote.gift_voucher_used||0)}</b></div>
         </div>:null}
 
+        {/* Always on screen: quick add, amount, payment method and Complete Sale. */}
+        <div className="pos-v5h-checkout-dock">
         <QuickAddButtons
-          items={QUICK_BUTTONS.map((button)=>quickButtonView(regularProducts,button,getStock))}
+          items={quickItems}
           disabled={checkoutPhase!=="EDITING"||busy||Boolean(postSale)}
           message={snackMessage}
           onPress={addQuickButton}
@@ -1295,6 +1280,7 @@ export default function POS(){
           <button type="button" className="primary-button pos-v5h-complete" disabled={!cart.length||busy||checkoutPhase!=="EDITING"} onClick={checkout}>
             {busy?"Processing...":backendReachable?`Complete Sale · ${money.format(finalDue)}`:"Save Offline Sale"}
           </button>
+        </div>
         </div>
       </aside>
     </div>

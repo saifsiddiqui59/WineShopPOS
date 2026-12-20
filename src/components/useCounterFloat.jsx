@@ -49,7 +49,12 @@ function readIdleMinutes() {
 // Lives in POS.jsx (a hook, not a child component) so the small window survives POS switching
 // to its "sale completed" screen. It only DISPLAYS the bill and forwards scans to the same
 // processBarcode() path every other scan uses; it never prices, saves or pays a bill.
-export function useCounterFloat({ cart, discount, locked, donePhase, scannerSettings, onScan, onClearBill, onRestoreRows, onNewSale }) {
+export function useCounterFloat({
+  cart, discount, locked, donePhase, scannerSettings, onScan, onClearBill, onRestoreRows, onNewSale,
+  // Optional: paying and quick-add from the small window. They call the SAME functions the
+  // main screen's buttons call (POS owns pricing, stock, shift and the server checkout).
+  quickItems = [], onQuickAdd, paymentMethod = "CASH", onPaymentMethod, sale = {}, onCompleteSale,
+}) {
   const supported = typeof window !== "undefined" && "documentPictureInPicture" in window;
   const [pip, setPip] = useState(null);
   const [listening, setListening] = useState(false);
@@ -62,6 +67,7 @@ export function useCounterFloat({ cart, discount, locked, donePhase, scannerSett
   const cartRef = useRef(cart);
   const autoHeightRef = useRef(FLOAT_BASE_HEIGHT);
   const lockedRef = useRef(locked);
+  const doneRef = useRef(donePhase);
   const idleRef = useRef(idleMinutes);
   const settingsRef = useRef(scannerSettings);
   const onScanRef = useRef(onScan);
@@ -71,6 +77,7 @@ export function useCounterFloat({ cart, discount, locked, donePhase, scannerSett
   useEffect(() => {
     cartRef.current = cart;
     lockedRef.current = locked;
+    doneRef.current = donePhase;
     idleRef.current = idleMinutes;
     settingsRef.current = scannerSettings;
     onScanRef.current = onScan;
@@ -217,7 +224,7 @@ export function useCounterFloat({ cart, discount, locked, donePhase, scannerSett
     if (!supported) return;
     try {
       window.documentPictureInPicture.window?.close();
-      const w = await window.documentPictureInPicture.requestWindow({ width: 340, height: FLOAT_BASE_HEIGHT });
+      const w = await window.documentPictureInPicture.requestWindow({ width: 360, height: FLOAT_BASE_HEIGHT });
       autoHeightRef.current = FLOAT_BASE_HEIGHT;
       // The floating window follows the app's light/dark theme.
       const theme = document.documentElement.dataset.theme;
@@ -268,6 +275,43 @@ export function useCounterFloat({ cart, discount, locked, donePhase, scannerSett
     }
     writeStash(null);
     setStash(null);
+  }
+
+  function quickAdd(item) {
+    lastActivityRef.current = Date.now();
+    if (lockedRef.current) {
+      setFeedback({ ok: false, text: "Checkout in progress. Open the app." });
+      return;
+    }
+    const result = onQuickAdd?.(item);
+    if (result) setFeedback({ ok: Boolean(result.ok), text: result.short || result.text || (result.ok ? "Added" : "Not added") });
+  }
+
+  function completeFromFloat() {
+    lastActivityRef.current = Date.now();
+    if (lockedRef.current) {
+      setFeedback({ ok: false, text: "Checkout in progress. Open the app." });
+      return;
+    }
+    if (sale.blocked) {
+      setFeedback({ ok: false, text: sale.blocked });
+      return;
+    }
+    setFeedback({ ok: true, text: "Completing sale…" });
+    Promise.resolve(onCompleteSale?.())
+      .catch(() => null)
+      .then(() => {
+        // POS shows the exact reason on the main screen; here just say it did not go through.
+        pip?.setTimeout(() => {
+          if (doneRef.current || (!lockedRef.current && !cartRef.current.length)) {
+            setFeedback({ ok: true, text: "Sale saved" });
+          } else if (lockedRef.current) {
+            setFeedback({ ok: false, text: "Sale status unclear. Check the app." });
+          } else {
+            setFeedback({ ok: false, text: "Sale not completed. Open the app to see why." });
+          }
+        }, 400);
+      });
   }
 
   function openApp() {
@@ -322,6 +366,12 @@ export function useCounterFloat({ cart, discount, locked, donePhase, scannerSett
           onRestore={restoreLast}
           onOpenApp={openApp}
           onNewSale={onNewSale}
+          quickItems={quickItems}
+          onQuickAdd={quickAdd}
+          paymentMethod={paymentMethod}
+          onPaymentMethod={onPaymentMethod}
+          sale={sale}
+          onCompleteSale={completeFromFloat}
         />,
         pip.document.body,
         "counter-float-view",

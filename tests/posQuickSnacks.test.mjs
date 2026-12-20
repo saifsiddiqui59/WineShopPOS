@@ -23,43 +23,43 @@ test("POS shortcuts use normal sale lines but skip stock checks only for system 
   assert.ok(context.includes("if(!isQuickSnack(item.product))next[item.product.id]"));
 });
 
-// ---- Quick Add buttons 10 / 15 / 20 / 30 (real stocked products only) ----
+// ---- Quick Add buttons 5 / 10 / 15 / 20 (real stocked products only) ----
 const real=(id,name,price,overrides={})=>({id,sku:"SKU-"+id,name,price,active:true,minimumStock:5,...overrides});
 const button=(price)=>QUICK_BUTTONS.find((b)=>b.price===price);
 const oldSnackRows=[product(10),product(15)];
 
-test("the four buttons are 10, 15, 20 and 30",()=>{
-  assert.deepEqual(QUICK_BUTTONS.map((b)=>b.price),[10,15,20,30]);
-  assert.deepEqual(QUICK_BUTTONS.map((b)=>b.keyword),["snack","snack","cigarette","cigarette"]);
+test("the four buttons are 5, 10, 15 and 20, each matching a snack or cigarette product",()=>{
+  assert.deepEqual(QUICK_BUTTONS.map((b)=>b.price),[5,10,15,20]);
+  for(const b of QUICK_BUTTONS)assert.deepEqual([...b.keywords],["snack","cigarette"]);
 });
 
 test("a real product matches by name word and exact selling price",()=>{
-  const stock=[real("a","Snacks",10),real("b","Snacks Mix",15),real("c","Cigarette Small",20),real("d","cigarette small",30)];
-  for(const price of [10,15,20,30]){
+  const stock=[real("a","Snacks",5),real("b","Snacks Mix",10),real("c","Cigarette Small",15),real("d","cigarette small",20)];
+  for(const price of [5,10,15,20]){
     const r=resolveQuickButton(stock,button(price));
     assert.equal(r.status,"READY");
     assert.equal(Number(r.product.price),price);
   }
-  assert.equal(resolveQuickButton(stock,button(20)).product.id,"c");
-  assert.equal(resolveQuickButton(stock,button(30)).product.id,"d");
+  assert.equal(resolveQuickButton(stock,button(15)).product.id,"c");
+  assert.equal(resolveQuickButton(stock,button(20)).product.id,"d");
 });
 
 test("same words at another price, other words, or inactive products never match",()=>{
   const stock=[real("a","Snacks",12),real("b","Chips",10),real("c","Cigarette Small",20,{active:false})];
   assert.equal(resolveQuickButton(stock,button(10)).status,"MISSING");
   assert.equal(resolveQuickButton(stock,button(20)).status,"MISSING");
-  assert.equal(resolveQuickButton([real("x","Cigarette Small",10)],button(10)).status,"MISSING","a cigarette at 10 is not a snack");
+  assert.equal(resolveQuickButton([real("x","Cigarette Small",10)],button(10)).status,"READY","a cigarette at 10 works on the 10 button");
 });
 
 test("two active matches are ambiguous: the button refuses to guess",()=>{
-  const r=resolveQuickButton([real("a","Snacks",10),real("b","Salty Snacks",10)],button(10));
+  const r=resolveQuickButton([real("a","Snacks",10),real("b","Cigarette",10)],button(10));
   assert.equal(r.status,"AMBIGUOUS");
   assert.equal(r.product,null);
   assert.equal(r.matches,2);
 });
 
-test("with no real product NO button works, 10 and 15 included; the old snack rows are never billed by these buttons",()=>{
-  for(const price of [10,15,20,30]){
+test("with no real product NO button works; the old snack rows are never billed by these buttons",()=>{
+  for(const price of [5,10,15,20]){
     assert.equal(resolveQuickButton([],button(price)).status,"MISSING");
     assert.equal(resolveQuickButton(null,button(price)).status,"MISSING");
   }
@@ -72,7 +72,7 @@ test("a sold-out real product stays resolved so the normal stock check explains 
   const r=resolveQuickButton([real("a","Snacks",10)],button(10));
   assert.equal(r.status,"READY");
   const pos=readFileSync(new URL("../src/pages/POS.jsx",import.meta.url),"utf8");
-  assert.ok(pos.includes("if(add(match.product))setSnackMessage(\"\")"));
+  assert.ok(pos.includes("}else if(add(match.product)){"));
   assert.ok(pos.includes("!isQuickSnack(p)&&qty(p.id)>=stock"),"real products keep the stock check in add()");
 });
 
