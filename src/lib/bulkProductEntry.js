@@ -1,7 +1,7 @@
 export const OPTIONAL_COLUMNS = [
   ["source", "Source"], ["brand", "Brand"], ["category", "Category"],
   ["abv", "ABV %"], ["purchase", "Purchase Price"], ["mrp", "MRP"],
-  ["selling", "Selling Price"], ["minimum", "Minimum Stock"],
+  ["selling", "Selling Price"], ["minimum", "Low-stock alert at"],
 ];
 export const COLUMN_KEY = "wsp_bulk_product_columns_v1";
 export function readColumns(storage) {

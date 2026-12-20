@@ -104,9 +104,27 @@ history.
 <!-- WSP_DEC2026_BEGIN -->
 ## What's new — December 2026
 
+### New menu — where everything is (December 2026)
+
+The menu is now grouped by the job you are doing. Every page shows a one-line "what this page is for" under the tabs, and old links still open the new page. Who can open each page has not changed.
+
+| Section | Pages (old name in brackets) |
+|---|---|
+| **Sell** (was POS & Billing) | Billing · Bills (Sales) · Returns & Voids · Cashier Shift (Shift) · Customer Credit (Operations → Customer & Credit) · Offline Bills (Operations → Offline Queue) · Use Phone as Scanner (Operations → Phone Scanner) |
+| **Products** | Product Master · Add Many Products (Manual / OCR Add) · Barcode Labels · *First-time setup:* Import from Old Software (Shop Import) |
+| **Stock In** (was Purchases & Suppliers) | Receive Stock · Scan Invoice Photo (Invoice OCR) · Saved Invoices (Invoice Inbox) · What to Order (Purchase Planner) · Purchase Orders (Procurement) · Suppliers |
+| **Stock** (was Inventory) | Current Stock (Stock & Products) · Physical Count (Stock Count) · Shop-to-Shop Transfer (Transfers) |
+| **Reports & Insights** (was Reports & Compliance) | Reports & Downloads · Excise Register · License Details (Liquor Compliance) · Stock Health (Inventory → Intelligence) · Old Stock & Ageing (Inventory → Ageing & FIFO) · Supplier & Cost Trends (Purchase Intelligence) |
+| **Day & Staff** (was Operations) | Daily Closing · Expenses · Waiting for Approval (Approvals) · Staff (Owner Center → Staff) · Payroll (Owner Center → Payroll) |
+| **Owner Center** | Overview · Profit (Profit Intelligence) · Profit per Bill (Invoice Profit) · Losses & Red Flags (Loss & Exceptions) · Suggested Actions (Recommendations) · AI Manager · WhatsApp Summary · Telegram Alerts |
+| **Settings** (was Settings & Admin) | Shop Settings · Users · Role Permissions (Access Control) · Change History (Audit Log) · Printers, Scanners & Cameras (Hardware) · Backup & Recovery · Delete Test Products (Product Cleanup) |
+
+**Stock rule:** bottles enter stock only through **Stock In → Receive Stock**. Products pages never change stock.
+
+
 This section describes features added in December 2026. Where an older section of this manual disagrees, this section is current.
 
-### Purchase Planner (Purchases & Suppliers → Purchase Planner, PRO)
+### Purchase Planner (Stock In → What to Order, PRO)
 
 - Shows **what to order, how much and by when** for every product: stock today against the next 14 days of expected sales.
 - Groups products into **Order now**, **Order within 7 days**, **Order within 14 days** and **Later**, using supplier delivery time and purchase orders already placed.
@@ -136,21 +154,21 @@ This section describes features added in December 2026. Where an older section o
 
 ### Products and stock
 
-- Edit Product shows a stock panel. **Low-stock alert at** (formerly Minimum Stock) sets when a product counts as low.
-- **Stock enters only through purchases.** A new product starts with 0 stock; after saving it, **Receive purchase** opens with a line for it. Use **Purchases & Suppliers → Receive Stock** for all bought stock so the cost is recorded.
-- **Inventory → Current Stock → Stock Adjustment** is for corrections only: Stock Correction, Damage, Broken, Missing, Customer Return, Supplier Return.
+- Edit Product shows the current stock with **Receive purchase** and **Correct stock** buttons.
+- A new product starts with 0 stock. New bottles come in only through **Stock In → Receive Stock** (with cost). After **Create Product**, the app opens Receive Stock with a line for that product already added. **Stock → Current Stock → Stock Adjustment** is only for corrections (damage, broken, missing, returns, count correction).
+- **"Low-stock alert at"** (formerly *Minimum Stock*) on the product form is the warning level, not the number of bottles in stock. Editing a product never changes stock.
 
-### POS & Billing
+### Sell (POS & Billing)
 
 - **Quick Add** buttons for ₹5 / ₹10 / ₹15 snacks and other quick items bill real products.
 - The counter **floater** stays on top and grows with the bill.
 - **Photo bill** (optional, per PC): the cashier takes a photo, WineShopPOS suggests the product, the cashier confirms. Prices always come from WineShopPOS.
 
-### Reports & Compliance
+### Reports & Insights
 
 - **Excise Register**: Maharashtra FL/BR-II brand- and pack-wise stock register in bottles and bulk litres, from your stock records.
 
-### Vision Checkout (Settings & Admin → Hardware, optional)
+### Vision Checkout (Settings → Printers, Scanners & Cameras, optional)
 
 - **Live CCTV**: see your existing cameras inside WineShopPOS (needs the camera relay on the billing PC). **Camera wall** shows all channels.
 - **Counter watch**: alert when items are on the counter with no bill, and when a camera goes offline. **Counter clips** saves short clips to a folder on the PC.
@@ -161,14 +179,14 @@ This section describes features added in December 2026. Where an older section o
 
 WineShopPOS now groups work into eight clear areas instead of showing every feature in the main sidebar.
 
-- POS & Billing
-- Products
-- Purchases & Suppliers
-- Inventory
-- Operations
-- Owner Center
-- Reports & Compliance
-- Settings & Admin
+- Sell — the counter: bills, returns, cashier shift, customer credit
+- Products — the catalogue (never changes stock)
+- Stock In — receive supplier invoices, what to order, suppliers
+- Stock — what is on the shelf, physical count, transfers
+- Reports & Insights — reports, excise register and analysis
+- Day & Staff — daily closing, expenses, approvals, staff, payroll
+- Owner Center — owner-only overview, profit, losses and advice
+- Settings — shop details, users, devices, backups
 
 You only see modules allowed for your role.
 
@@ -201,11 +219,11 @@ Click your avatar for:
 
 You may update display name, phone and profile image URL. Email/role/shop security are controlled by administration.
 
-## 4. POS & Billing
+## 4. Sell (formerly POS & Billing)
 
 ### Normal sale
 
-1. Open POS & Billing → Billing.
+1. Open Sell → Billing.
 2. Scan a barcode.
 3. Confirm the product appears in the cart.
 4. Scan the same barcode again to increase quantity.
@@ -278,7 +296,7 @@ Dark mode should show the scanner instructions/statuses with high contrast.
 
 On the PC:
 
-1. Open POS & Billing -> Billing.
+1. Open Sell → Billing.
 2. Expand **Phone as Barcode Scanner**.
 3. Select **Connect Phone Scanner**.
 4. A temporary QR code appears for 10 minutes.
@@ -300,7 +318,7 @@ Use **Disconnect** on the PC when finished. Do not share the temporary QR code.
 
 ## 5. Sales / Returns / Voids
 
-Open POS & Billing → Sales to find invoices.
+Open Sell → Bills to find invoices.
 
 For a return:
 1. open Returns & Voids,
@@ -368,7 +386,7 @@ Product Image processing does not change the physical barcode.
 5. Choose installed barcode/label printer in system print dialog.
 6. Verify paper size/calibration before bulk printing.
 
-## 8. Purchases & Suppliers
+## 8. Stock In (formerly Purchases & Suppliers)
 
 ### Receive Stock
 
@@ -399,7 +417,7 @@ Use Purchase Intelligence to view:
 
 OCR is a draft assistant. Always review extracted quantities, product match and price before receiving.
 
-## 9. Inventory
+## 9. Stock (formerly Inventory)
 
 ### Overview
 
@@ -436,7 +454,7 @@ Use this screen to identify:
 
 Explain My Stock summarizes movement categories for a selected product. Reorder-risk products can create a draft PO after selecting supplier.
 
-## 10. Operations
+## 10. Day & Staff (formerly Operations)
 
 ### Expenses
 
@@ -495,7 +513,7 @@ Shows rule-based suggestions such as stockout risk, dead/overstock and shift var
 
 WineShopPOS does not automatically send or schedule WhatsApp messages.
 
-## 12. Reports & Compliance
+## 12. Reports & Insights (formerly Reports & Compliance)
 
 ### Reports / Exports
 
@@ -511,7 +529,7 @@ Confirm any accountant/Tally import format with your accountant before relying o
 
 Admin stores verified license/state metadata. The application does not currently claim generic state excise compliance. Only enter verified values supplied for the licensed shop.
 
-## 13. Settings & Admin
+## 13. Settings (formerly Settings & Admin)
 
 ### Users
 
@@ -602,7 +620,7 @@ Charts are management aids and do not replace transaction records. You will see 
 
 ## 19. Shop Settings — ADMIN
 
-Open Settings & Admin → Shop Settings.
+Open Settings → Shop Settings.
 
 The Shop Admin can edit:
 
@@ -621,7 +639,7 @@ The shop slug is read-only. Subscription status and the access kill switch are p
 
 ## 20. Users and Role Access — ADMIN
 
-Open Settings & Admin → Users to create staff and manage their role/status.
+Open Settings → Users to create staff and manage their role/status.
 
 ### Cashier
 
@@ -639,7 +657,7 @@ Shop Admin has all authorized shop functionality, including Owner Center, users,
 
 For a non-admin staff row, choose **Cashier** or **Manager** in the Role field. Role changes are applied through the secure user-management function. ADMIN is platform-controlled and cannot be assigned from this screen.
 
-Open Settings & Admin → Access Control for the complete access matrix.
+Open Settings → Role Permissions for the complete access matrix.
 
 ## 21. Help / About & User Manual
 
@@ -673,7 +691,7 @@ Run `WineShopPOS_Windows_App_Remove.cmd` to remove the shortcuts.
 
 ## Supplier Master and OCR Supplier Review
 
-ADMIN and MANAGER can open **Purchases & Suppliers → Suppliers** to create, edit, deactivate or reactivate suppliers. While creating a Purchase Order, use **+ New Supplier** to create a supplier without leaving the PO, or **Edit Selected Supplier** to correct the selected supplier.
+ADMIN and MANAGER can open **Stock In → Suppliers** to create, edit, deactivate or reactivate suppliers. While creating a Purchase Order, use **+ New Supplier** to create a supplier without leaving the PO, or **Edit Selected Supplier** to correct the selected supplier.
 
 For invoice OCR, first analyze the invoice, then confirm an existing supplier or choose **Create Supplier From Invoice**. Review the OCR-proposed supplier name, GST/tax number and address before saving. The supplier must be confirmed before the OCR draft can proceed to Receive Stock. Stock changes only after the normal receive confirmation.
 
@@ -695,7 +713,7 @@ AI Manager is the owner's assistant in **Owner Center → AI Manager**. Ask abou
 
 | Say | What happens after you confirm |
 |---|---|
-| "3 Kingfisher broken", "Set Old Monk stock to 40", "2 Old Monk returned by a customer" | Stock correction with a stock movement and reason (bought stock goes through Receive Stock) |
+| "Add 12 Old Monk", "3 Kingfisher broken", "Set Old Monk stock to 40" | Stock adjustment with a stock movement and reason |
 | "Change Old Monk price to 430", "Low-stock alert 10 for Kingfisher" | Product details updated (selling price cannot go above MRP) |
 | "Hide Kingfisher Strong" / "Show it again" | Product hidden from billing (history is kept) or shown again |
 | "Electricity bill 2400 paid by UPI" | Expense recorded in the chosen category |
@@ -809,7 +827,7 @@ At POS:
 2. Enter discount/change item sale price only when required.
 3. Select a standardized reason.
 4. If policy requires it, request approval.
-5. MANAGER/ADMIN reviews in **Operations → Approvals**.
+5. MANAGER/ADMIN reviews in **Day & Staff → Waiting for Approval**.
 6. Complete sale after approval.
 
 Changing controlled pricing after approval requires a new approval.
@@ -820,18 +838,18 @@ At POS select the customer, review points, enter points to redeem, preview
 benefits, and complete checkout. The database revalidates balances.
 
 Authorized managers/admins can manage loyalty adjustments from
-**Operations → Customers**.
+**Sell → Customer Credit**.
 
 ### Coupons and promotions
 
-Managers/admins create promotions from **Operations → Customers**. Promotions
+Managers/admins create promotions from **Sell → Customer Credit**. Promotions
 can use fixed/percentage discounts, coupon codes, minimum purchase, maximum
 discount, validity dates and automatic application. POS eligibility is
 revalidated at checkout.
 
 ### Gift voucher and store credit
 
-From **Operations → Customers**, authorized managers/admins can grant store
+From **Sell → Customer Credit**, authorized managers/admins can grant store
 credit and issue gift vouchers.
 
 At POS select the customer for store credit or enter a gift-voucher code,
@@ -859,7 +877,7 @@ purchase/supplier evidence.
 
 ### Advanced stock transfer
 
-Open **Inventory → Transfers**.
+Open **Stock → Shop-to-Shop Transfer**.
 
 `REQUESTED → APPROVED → DISPATCHED → IN_TRANSIT → RECEIVED → COMPLETED`
 
@@ -868,13 +886,13 @@ transfer.
 
 ### Leakage Shield
 
-Open **Owner Center → Leakage Shield / Exceptions** as ADMIN. Review neutral
+Open **Owner Center → Losses & Red Flags** as ADMIN. Review neutral
 signals such as cash variance, unusual refunds/discounts, repeated approved POS
 overrides, large store-credit grants and high-value vouchers.
 
 ### Add a new user
 
-Open **Admin → Users** as ADMIN. Create/invite the user through the current user
+Open **Settings → Users** as ADMIN. Create/invite the user through the current user
 management workflow, then assign the intended shop membership and role.
 
 ### View historical data
@@ -883,7 +901,7 @@ Use the relevant screen:
 
 - Sales: **POS → Sales**
 - Stock/movements: **Inventory**
-- Audit activity: **Admin → Audit**
+- Audit activity: **Settings → Change History**
 - Purchase/supplier history: **Purchasing → Purchase Intelligence**
 
 History availability depends on retained production records and screen filters.
@@ -904,7 +922,7 @@ Open **Products → Product Master → Add Product**.
 4. There is no Opening Stock field.
 5. Save the Product.
 
-The Product starts with stock 0. Use **Purchases & Suppliers → Receive Stock**
+The Product starts with stock 0. Use **Stock In → Receive Stock**
 when physical stock is actually received.
 
 ### Add many products manually
@@ -919,7 +937,7 @@ Open **Products → Bulk Product Import**.
 
 ### Add new products from Invoice OCR
 
-1. Open **Purchases & Suppliers → Invoice OCR**.
+1. Open **Stock In → Scan Invoice Photo**.
 2. Analyze the supplier invoice and confirm the supplier.
 3. Existing products are matched normally.
 4. When several lines are unmatched, click **Bulk Create Unmatched Products**.
@@ -937,7 +955,7 @@ Choose **Without Barcode**, open **Edit**, scan/enter the physical barcode and s
 
 ## Invoice Inbox and stored supplier invoices
 <!-- V3_API_AUTOMATION_20260831 -->
-ADMIN/MANAGER users can use **Purchases & Suppliers → Invoice Inbox** in the V3 preview. Filter by Year, Month and Status. **View Original** opens the private invoice through temporary secure access. **Review OCR** reopens stored OCR. `POSSIBLE_DUPLICATE` must be resolved before Receive Stock. An Inbox invoice does not mean stock was received; only **Confirm & Receive Stock** changes inventory. Manual App OCR storage is part of V3. Email remains pending until the real Gmail/Google Workspace connection is authorized and tested.
+ADMIN/MANAGER users can use **Stock In → Saved Invoices** in the V3 preview. Filter by Year, Month and Status. **View Original** opens the private invoice through temporary secure access. **Review OCR** reopens stored OCR. `POSSIBLE_DUPLICATE` must be resolved before Receive Stock. An Inbox invoice does not mean stock was received; only **Confirm & Receive Stock** changes inventory. Manual App OCR storage is part of V3. Email remains pending until the real Gmail/Google Workspace connection is authorized and tested.
 
 ### Email invoices in V3 (20260831T123139Z)
 V3 Email invoice automation is deployed on branch `V3`. Gmail uses a dedicated App Password kept only in Azure Function settings. Unread PDF/JPEG/PNG invoices from a registered EMAIL channel are polled every 5 minutes, deduplicated, stored in private Blob, OCR-processed, and routed to Invoice Inbox. Inventory remains unchanged until a human completes Receive Stock. WhatsApp V3-01B is preserved but ON HOLD.
@@ -987,10 +1005,10 @@ When a Batch/Lot column exists, WineShopPOS preserves the raw OCR value during r
 Price/Bottle can contain more than two decimal places because it may be calculated from the printed line amount divided by final bottles. Precise unit cost is retained; invoice totals remain two-decimal currency amounts.
 
 ### FIFO: what to sell
-Inventory → Ageing & FIFO marks the oldest tracked lot for each product as **SELL FIRST** and shows a **BOX-xxxxxx** code. Write that code on the physical carton/box. A full warehouse rack system is not required.
+Reports & Insights → Old Stock & Ageing marks the oldest tracked lot for each product as **SELL FIRST** and shows a **BOX-xxxxxx** code. Write that code on the physical carton/box. A full warehouse rack system is not required.
 
 ## Product Cleanup (Admin)
-Settings & Admin -> Product Cleanup can permanently purge only a non-transactional test product after typing DELETE. Products with sales, purchases, returns, transfers, stock-count or transactional stock movement history are blocked and should be deactivated/corrected instead. POS Current Bill survives navigation to Scanner Test; use × Remove or Clear Cart explicitly.
+Settings → Delete Test Products can permanently purge only a non-transactional test product after typing DELETE. Products with sales, purchases, returns, transfers, stock-count or transactional stock movement history are blocked and should be deactivated/corrected instead. POS Current Bill survives navigation to Scanner Test; use × Remove or Clear Cart explicitly.
 
 ## Invoice Inbox — friendly workflow labels
 
@@ -1048,7 +1066,7 @@ After successful payment, WineShopPOS opens the completed receipt and requests t
 
 <!-- SALES_SPLIT_LOADER_20260902 -->
 ## If stock reduced but Sales looks empty
-Do not repeat the bill immediately. Open POS & Billing > Sales and click Refresh Sales. Existing completed invoices should load from Supabase. If a read fails, WineShopPOS shows a visible data-refresh notice. Use View to open and print an existing receipt.
+Do not repeat the bill immediately. Open Sell → Bills and click Refresh Sales. Existing completed invoices should load from Supabase. If a read fails, WineShopPOS shows a visible data-refresh notice. Use View to open and print an existing receipt.
 
 <!-- AUTOPRINT_SRNO_SHIFT_CASH_20260902 -->
 ## Automatic receipt printing
@@ -1084,7 +1102,7 @@ Royal 21 appears as a large centered gold shop identity with crown and subtle pe
 
 <!-- BRAND_SPIRIT_TILE_V6_CANONICAL -->
 ## Spiritual image tile
-Below Settings & Admin, click + or drag/drop a JPEG/PNG/WebP image. Drag the bottom handle up/down to change tile height. The tile collapses with the sidebar.
+Below Settings, click + or drag/drop a JPEG/PNG/WebP image. Drag the bottom handle up/down to change tile height. The tile collapses with the sidebar.
 
 ## Sidebar collapse
 Collapse now narrows the whole sidebar and gives the freed space to the main application.
@@ -1141,7 +1159,7 @@ Drag the **right edge** of a column. Its left edge stays in the same place; only
 
 <!-- V5B_PURCHASE_CORRECTION_OCR_PACK_SAFETY_20260902 -->
 ## Correcting a completed purchase
-Open **Purchases & Suppliers → Invoice Inbox → View Receipt**. In **Completed Purchase Correction**, choose **Correct** on the affected line. Enter the correct Cases, Bottles/Case and Loose Bottles plus a reason. WineShopPOS keeps the supplier line amount unchanged and shows the resulting final bottles, inventory difference and corrected per-bottle price before confirmation.
+Open **Stock In → Saved Invoices → View Receipt**. In **Completed Purchase Correction**, choose **Correct** on the affected line. Enter the correct Cases, Bottles/Case and Loose Bottles plus a reason. WineShopPOS keeps the supplier line amount unchanged and shows the resulting final bottles, inventory difference and corrected per-bottle price before confirmation.
 
 The normal correction is allowed only while that receipt lot is completely unconsumed. If bottles from that FIFO lot were already sold/used, WineShopPOS blocks the correction and requires an advanced reversal workflow.
 
@@ -1181,7 +1199,7 @@ The top header uses the compact shop-name selector again.
 
 <!-- V5G1_INVENTORY_RESIZE_20260903 -->
 ## Inventory Current Stock column widths
-On Inventory > Current Stock, drag a column's right edge to resize it. The left edge stays fixed and the selected column width is remembered in the browser.
+On Stock → Current Stock, drag a column's right edge to resize it. The left edge stays fixed and the selected column width is remembered in the browser.
 
 <!-- V5H_FAST_POS_AND_HEADER_FIX_20260903 -->
 ## Fast POS Billing
@@ -1258,7 +1276,7 @@ This rule applies to cashiers, managers and administrators.
 
 ## Barcode scanner settings
 
-Barcode scanners still work automatically as keyboard input in POS. Scanner setup/testing is no longer a POS tab; administrators manage scanner hardware under **Settings & Admin → Hardware**.
+Barcode scanners still work automatically as keyboard input in POS. Scanner setup/testing is no longer a POS tab; administrators manage scanner hardware under **Settings → Printers, Scanners & Cameras**.
 
 ## Physical Stock Count
 
@@ -1329,7 +1347,7 @@ recognition service is used.
 ### Global Phone Barcode Scanner
 
 PC:
-1. Open Operations -> Phone Scanner.
+1. Open Sell → Use Phone as Scanner.
 2. Select Connect Phone.
 3. Scan the QR once.
 4. Keep using the paired phone while the WineShopPOS authenticated app is open.
@@ -1371,7 +1389,7 @@ Image workflow remain unchanged. Image processing never changes barcode.
 - Save or Cancel returns to the same OCR review.
 
 **Phone Scanner**
-- On the PC: Operations → Phone Scanner → Connect Phone.
+- On the PC: Sell → Use Phone as Scanner → Connect Phone.
 - On the phone: scan the QR once.
 - Camera opens once after connection and reopens after every acknowledged scan.
 - Use **Scan Barcode** whenever you manually close and want to reopen the camera.
@@ -1423,7 +1441,7 @@ rules remain in place.
 
 ### Returns and Voids — scan the product first
 
-Open **POS & Billing → Returns**.
+Open **Sell → Returns & Voids**.
 
 1. Scan the bottle/can barcode in **Scan product barcode or enter invoice number**.
 2. WineShopPOS lists accessible invoices containing that product.
@@ -1546,12 +1564,12 @@ If a shift reaches India midnight without closing, it is shown as
 ### Closing Cash Check
 
 Owner/Admin manages **Closing Cash Check: ON/OFF** under
-**Settings & Admin → Shop Settings → Shift Closing**.
+**Settings → Shop Settings → Shift Closing**.
 
 ### Close Business Day
 
 Manager/Admin closes the whole shop business day under
-**Reports & Compliance → Day Close**. The screen shows one
+**Day & Staff → Daily Closing**. The screen shows one
 **Close Business Day** button and plain-language checks.
 Technical accounting states remain internal.
 <!-- /SIMPLE_SHIFT_DAY_CLOSE_UX_20260919 -->
@@ -1573,7 +1591,7 @@ to see status or issues that need attention.
 <!-- DAILY_CLOSING_OPERATIONS_20260920 -->
 ### Daily Closing Status
 
-Open **Operations → Daily Closing** to view completed-day automatic closing
+Open **Day & Staff → Daily Closing** to view completed-day automatic closing
 status. It is not a reporting/compliance function.
 
 Normal clean days close automatically. Use this page only if WineShopPOS shows

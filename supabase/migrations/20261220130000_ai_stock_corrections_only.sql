@@ -73,7 +73,7 @@ begin
       return jsonb_build_object('ok',false,'message',format('%s has only %s in stock; cannot remove %s.', v_prod->>'product_name', v_stock, -v_change));
     end if;
     v_reason := upper(coalesce(nullif(btrim(p_action->>'reason'),''),''));
-    -- Stock that was bought enters only through Purchases -> Receive Stock; these are corrections.
+    -- Stock that was bought enters only through Stock In -> Receive Stock; these are corrections.
     if v_reason not in ('DAMAGE','BROKEN','MISSING','STOCK_CORRECTION','CUSTOMER_RETURN','SUPPLIER_RETURN') then
       v_reason := 'STOCK_CORRECTION';
     end if;
@@ -89,7 +89,7 @@ begin
       initcap(replace(v_reason,'_',' ')), v_stock, v_stock + v_change);
     v_preview := jsonb_build_object('product',v_prod->>'product_name','before',v_stock,'after',v_stock + v_change,
       'change',v_change,'reason',v_reason,
-      'note', case when v_change > 0 then 'Correction only. Stock you bought must be entered in Purchases → Receive Stock so its cost is recorded.' end);
+      'note', case when v_change > 0 then 'Correction only. Stock you bought must be entered in Stock In → Receive Stock so its cost is recorded.' end);
 
   -- ---------------------------------------------------------------- product details
   elsif v_type = 'PRODUCT_UPDATE' then

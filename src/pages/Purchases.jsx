@@ -499,7 +499,7 @@ export default function Purchases(){
  function armPhoneScan(i){
    setScannerIndex(null);
    setPhoneScanIndex(i);
-   setMessage(`Waiting for paired phone barcode for line ${i+1}. Scan on the connected phone now. If needed, pair it under Operations → Phone Scanner.`);
+   setMessage(`Waiting for paired phone barcode for line ${i+1}. Scan on the connected phone now. If needed, pair it under Sell → Use Phone as Scanner.`);
  }
 
  function openCreate(i){

@@ -38,12 +38,12 @@ const TOPICS = [
     id: "receive_bulk_inventory",
     title: "Receive multiple / bulk inventory lines",
     route: "/purchasing/receive",
-    area: "Purchasing → Receive Stock",
+    area: "Stock In → Receive Stock",
     roles: ["ADMIN","MANAGER"],
     keywords: ["bulk inventory","bulk stock","receive stock","add inventory","multiple products","purchase receipt","grn","goods receipt"],
     summary: "Use controlled purchase receipt with multiple product lines. Do not directly edit inventory for normal incoming stock.",
     steps: [
-      "Open Purchasing → Receive Stock.",
+      "Open Stock In → Receive Stock.",
       "Select supplier and invoice details.",
       "Add all product lines required for the receipt.",
       "Confirm cases, bottles per case, loose bottles and final bottle quantity.",
@@ -58,13 +58,13 @@ const TOPICS = [
   {
     id: "invoice_ocr",
     title: "Receive supplier invoice with OCR",
-    route: "/purchasing/intelligence",
-    area: "Purchasing → Purchase Intelligence → Invoice OCR",
+    route: "/purchasing/ocr",
+    area: "Stock In → Scan Invoice Photo",
     roles: ["ADMIN","MANAGER"],
     keywords: ["ocr","invoice scan","scan invoice","supplier invoice","invoice image","invoice pdf","product alias","unmatched product"],
     summary: "OCR is review-first. Every extracted line must resolve to a product before receipt.",
     steps: [
-      "Open Purchasing → Purchase Intelligence and start Invoice OCR.",
+      "Open Stock In → Scan Invoice Photo.",
       "Review each extracted description and quantity interpretation.",
       "Strong matches may be preselected; verify them.",
       "For uncertain/unmatched lines choose Select Existing Product or Create New Product.",
@@ -78,7 +78,7 @@ const TOPICS = [
     id: "invoice_inbox_workflow",
     title: "Understand Invoice Inbox statuses and actions",
     route: "/purchasing/invoices",
-    area: "Purchasing → Invoice Inbox",
+    area: "Stock In → Saved Invoices",
     roles: ["ADMIN","MANAGER"],
     keywords: ["invoice inbox","resume draft","resume review","continue receive stock","cancel review","completed invoice","received invoice","ready for stock","needs review","reopen review"],
     summary: "Invoice Inbox uses shop-friendly labels while preserving the database workflow underneath.",
@@ -108,20 +108,20 @@ const TOPICS = [
       "Open Products → New Product.",
       "Enter barcode/SKU, product identity, category and commercial fields.",
       "Save the product.",
-      "Use Purchasing → Receive Stock for incoming stock quantity."
+      "Use Stock In → Receive Stock for incoming stock quantity."
     ],
     cautions: ["Creating a product master is different from receiving inventory."]
   },
   {
     id: "stock_ageing_fifo",
     title: "View stock ageing and FIFO rotation",
-    route: "/inventory/intelligence",
-    area: "Inventory → Intelligence",
+    route: "/reports/stock-health",
+    area: "Reports & Insights → Stock Health",
     roles: ["ADMIN","MANAGER"],
     keywords: ["ageing","aging","fifo","old stock","stock age","receipt lot","batch age","old inventory"],
     summary: "Receipt-lot based ageing and FIFO analytical rotation are available for tracked V2 receipts.",
     steps: [
-      "Open Inventory → Intelligence.",
+      "Open Reports & Insights → Stock Health.",
       "Review receipt-based ageing buckets and tracked lots.",
       "Use the FIFO rotation view to see oldest remaining tracked receipt lots first."
     ],
@@ -131,7 +131,7 @@ const TOPICS = [
     id: "stock_history",
     title: "View old stock / product movement history",
     route: "/inventory",
-    area: "Inventory",
+    area: "Stock → Current Stock",
     roles: ["ADMIN","MANAGER"],
     keywords: ["history","old data","stock history","movement history","how old","previous stock","past inventory","730"],
     summary: "Use inventory movement/history views for retained production records. The Owner AI stock-history tool accepts a maximum query window of 730 days.",
@@ -149,22 +149,22 @@ const TOPICS = [
     id: "sales_history",
     title: "View sales and past bills",
     route: "/pos/sales",
-    area: "POS → Sales",
+    area: "Sell → Bills",
     roles: ["ADMIN","MANAGER","CASHIER"],
     keywords: ["sales history","old bill","past bill","invoice history","previous sales","find invoice","sales data"],
-    summary: "Use POS → Sales for retained bills and sale details.",
-    steps: ["Open POS → Sales.", "Use available filters/search.", "Open a sale to view bill details and receipt."]
+    summary: "Use Sell → Bills for retained bills and sale details.",
+    steps: ["Open Sell → Bills.", "Use available filters/search.", "Open a sale to view bill details and receipt."]
   },
   {
     id: "add_user",
     title: "Add or manage a user",
     route: "/admin/users",
-    area: "Admin → Users",
+    area: "Settings → Users",
     roles: ["ADMIN"],
     keywords: ["add user","new user","invite user","create cashier","create manager","employee login","user management"],
     summary: "User creation/membership management is an ADMIN workflow.",
     steps: [
-      "Open Admin → Users.",
+      "Open Settings → Users.",
       "Create/invite the user using the available workflow.",
       "Assign the intended shop membership and role.",
       "Verify the user's access with the intended role."
@@ -175,32 +175,32 @@ const TOPICS = [
     id: "roles_access",
     title: "Understand roles and shop access",
     route: "/admin/access",
-    area: "Admin → Access",
+    area: "Settings → Role Permissions",
     roles: ["ADMIN"],
     keywords: ["role","permission","admin","manager","cashier","access","shop access","membership"],
     summary: "WineShopPOS uses ADMIN, MANAGER and CASHIER roles with shop membership authorization.",
-    steps: ["Open Admin → Access.", "Review memberships and assigned roles.", "Use least-privilege access appropriate to the employee."]
+    steps: ["Open Settings → Role Permissions.", "Review memberships and assigned roles.", "Use least-privilege access appropriate to the employee."]
   },
   {
     id: "stock_count",
     title: "Perform physical stock count",
     route: "/inventory/count",
-    area: "Inventory → Stock Count",
+    area: "Stock → Physical Count",
     roles: ["ADMIN","MANAGER"],
     keywords: ["stock count","physical count","inventory count","count bottles","stock take","stocktake"],
     summary: "Use the controlled stock-count workflow rather than direct stock edits.",
-    steps: ["Open Inventory → Stock Count.", "Create/open the count.", "Enter physical quantities.", "Submit for the configured approval/reconciliation workflow."]
+    steps: ["Open Stock → Physical Count.", "Create/open the count.", "Enter physical quantities.", "Submit for the configured approval/reconciliation workflow."]
   },
   {
     id: "stock_transfer",
     title: "Transfer stock between shops",
     route: "/inventory/transfers",
-    area: "Inventory → Transfers",
+    area: "Stock → Shop-to-Shop Transfer",
     roles: ["ADMIN","MANAGER"],
     keywords: ["transfer","stock transfer","move stock","another shop","shop transfer","in transit"],
     summary: "Advanced transfer follows a controlled lifecycle.",
     steps: [
-      "Open Inventory → Transfers.",
+      "Open Stock → Shop-to-Shop Transfer.",
       "Create/request the transfer.",
       "Follow the available status actions through approval, dispatch, transit and receipt."
     ],
@@ -210,17 +210,17 @@ const TOPICS = [
     id: "approvals",
     title: "Review pending approvals",
     route: "/operations/approvals",
-    area: "Operations → Approvals",
+    area: "Day & Staff → Waiting for Approval",
     roles: ["ADMIN","MANAGER"],
     keywords: ["approval","approve","reject","discount approval","price override","purchase order approval","return approval"],
     summary: "Approval Center centralizes sensitive operational requests.",
-    steps: ["Open Operations → Approvals.", "Review request detail/reason.", "Approve or reject using the available action."]
+    steps: ["Open Day & Staff → Waiting for Approval.", "Review request detail/reason.", "Approve or reject using the available action."]
   },
   {
     id: "discount_override",
     title: "Discount or item-price override at POS",
     route: "/pos",
-    area: "POS",
+    area: "Sell → Billing",
     roles: ["ADMIN","MANAGER","CASHIER"],
     keywords: ["discount","price override","change price","manager approval","override reason"],
     summary: "Manual discounts and item-price changes are controlled and backend-authorized.",
@@ -229,7 +229,7 @@ const TOPICS = [
       "Enter the required discount or item price.",
       "Select a standardized reason.",
       "If cashier policy requires approval, request it.",
-      "Manager/Admin reviews in Operations → Approvals.",
+      "Manager/Admin reviews in Day & Staff → Waiting for Approval.",
       "Complete sale after approval."
     ],
     cautions: ["Changing controlled pricing after approval requires a new approval."]
@@ -237,13 +237,13 @@ const TOPICS = [
   {
     id: "customer_rewards",
     title: "Loyalty, coupon, store credit and gift voucher",
-    route: "/operations/customers",
-    area: "Operations → Customers / POS",
+    route: "/pos/customers",
+    area: "Sell → Customer Credit",
     roles: ["ADMIN","MANAGER"],
     keywords: ["loyalty","points","coupon","promotion","promo","gift voucher","voucher","store credit","customer rewards"],
     summary: "Customer commercial benefits are managed by authorized roles and revalidated during checkout.",
     steps: [
-      "Use Operations → Customers to manage promotions, loyalty adjustments, store credit or gift vouchers.",
+      "Use Sell → Customer Credit to manage promotions, loyalty adjustments, store credit or gift vouchers.",
       "At POS select the customer where required.",
       "Enter/preview the applicable benefit.",
       "Complete checkout; the database revalidates balances and eligibility."
@@ -253,7 +253,7 @@ const TOPICS = [
     id: "accountant_export",
     title: "Export accountant / Tally-ready ledger",
     route: "/reports",
-    area: "Reports & Exports",
+    area: "Reports & Insights → Reports & Downloads",
     roles: ["ADMIN","MANAGER"],
     keywords: ["tally","accountant","export ledger","accounting export","csv","debit credit","voucher"],
     summary: "Reports provides a balanced ledger-oriented CSV for accountant/Tally mapping.",
@@ -263,42 +263,42 @@ const TOPICS = [
   {
     id: "supplier_score_purchase_coach",
     title: "Supplier score and Purchase Coach",
-    route: "/purchasing/intelligence",
-    area: "Purchasing → Purchase Intelligence",
+    route: "/reports/supplier-trends",
+    area: "Reports & Insights → Supplier & Cost Trends",
     roles: ["ADMIN","MANAGER"],
     keywords: ["supplier score","supplier performance","purchase coach","reorder","overstock","margin risk","no movement","best supplier"],
     summary: "Purchase Intelligence combines supplier evidence and stock/demand signals for decision support.",
-    steps: ["Open Purchasing → Purchase Intelligence.", "Review Supplier Performance Score.", "Review Purchase Coach flags such as REORDER, NO_MOVEMENT, OVERSTOCK and MARGIN_RISK."]
+    steps: ["Open Reports & Insights → Supplier & Cost Trends.", "Review Supplier Performance Score.", "Review Purchase Coach flags such as REORDER, NO_MOVEMENT, OVERSTOCK and MARGIN_RISK."]
   },
   {
     id: "leakage_shield",
     title: "Review Leakage Shield exceptions",
     route: "/owner/exceptions",
-    area: "Owner Center → Leakage Shield",
+    area: "Owner Center → Losses & Red Flags",
     roles: ["ADMIN"],
     keywords: ["leakage","loss","exception","fraud","unusual discount","cash variance","audit exception"],
     summary: "Leakage Shield surfaces neutral review signals; it does not accuse employees.",
-    steps: ["Open Owner Center → Leakage Shield.", "Review severity/type/amount/context.", "Open the linked source record before taking action."]
+    steps: ["Open Owner Center → Losses & Red Flags.", "Review severity/type/amount/context.", "Open the linked source record before taking action."]
   },
   {
     id: "scanner_printer",
     title: "Set up barcode scanner or receipt printer",
     route: "/admin/hardware",
-    area: "Admin → Hardware",
+    area: "Settings → Printers, Scanners & Cameras",
     roles: ["ADMIN"],
     keywords: ["scanner","barcode scanner","printer","receipt printer","80mm","58mm","hardware"],
-    summary: "Hardware setup and diagnostics are under Admin → Hardware.",
-    steps: ["Open Admin → Hardware.", "Use Scanner Test for barcode input.", "Use Printer setup/test for receipt printing."]
+    summary: "Hardware setup and diagnostics are under Settings → Printers, Scanners & Cameras.",
+    steps: ["Open Settings → Printers, Scanners & Cameras.", "Use Scanner Test for barcode input.", "Use Printer setup/test for receipt printing."]
   },
   {
     id: "backup_audit",
     title: "Backup and audit history",
     route: "/admin/audit",
-    area: "Admin",
+    area: "Settings",
     roles: ["ADMIN"],
     keywords: ["backup","audit","activity log","who changed","security history","audit history"],
     summary: "Admin contains backup/recovery controls and audit activity views.",
-    steps: ["Use Admin → Backup for the available backup workflow.", "Use Admin → Audit for retained audit activity."]
+    steps: ["Use Settings → Backup & Recovery for the available backup workflow.", "Use Settings → Change History for retained audit activity."]
   },
   {
     id: "ai_manager_changes",
@@ -310,7 +310,7 @@ const TOPICS = [
     summary: "Tell AI Manager what to change in plain words. It shows a card; nothing changes until you tap Confirm (and type the Telegram code for stock, prices, products, expenses and purchase orders).",
     steps: [
       "Open Owner Center → AI Manager.",
-      "Type the change, for example \"3 Kingfisher broken\", \"Set Old Monk stock to 40\", \"Change Old Monk price to 430\", \"Electricity bill 2400 paid by UPI\", \"Make a PO for Sai from the planner\" or \"Send today's summary to my Telegram\".",
+      "Type the change, for example \"Add 12 Old Monk\", \"3 Kingfisher broken\", \"Change Old Monk price to 430\", \"Electricity bill 2400 paid by UPI\", \"Make a PO for Sai from the planner\" or \"Send today's summary to my Telegram\".",
       "Check the card (before → after, items and totals).",
       "Tap Confirm. For stock, prices, products, expenses and purchase orders, type the 6-digit code sent to your Telegram and tap Apply change.",
       "Cards expire after 30 minutes. Purchase orders are saved as DRAFT and never sent automatically."
@@ -337,12 +337,12 @@ const TOPICS = [
     id: "purchase_planner",
     title: "Use the Purchase Planner (what to order and when)",
     route: "/purchasing/planner",
-    area: "Purchases & Suppliers → Purchase Planner",
+    area: "Stock In → What to Order",
     roles: ["ADMIN","MANAGER"],
     keywords: ["purchase planner","what to order","when to order","reorder","order now","stock will run out","order everything short","dry day","festival demand"],
     summary: "Stock today against the next 14 days of expected sales, with order quantity and order-by date per product, counting supplier delivery time, open POs, festivals, dry days and payday week.",
     steps: [
-      "Open Purchases & Suppliers → Purchase Planner.",
+      "Open Stock In → What to Order.",
       "Review Order now, within 7 days, within 14 days and Later.",
       "Add a local dry day with Add dry day in Dry days & festivals.",
       "Use Order everything short to build a draft order, then share it on WhatsApp or Telegram."
@@ -368,54 +368,54 @@ const TOPICS = [
   {
     id: "payroll",
     title: "Pay staff salaries and advances (Payroll)",
-    route: "/owner/payroll",
-    area: "Owner Center → Payroll",
+    route: "/operations/payroll",
+    area: "Day & Staff → Payroll",
     roles: ["ADMIN"],
     keywords: ["payroll","salary","staff salary","advance","absence","payslip"],
     summary: "Staff salaries, absences and advances. Paid salary and advances are recorded as Salary expenses.",
-    steps: ["Open Owner Center → Payroll.", "Add staff with their monthly salary.", "Record absences and advances.", "Pay salary for the month and print the payslip."]
+    steps: ["Open Day & Staff → Payroll.", "Add staff with their monthly salary.", "Record absences and advances.", "Pay salary for the month and print the payslip."]
   },
   {
     id: "staff_performance",
     title: "See staff / cashier performance",
-    route: "/owner/staff",
-    area: "Owner Center → Staff",
+    route: "/operations/staff",
+    area: "Day & Staff → Staff",
     roles: ["ADMIN"],
     keywords: ["staff performance","cashier performance","cashier sales","who sold","voids by cashier","cash difference by cashier"],
     summary: "Sales, returns, voids and cash differences per cashier for the selected dates.",
-    steps: ["Open Owner Center → Staff.", "Choose the dates.", "Review sales, returns, voids and cash difference for each cashier."]
+    steps: ["Open Day & Staff → Staff.", "Choose the dates.", "Review sales, returns, voids and cash difference for each cashier."]
   },
   {
     id: "invoice_profit",
     title: "See profit on every bill (Invoice Profit)",
     route: "/owner/invoice-profit",
-    area: "Owner Center → Invoice Profit",
+    area: "Owner Center → Profit per Bill",
     roles: ["ADMIN"],
     keywords: ["invoice profit","bill profit","profit per bill","profit on invoice"],
     summary: "Profit on every invoice: net sale after bill discounts and approved returns, minus the cost of the items sold.",
-    steps: ["Open Owner Center → Invoice Profit.", "Choose the dates.", "Open an invoice to see the items and their profit."]
+    steps: ["Open Owner Center → Profit per Bill.", "Choose the dates.", "Open an invoice to see the items and their profit."]
   },
   {
     id: "excise_register",
     title: "Print the excise stock register (Maharashtra FL/BR-II)",
     route: "/reports/excise-register",
-    area: "Reports & Compliance → Excise Register",
+    area: "Reports & Insights → Excise Register",
     roles: ["ADMIN","MANAGER"],
     keywords: ["excise register","excise","fl br ii","stock register","bulk litres","brand wise register"],
     summary: "Brand- and pack-wise stock account in bottles and bulk litres, from your stock records.",
-    steps: ["Open Reports & Compliance → Excise Register.", "Choose the dates (daily or for the period).", "Print or export the register."]
+    steps: ["Open Reports & Insights → Excise Register.", "Choose the dates (daily or for the period).", "Print or export the register."]
   },
   {
     id: "vision_cctv",
     title: "See CCTV and counter alerts in WineShopPOS (Vision Checkout)",
     route: "/admin/hardware/cameras",
-    area: "Settings & Admin → Hardware → Cameras",
+    area: "Settings → Printers, Scanners & Cameras → Cameras",
     roles: ["ADMIN"],
     keywords: ["cctv","camera","camera wall","vision checkout","no bill alert","counter watch","counter clips","camera offline"],
     summary: "Live CCTV inside the app through the camera relay on the billing PC, camera wall, no-bill and camera-offline alerts, and counter clips.",
     steps: [
       "Run the camera relay setup on the billing PC (one time).",
-      "Open Settings & Admin → Hardware → Cameras and add your cameras (Add all channels for a DVR).",
+      "Open Settings → Printers, Scanners & Cameras → Cameras and add your cameras (Add all channels for a DVR).",
       "Open Camera wall to watch every channel.",
       "Turn on counter watch alerts and choose a folder for counter clips if wanted."
     ],
@@ -425,27 +425,42 @@ const TOPICS = [
     id: "photo_bill",
     title: "Bill from a product photo (Photo bill)",
     route: "/admin/hardware/product-photos",
-    area: "Settings & Admin → Hardware → Product photos",
+    area: "Settings → Printers, Scanners & Cameras → Product photos",
     roles: ["ADMIN"],
     keywords: ["photo bill","product photos","photo to bill","teach product photo","bill by photo"],
     summary: "Teach products from phone photos so billing can suggest the product from a photo. The cashier always confirms; prices come from WineShopPOS.",
-    steps: ["Open Settings & Admin → Hardware → Product photos.", "Teach products by adding photos.", "Turn on Photo bill for this PC.", "At billing, take a photo and tap the suggested product."]
+    steps: ["Open Settings → Printers, Scanners & Cameras → Product photos.", "Teach products by adding photos.", "Turn on Photo bill for this PC.", "At billing, take a photo and tap the suggested product."]
   },
   {
     id: "add_stock_manual",
-    title: "Add stock or correct the stock count",
+    title: "How bottles get into stock (purchases only) and how to correct stock",
     route: "/purchasing/receive",
-    area: "Purchases & Suppliers → Receive Stock (corrections: Inventory → Current Stock → Stock Adjustment)",
+    area: "Stock In → Receive Stock / Stock → Current Stock",
     roles: ["ADMIN","MANAGER"],
-    keywords: ["add stock","increase stock","opening stock","stock adjustment","broken bottles","damaged stock","correct stock","new product stock"],
-    summary: "Stock enters only through purchases: use Receive Stock so the cost is recorded. Stock Adjustment is for corrections only (broken, damaged, missing, returns, wrong count).",
+    keywords: ["add stock","increase stock","opening stock","new product stock","stock shows 0","stock zero","stock adjustment","stock correction","broken bottles","damaged stock","correct stock","minimum stock","low-stock alert"],
+    summary: "New bottles come in only through Stock In → Receive Stock (a supplier purchase). Creating or editing a product never changes stock, so a new product shows 0 until its purchase is received. Stock → Current Stock is for corrections: damage, broken, missing, customer/supplier return or a count correction.",
     steps: [
-      "Bought stock: open Purchases & Suppliers → Receive Stock, add the products and quantities, and confirm.",
-      "A new product: after saving it, Receive purchase opens with a line for it.",
-      "Corrections: open Inventory → Current Stock → Stock Adjustment, pick the product, choose Stock Correction, Damage, Broken, Missing, Customer Return or Supplier Return, and save.",
-      "Or ask AI Manager for a correction, for example \"3 Kingfisher broken\"."
+      "New product: after Create Product the app opens Stock In → Receive Stock with a line for that product; enter supplier, invoice, cases/bottles and cost, then receive.",
+      "Existing product: open Stock In → Receive Stock (or Products → Edit → Receive purchase).",
+      "Correction: open Stock → Current Stock, pick the product in Stock Adjustment, choose Damage / Broken / Missing / Stock Correction / return, enter the quantity (negative removes bottles) and a reason.",
+      "To match the shelf, use Stock → Physical Count.",
+      "Or ask AI Manager for a correction, for example \"3 Kingfisher broken\". AI Manager never adds bought stock."
     ],
-    cautions: ["There is no Add stock adjustment: bought stock must go through Receive Stock so FIFO cost is correct."]
+    cautions: [
+      "\"Low-stock alert at\" on the product form (formerly Minimum Stock) is only the warning level, not the stock count.",
+      "Bought stock must go through Receive Stock so cost and FIFO are correct."
+    ]
+  },
+  {
+    id: "menu_map_2026_12",
+    title: "Where pages are in the menu (new names, December 2026)",
+    route: "/pos",
+    area: "Main menu",
+    roles: ["ADMIN","MANAGER","CASHIER"],
+    keywords: ["where is","menu","find page","renamed","moved","operations","purchases & suppliers","inventory","settings & admin","reports & compliance","pos & billing","invoice ocr","invoice inbox","purchase planner","procurement","purchase intelligence","inventory intelligence","ageing & fifo","stock count","shop import","manual / ocr add","loss & exceptions","profit intelligence","invoice profit","recommendations","offline queue","phone scanner","customer & credit","access control","audit log","product cleanup","shift"],
+    summary: "The menu is grouped by job. Sell: Billing, Bills (was Sales), Returns & Voids, Cashier Shift, Customer Credit, Offline Bills, Use Phone as Scanner. Products: Product Master, Add Many Products (was Manual / OCR Add), Barcode Labels, Import from Old Software (was Shop Import). Stock In (was Purchases & Suppliers): Receive Stock, Scan Invoice Photo (was Invoice OCR), Saved Invoices (was Invoice Inbox), What to Order (was Purchase Planner), Purchase Orders (was Procurement), Suppliers. Stock (was Inventory): Current Stock, Physical Count (was Stock Count), Shop-to-Shop Transfer. Reports & Insights: Reports & Downloads, Excise Register, License Details (was Liquor Compliance), Stock Health (was Inventory Intelligence), Old Stock & Ageing (was Ageing & FIFO), Supplier & Cost Trends (was Purchase Intelligence). Day & Staff (was Operations): Daily Closing, Expenses, Waiting for Approval, Staff, Payroll. Owner Center: Overview, Profit (was Profit Intelligence), Profit per Bill (was Invoice Profit), Losses & Red Flags (was Loss & Exceptions), Suggested Actions (was Recommendations), AI Manager, WhatsApp Summary, Telegram Alerts. Settings (was Settings & Admin): Shop Settings, Users, Role Permissions (was Access Control), Change History (was Audit Log), Printers, Scanners & Cameras (was Hardware), Backup & Recovery, Delete Test Products (was Product Cleanup).",
+    steps: ["Use the main menu section for the job (Sell, Products, Stock In, Stock, Reports & Insights, Day & Staff, Owner Center, Settings).", "Each page shows a one-line \"what this page is for\" under the tabs.", "Old links still open the new page."],
+    cautions: ["Who can open each page did not change."]
   }
 ];
 
@@ -493,7 +508,7 @@ export function searchAppKnowledge(question) {
 
   return {
     question: cleaned,
-    knowledge_version: "2026-12-20-v6",
+    knowledge_version: "2026-12-20-v7",
     read_only: true,
     manual_reference: USER_MANUAL_REFERENCE,
     found: selected.length > 0,
