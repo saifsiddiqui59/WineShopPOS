@@ -93,3 +93,22 @@ test("photo to bill never sets prices and only adds through the POS", () => {
   assert.match(fn, /configured: false/, "works without any AI key");
   assert.match(read("src/App.jsx"), /<Route path="hardware\/product-photos" element=\{<VisionProductPhotos\/>\}\/>/);
 });
+
+test("shared library: other shops' photos count slightly less than own photos, and are wired end to end", () => {
+  const q = l2normalize([1, 0, 0]);
+  const same = l2normalize([0.9, 0.1, 0]);
+  const ranked = rankProducts(q, [
+    { productId: "shared-match", vector: same, weight: 0.97, source: "SHARED", shared: true },
+    { productId: "own-match", vector: same, source: "TEACH" },
+  ], 2);
+  assert.equal(ranked[0].productId, "own-match");
+  assert.ok(ranked[1].score < ranked[0].score && ranked[1].score > 0.9 * ranked[0].score);
+  const lib = fs.readFileSync(new URL("../src/lib/vision/productVision.js", import.meta.url), "utf8");
+  assert.match(lib, /SHARED_WEIGHT = 0\.97/);
+  assert.match(lib, /vision_share_settings_set_v1/);
+  const page = fs.readFileSync(new URL("../src/pages/VisionProductPhotos.jsx", import.meta.url), "utf8");
+  assert.match(page, /Use photos shared by other shops/);
+  assert.match(page, /!s\.shared\)/);
+  const sql = fs.readFileSync(new URL("../supabase/migrations/20261220090000_vision_shared_library_v1.sql", import.meta.url), "utf8");
+  assert.match(sql, /'image_path', null, 'source', 'SHARED'/);
+});

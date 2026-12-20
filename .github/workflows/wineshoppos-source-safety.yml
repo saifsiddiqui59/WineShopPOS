@@ -176,6 +176,10 @@ jobs:
           for file in tests/sql/visionPhotosFixture.sql supabase/migrations/20261220010000_vision_product_photos_v1.sql tests/sql/visionPhotosAssertions.sql; do
             docker exec -i wsp-vision-test-db psql -X -U postgres -d photos -v ON_ERROR_STOP=1 < "$file"
           done
+          docker exec wsp-vision-test-db psql -X -U postgres -v ON_ERROR_STOP=1 -c 'create database shared'
+          for file in tests/sql/visionPhotosFixture.sql supabase/migrations/20261220010000_vision_product_photos_v1.sql tests/sql/visionSharedFixture.sql supabase/migrations/20261220090000_vision_shared_library_v1.sql tests/sql/visionSharedAssertions.sql; do
+            docker exec -i wsp-vision-test-db psql -X -U postgres -d shared -v ON_ERROR_STOP=1 < "$file"
+          done
       - name: Test predictive purchase planning in disposable PostgreSQL
         shell: bash
         run: |
