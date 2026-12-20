@@ -443,7 +443,8 @@ const TOPICS = [
       "New product: after Create Product the app opens Stock In → Receive Stock with a line for that product; enter supplier, invoice, cases/bottles and cost, then receive.",
       "Existing product: open Stock In → Receive Stock (or Products → Edit → Receive purchase).",
       "Correction: open Stock → Current Stock, pick the product in Stock Adjustment, choose Damage / Broken / Missing / Stock Correction / return, enter the quantity (negative removes bottles) and a reason.",
-      "To match the shelf, use Stock → Physical Count."
+      "To match the shelf, use Stock → Physical Count.",
+      "Or ask AI Manager for a correction, for example \"3 Kingfisher broken\". AI Manager never adds bought stock."
     ],
     cautions: [
       "\"Low-stock alert at\" on the product form (formerly Minimum Stock) is only the warning level, not the stock count.",
@@ -507,7 +508,7 @@ export function searchAppKnowledge(question) {
 
   return {
     question: cleaned,
-    knowledge_version: "2026-12-20-v7",
+    knowledge_version: "2026-12-20-v8",
     read_only: true,
     manual_reference: USER_MANUAL_REFERENCE,
     found: selected.length > 0,

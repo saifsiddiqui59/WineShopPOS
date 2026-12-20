@@ -1,7 +1,7 @@
 {
-  "release": "ai-manager-approval-codes-v1",
-  "migrations": ["20261220110000_ai_manager_approval_codes_v1.sql"],
+  "release": "ai-stock-corrections-only",
+  "migrations": ["20261220130000_ai_stock_corrections_only.sql"],
   "functions": [],
   "post_deploy": [],
-  "verify_sql": "select exists (select 1 from information_schema.columns where table_name = 'telegram_chats' and column_name = 'approves_ai_changes') and exists (select 1 from information_schema.columns where table_name = 'ai_pending_actions' and column_name = 'code_hash') and to_regprocedure('public.ai_confirm_action_v1(uuid,text)') is not null and to_regprocedure('public.ai_confirm_action_v1(uuid)') is null and to_regprocedure('public.telegram_set_approver_v1(uuid,boolean)') is not null as ok"
+  "verify_sql": "select position('Correction only' in prosrc) > 0 and position('''OTHER'' then' in prosrc) = 0 as ok from pg_proc where proname = 'ai_propose_action_v1'"
 }

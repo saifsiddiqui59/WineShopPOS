@@ -34,7 +34,7 @@ let cheapLastError = "";
 const READ_TOOLS = TOOL_DEFINITIONS.filter((t) => t.name !== "propose_action");
 const CHEAP_INSTRUCTIONS = `${AGENT_INSTRUCTIONS}
 
-In this conversation you can only read data and explain. If the owner asks you to change something, ask them to say the change plainly (for example "Add 12 Old Monk" or "Change Old Monk price to 430") so it can be prepared for their confirmation.`;
+In this conversation you can only read data and explain. If the owner asks you to change something, ask them to say the change plainly (for example "3 Kingfisher broken" or "Change Old Monk price to 430") so it can be prepared for their confirmation.`;
 
 function isMissingModelError(error) {
   const status = Number(error?.status || error?.statusCode || 0);
