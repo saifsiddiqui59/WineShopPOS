@@ -508,7 +508,7 @@ export function searchAppKnowledge(question) {
 
   return {
     question: cleaned,
-    knowledge_version: "2026-12-20-v7",
+    knowledge_version: "2026-12-20-v8",
     read_only: true,
     manual_reference: USER_MANUAL_REFERENCE,
     found: selected.length > 0,
