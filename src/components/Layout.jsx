@@ -20,9 +20,9 @@ function pageMeta(pathname) {
   const parts = pathname.split("/").filter(Boolean);
   if (!parts.length) return { title: "WineShopPOS", crumbs: [] };
   const labels = {
-    pos: "POS & Billing", products: "Products", purchasing: "Purchases & Suppliers",
-    inventory: "Inventory", operations: "Operations", owner: "Owner Center",
-    reports: "Reports & Compliance", admin: "Settings & Admin", account: "My Account",
+    pos: "Sell", products: "Products", purchasing: "Stock In",
+    inventory: "Stock", operations: "Day & Staff", owner: "Owner Center",
+    reports: "Reports & Insights", admin: "Settings", account: "My Account",
     sales: "Sales", returns: "Returns & Voids", shifts: "Shift & Day Close", scanner: "Scanner",
     labels: "Barcode Labels", receive: "Receive Stock", procurement: "Procurement", intelligence: "Intelligence",
     count: "Stock Count", transfers: "Transfers", expenses: "Expenses", approvals: "Approvals",

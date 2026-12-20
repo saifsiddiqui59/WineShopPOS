@@ -190,7 +190,7 @@ export default function BusinessDayClose() {
 
         {Number(completeness.active_shift_count || 0) > 0 ? (
           <div style={{ marginTop: 14 }}>
-            <Link className="secondary-button" to="/operations/shifts">
+            <Link className="secondary-button" to="/pos/shifts">
               View Shifts
             </Link>
           </div>

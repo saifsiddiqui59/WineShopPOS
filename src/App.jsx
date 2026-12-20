@@ -98,18 +98,23 @@ export default function App() {
         <Route path="account" element={<Account/>}/>
         <Route path="help" element={<Navigate to="/account?tab=about" replace/>}/>
 
-        <Route path="pos" element={module("POS & Billing", "Make bills, see past bills, handle returns and run your cashier shift.", MODULE_TABS.pos)}>
+        <Route path="pos" element={module("Sell", "Everything at the counter: bills, returns, cashier shift, customer credit and counter devices.", MODULE_TABS.pos)}>
           <Route index element={<POS/>}/>
           <Route path="sales" element={<Sales/>}/>
           <Route path="returns" element={<Returns/>}/>
           <Route path="shifts" element={<Shifts/>}/>
+          <Route path="offline" element={<OfflineQueue/>}/>
+          <Route path="phone-scanner" element={<PhoneScannerSetup/>}/>
+          <Route element={<RequireRole roles={["ADMIN","MANAGER"]}/>}>
+            <Route path="customers" element={<CustomerCredit/>}/>
+          </Route>
         </Route>
 
         {/* Current POS/Sales code already navigates to /sales/:id. Keep it stable. */}
         <Route path="sales/:id" element={<SaleDetails/>}/>
 
         <Route element={<RequireRole roles={["ADMIN","MANAGER"]}/>}> 
-          <Route path="products" element={module("Products", "Your product list, prices and barcodes. Products here never change stock; bottles come in through Purchases.", MODULE_TABS.products)}>
+          <Route path="products" element={module("Products", "Your product catalogue: names, prices and barcodes. Nothing here changes stock; bottles arrive only through Stock In.", MODULE_TABS.products)}>
             <Route index element={<Products/>}/>
             <Route path="new" element={<AddProduct/>}/>
             <Route path="import" element={<ShopImport/>}/>
@@ -118,7 +123,7 @@ export default function App() {
             <Route path="labels" element={<BarcodeLabels/>}/>
           </Route>
 
-          <Route path="purchasing" element={module("Purchases & Suppliers", "Bring stock in from supplier invoices, decide what to order, and manage suppliers.", MODULE_TABS.purchasing)}>
+          <Route path="purchasing" element={module("Stock In", "The only way bottles arrive: receive supplier invoices, decide what to order and manage suppliers.", MODULE_TABS.purchasing)}>
             <Route index element={<Navigate to="receive" replace/>}/>
             <Route path="receive" element={<Purchases/>}/>
             <Route path="receipts/:id" element={<PurchaseDetails/>}/>
@@ -126,58 +131,66 @@ export default function App() {
             <Route path="invoices" element={<InvoiceInbox/>}/>
             <Route path="suppliers" element={<Suppliers/>}/>
             <Route path="procurement" element={<Procurement/>}/>
-            <Route path="intelligence" element={<PurchaseIntelligence/>}/>
+            <Route path="intelligence" element={<Navigate to="/reports/supplier-trends" replace/>}/>
             <Route path="planner" element={<PurchasePlanner/>}/>
           </Route>
 
-          <Route path="inventory" element={module("Inventory", "See what is in stock, count the shelf, fix damage or missing bottles, and spot slow stock.", MODULE_TABS.inventory)}>
+          <Route path="inventory" element={module("Stock", "What is on the shelf now: current stock, physical count, damage or missing bottles, and transfers.", MODULE_TABS.inventory)}>
             <Route index element={<Inventory/>}/>
             <Route path="count" element={<StockCount/>}/>
             <Route path="transfers" element={<Transfers/>}/>
-            <Route path="intelligence" element={<InventoryIntelligence/>}/>
-            <Route path="ageing" element={<InventoryAgeing/>}/>
+            <Route path="intelligence" element={<Navigate to="/reports/stock-health" replace/>}/>
+            <Route path="ageing" element={<Navigate to="/reports/stock-ageing" replace/>}/>
           </Route>
         </Route>
 
-        <Route path="operations" element={module("Operations", "Daily shop work: shifts, closing the day, expenses, approvals and customer credit.", MODULE_TABS.operations)}>
-          <Route index element={<Navigate to="shifts" replace/>}/>
-          <Route path="shifts" element={<Shifts/>}/>
-          <Route path="offline" element={<OfflineQueue/>}/>
-          <Route path="phone-scanner" element={<PhoneScannerSetup/>}/>
-          <Route element={<RequireRole roles={["ADMIN","MANAGER"]}/>}> 
+        {/* Old Operations counter pages now live under Sell; keep old links working for every role. */}
+        <Route path="operations/shifts" element={<Navigate to="/pos/shifts" replace/>}/>
+        <Route path="operations/offline" element={<Navigate to="/pos/offline" replace/>}/>
+        <Route path="operations/phone-scanner" element={<Navigate to="/pos/phone-scanner" replace/>}/>
+        <Route path="operations/customers" element={<Navigate to="/pos/customers" replace/>}/>
+        <Route element={<RequireRole roles={["ADMIN","MANAGER"]}/>}>
+          <Route path="operations" element={module("Day & Staff", "Back-office work: daily closing, expenses, approvals, staff and payroll.", MODULE_TABS.operations)}>
+            <Route index element={<Navigate to="daily-closing" replace/>}/>
             <Route path="daily-closing" element={<BusinessDayClose/>}/>
             <Route path="expenses" element={<Expenses/>}/>
             <Route path="approvals" element={<Approvals/>}/>
-            <Route path="customers" element={<CustomerCredit/>}/>
+            <Route element={<RequireRole roles={["ADMIN"]}/>}>
+              <Route path="staff" element={<OwnerStaff/>}/>
+              <Route path="payroll" element={<OwnerPayroll/>}/>
+            </Route>
           </Route>
         </Route>
 
         <Route element={<RequireRole roles={["ADMIN"]}/>}> 
-          <Route path="owner" element={module("Owner Center", "How the shop is doing, profit, losses, advice and staff, for the owner.", MODULE_TABS.owner)}>
+          <Route path="owner" element={module("Owner Center", "For the owner: how the shop is doing, profit, losses, advice and updates sent to you.", MODULE_TABS.owner)}>
             <Route index element={<OwnerCenter/>}/>
             <Route path="recommendations" element={<Recommendations/>}/>
             <Route path="share" element={<OwnerWhatsApp/>}/>
             <Route path="telegram" element={<OwnerTelegram/>}/>
             <Route path="profit" element={<OwnerProfit/>}/>
             <Route path="invoice-profit" element={<OwnerInvoiceProfit/>}/>
-            <Route path="payroll" element={<OwnerPayroll/>}/>
-            <Route path="staff" element={<OwnerStaff/>}/>
+            <Route path="payroll" element={<Navigate to="/operations/payroll" replace/>}/>
+            <Route path="staff" element={<Navigate to="/operations/staff" replace/>}/>
             <Route path="exceptions" element={<OwnerExceptions/>}/>
             <Route path="ask" element={<OwnerAI/>}/>
           </Route>
         </Route>
 
         <Route element={<RequireRole roles={["ADMIN","MANAGER"]}/>}> 
-          <Route path="reports" element={module("Reports & Compliance", "Download reports and the excise register.", MODULE_TABS.reports)}>
+          <Route path="reports" element={module("Reports & Insights", "All reports and analysis in one place: downloads, excise register, stock health, old stock and supplier cost trends.", MODULE_TABS.reports)}>
             <Route index element={<ReportsConsolidated/>}/>
             <Route path="compliance" element={<Compliance/>}/>
             <Route path="excise-register" element={<ExciseRegister/>}/>
+            <Route path="stock-health" element={<InventoryIntelligence/>}/>
+            <Route path="stock-ageing" element={<InventoryAgeing/>}/>
+            <Route path="supplier-trends" element={<PurchaseIntelligence/>}/>
           </Route>
         </Route>
 
         <Route element={<RequireRole roles={["ADMIN"]}/>}> 
-          <Route path="admin" element={module("Settings & Admin", "Shop details, staff logins and permissions, devices and backups.", MODULE_TABS.admin)}>
-            <Route index element={<Navigate to="users" replace/>}/>
+          <Route path="admin" element={module("Settings", "Shop details, staff logins and permissions, devices, backups and clean-up.", MODULE_TABS.admin)}>
+            <Route index element={<Navigate to="settings" replace/>}/>
             <Route path="users" element={<Users/>}/>
             <Route path="access" element={<AccessControl/>}/>
             <Route path="hardware" element={<HardwareSetup/>}/>
@@ -196,17 +209,17 @@ export default function App() {
 
         {/* Legacy route compatibility: preserve old bookmarks while moving navigation. */}
         <Route path="reports/day-close" element={<Navigate to="/operations/daily-closing" replace/>}/>
-        <Route path="shifts" element={<Navigate to="/operations/shifts" replace/>}/>
+        <Route path="shifts" element={<Navigate to="/pos/shifts" replace/>}/>
         <Route path="returns" element={<Navigate to="/pos/returns" replace/>}/>
         <Route path="sales" element={<Navigate to="/pos/sales" replace/>}/>
         <Route path="scanner-settings" element={<Navigate to="/admin/hardware/scanner" replace/>}/>
-        <Route path="offline-queue" element={<Navigate to="/operations/offline" replace/>}/>
+        <Route path="offline-queue" element={<Navigate to="/pos/offline" replace/>}/>
         <Route path="stock-count" element={<Navigate to="/inventory/count" replace/>}/>
         <Route path="purchases" element={<Navigate to="/purchasing/receive" replace/>}/>
         <Route path="suppliers" element={<Navigate to="/purchasing/suppliers" replace/>}/>
         <Route path="procurement" element={<Navigate to="/purchasing/procurement" replace/>}/>
-        <Route path="price-history" element={<Navigate to="/purchasing/intelligence" replace/>}/>
-        <Route path="reorder" element={<Navigate to="/inventory/intelligence" replace/>}/>
+        <Route path="price-history" element={<Navigate to="/reports/supplier-trends" replace/>}/>
+        <Route path="reorder" element={<Navigate to="/reports/stock-health" replace/>}/>
         <Route path="transfers" element={<Navigate to="/inventory/transfers" replace/>}/>
         <Route path="automation" element={<Navigate to="/purchasing/ocr" replace/>}/>
         <Route path="users" element={<Navigate to="/admin/users" replace/>}/>
