@@ -58,3 +58,4 @@
 .ai-action-done .ai-action-result{color:#047857}
 .ai-action-failed .ai-action-result{color:#b42318}
 .ai-action-result button{display:inline-flex;align-items:center;gap:5px;border:1px solid var(--border,#d0d5dd);background:var(--surface,#fff);color:var(--text,#344054);border-radius:8px;padding:5px 8px;font-size:12px;cursor:pointer}
+.ai-action-code-input{width:130px;min-height:36px;border:1px solid var(--border,#d0d5dd);border-radius:8px;padding:0 10px;font-size:16px;letter-spacing:.2em;background:var(--surface,#fff);color:var(--text,#101828)}

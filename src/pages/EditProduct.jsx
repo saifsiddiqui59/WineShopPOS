@@ -92,10 +92,10 @@ export default function EditProduct() {
         <div className="panel" style={{ marginBottom: 12, display: "flex", flexWrap: "wrap", alignItems: "center", gap: 12 }}>
           <div style={{ flex: "1 1 220px" }}>
             <strong>Current stock: {getStock(product.id)} bottles</strong>
-            <div><small className="muted-text">Saving this form does not change stock. Add or correct bottles here:</small></div>
+            <div><small className="muted-text">Saving this form does not change stock. New bottles come in through a purchase; damage, breakage or count corrections go through Inventory.</small></div>
           </div>
-          <Link className="primary-button" to={`/inventory?product=${encodeURIComponent(product.id)}`}>Add / adjust stock</Link>
-          <Link className="secondary-button" to="/purchasing/receive">Receive purchase</Link>
+          <Link className="primary-button" to={`/purchasing/receive?newProduct=${encodeURIComponent(product.id)}`}>Receive purchase</Link>
+          <Link className="secondary-button" to={`/inventory?product=${encodeURIComponent(product.id)}`}>Correct stock</Link>
         </div>
       ) : null}
       <ProductForm

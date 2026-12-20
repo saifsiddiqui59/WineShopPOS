@@ -23,7 +23,6 @@ export default function Inventory() {
   const handledPhoneScanId = useRef("");
   const [params] = useSearchParams();
   const requestedProductId = params.get("product") || "";
-  const justCreated = params.get("new") === "1";
   const handledRequestedProduct = useRef("");
 
   useEffect(() => {
@@ -33,10 +32,8 @@ export default function Inventory() {
     handledRequestedProduct.current = requestedProductId;
     setSelectedId(product.id);
     setSearch(product.barcode || product.name || "");
-    setAdjustmentType("OTHER");
     setQuantityChange("");
-    if (justCreated) setReason("Opening stock for new product");
-  }, [requestedProductId, products, justCreated]);
+  }, [requestedProductId, products]);
 
   useEffect(() => {
     if (!lastScan?.id || lastScan.source !== "PHONE_REMOTE") return;
@@ -128,13 +125,7 @@ export default function Inventory() {
 
         <form className="panel" onSubmit={submit}>
           <h3>Stock Adjustment</h3>
-          {justCreated && selectedId ? (
-            <div className="purchase-message" style={{ marginBottom: 12 }}>
-              Product created with 0 bottles. Enter how many bottles you have now and press Apply Adjustment.
-              If they came on a supplier invoice, use <Link to="/purchasing/receive">Receive purchase</Link> instead so cost is recorded.
-            </div>
-          ) : null}
-          <p>Add opening stock, or record damage, breakage, missing stock or a physical-count correction. Use a positive number to add bottles and a negative number to remove them.</p>
+          <p>Only for damage, breakage, missing stock or a physical-count correction. New bottles from a supplier must come in through <Link to="/purchasing/receive">Receive purchase</Link>. Use a negative number to remove bottles.</p>
 
           <div className="settings-fields">
             <label>Product
@@ -146,7 +137,6 @@ export default function Inventory() {
 
             <label>Type
               <select value={adjustmentType} onChange={(e) => setAdjustmentType(e.target.value)}>
-                <option value="OTHER">Add stock (opening / found)</option>
                 <option value="STOCK_CORRECTION">Stock Correction</option>
                 <option value="DAMAGE">Damage</option>
                 <option value="BROKEN">Broken</option>

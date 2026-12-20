@@ -30,6 +30,17 @@ const SOURCE_LABELS = {
   "/operations/expenses": "View Expenses",
   "/owner": "Open Owner Center",
   "/purchasing/planner": "Open Purchase Planner",
+  "/purchasing/receive": "Open Receive Stock",
+  "/owner/telegram": "Open Telegram Alerts",
+  "/owner/ask": "Open AI Manager",
+  "/owner/payroll": "Open Payroll",
+  "/owner/staff": "Open Staff",
+  "/owner/invoice-profit": "Open Invoice Profit",
+  "/reports/excise-register": "Open Excise Register",
+  "/admin/hardware/cameras": "Open Cameras",
+  "/admin/hardware/product-photos": "Open Product Photos",
+  "/products/new": "Add Product",
+  "/help": "Open Help & Manual",
 };
 
 export default function OwnerAI() {

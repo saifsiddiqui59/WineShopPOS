@@ -14,7 +14,7 @@ const TOPICS = [
     area: "Help & Manual",
     roles: ["ADMIN","MANAGER","CASHIER"],
     keywords: ["manual","user manual","help","documentation","guide","instructions"],
-    summary: "Open Help & Manual for the current WineShopPOS V2 user guide.",
+    summary: "Open Help & Manual for the current WineShopPOS user guide (updated December 2026).",
     steps: ["Open Help & Manual from the main navigation.", "Open the full User Manual."],
     cautions: ["Role and shop authorization still control available actions."]
   },
@@ -299,6 +299,148 @@ const TOPICS = [
     keywords: ["backup","audit","activity log","who changed","security history","audit history"],
     summary: "Admin contains backup/recovery controls and audit activity views.",
     steps: ["Use Admin → Backup for the available backup workflow.", "Use Admin → Audit for retained audit activity."]
+  },
+  {
+    id: "ai_manager_changes",
+    title: "Let AI Manager make a change (stock, price, expense, purchase order, message)",
+    route: "/owner/ask",
+    area: "Owner Center → AI Manager",
+    roles: ["ADMIN"],
+    keywords: ["ai manager","ai change","ai update stock","ai confirm","confirm card","ask ai to change","ai make purchase order","ai send telegram","ai expense"],
+    summary: "Tell AI Manager what to change in plain words. It shows a card; nothing changes until you tap Confirm (and type the Telegram code for stock, prices, products, expenses and purchase orders).",
+    steps: [
+      "Open Owner Center → AI Manager.",
+      "Type the change, for example \"Add 12 Old Monk\", \"3 Kingfisher broken\", \"Change Old Monk price to 430\", \"Electricity bill 2400 paid by UPI\", \"Make a PO for Sai from the planner\" or \"Send today's summary to my Telegram\".",
+      "Check the card (before → after, items and totals).",
+      "Tap Confirm. For stock, prices, products, expenses and purchase orders, type the 6-digit code sent to your Telegram and tap Apply change.",
+      "Cards expire after 30 minutes. Purchase orders are saved as DRAFT and never sent automatically."
+    ],
+    cautions: ["AI Manager cannot do refunds, voids, payments, users/roles, shift closing or delete data."]
+  },
+  {
+    id: "ai_approval_code",
+    title: "AI Manager approval code on Telegram",
+    route: "/owner/telegram",
+    area: "Owner Center → Telegram Alerts",
+    roles: ["ADMIN"],
+    keywords: ["approval code","otp","6 digit code","verification code","approves ai changes","code not received","ai code"],
+    summary: "Changes to stock, prices, products, expenses and purchase orders made through AI Manager need a 6-digit code sent to the approver Telegram chats.",
+    steps: [
+      "Open Owner Center → Telegram Alerts and tap Connect Telegram on your phone (your own chat approves automatically).",
+      "To let another person approve, tick Approves AI changes on their chat. Existing approvers are told.",
+      "On the AI Manager card tap Confirm, then type the code from Telegram and tap Apply change.",
+      "The code is valid 5 minutes. Use Send new code if it expired. 5 wrong codes cancel the change."
+    ],
+    cautions: ["Suppliers can never approve changes.", "If no approver chat is connected, changes apply on Confirm without a code."]
+  },
+  {
+    id: "purchase_planner",
+    title: "Use the Purchase Planner (what to order and when)",
+    route: "/purchasing/planner",
+    area: "Purchases & Suppliers → Purchase Planner",
+    roles: ["ADMIN","MANAGER"],
+    keywords: ["purchase planner","what to order","when to order","reorder","order now","stock will run out","order everything short","dry day","festival demand"],
+    summary: "Stock today against the next 14 days of expected sales, with order quantity and order-by date per product, counting supplier delivery time, open POs, festivals, dry days and payday week.",
+    steps: [
+      "Open Purchases & Suppliers → Purchase Planner.",
+      "Review Order now, within 7 days, within 14 days and Later.",
+      "Add a local dry day with Add dry day in Dry days & festivals.",
+      "Use Order everything short to build a draft order, then share it on WhatsApp or Telegram."
+    ],
+    cautions: ["Planner numbers are forecasts from your sales history; check them before ordering."]
+  },
+  {
+    id: "telegram_alerts",
+    title: "Set up Telegram alerts, recipients and supplier orders",
+    route: "/owner/telegram",
+    area: "Owner Center → Telegram Alerts",
+    roles: ["ADMIN"],
+    keywords: ["telegram","telegram alerts","connect telegram","shift summary telegram","purchase summary telegram","invite supplier telegram","send message telegram"],
+    summary: "Free automatic alerts and messages on Telegram: shift summaries, 9 AM purchase summary, messages and purchase orders to suppliers.",
+    steps: [
+      "Open Owner Center → Telegram Alerts.",
+      "Tap Connect Telegram and press Start in Telegram on your phone.",
+      "Add a person, group or supplier with an invite link; they tap it once.",
+      "Choose per recipient: Shift summaries, 9 AM purchase summary, Approves AI changes.",
+      "Use Send a message to message chosen recipients."
+    ]
+  },
+  {
+    id: "payroll",
+    title: "Pay staff salaries and advances (Payroll)",
+    route: "/owner/payroll",
+    area: "Owner Center → Payroll",
+    roles: ["ADMIN"],
+    keywords: ["payroll","salary","staff salary","advance","absence","payslip"],
+    summary: "Staff salaries, absences and advances. Paid salary and advances are recorded as Salary expenses.",
+    steps: ["Open Owner Center → Payroll.", "Add staff with their monthly salary.", "Record absences and advances.", "Pay salary for the month and print the payslip."]
+  },
+  {
+    id: "staff_performance",
+    title: "See staff / cashier performance",
+    route: "/owner/staff",
+    area: "Owner Center → Staff",
+    roles: ["ADMIN"],
+    keywords: ["staff performance","cashier performance","cashier sales","who sold","voids by cashier","cash difference by cashier"],
+    summary: "Sales, returns, voids and cash differences per cashier for the selected dates.",
+    steps: ["Open Owner Center → Staff.", "Choose the dates.", "Review sales, returns, voids and cash difference for each cashier."]
+  },
+  {
+    id: "invoice_profit",
+    title: "See profit on every bill (Invoice Profit)",
+    route: "/owner/invoice-profit",
+    area: "Owner Center → Invoice Profit",
+    roles: ["ADMIN"],
+    keywords: ["invoice profit","bill profit","profit per bill","profit on invoice"],
+    summary: "Profit on every invoice: net sale after bill discounts and approved returns, minus the cost of the items sold.",
+    steps: ["Open Owner Center → Invoice Profit.", "Choose the dates.", "Open an invoice to see the items and their profit."]
+  },
+  {
+    id: "excise_register",
+    title: "Print the excise stock register (Maharashtra FL/BR-II)",
+    route: "/reports/excise-register",
+    area: "Reports & Compliance → Excise Register",
+    roles: ["ADMIN","MANAGER"],
+    keywords: ["excise register","excise","fl br ii","stock register","bulk litres","brand wise register"],
+    summary: "Brand- and pack-wise stock account in bottles and bulk litres, from your stock records.",
+    steps: ["Open Reports & Compliance → Excise Register.", "Choose the dates (daily or for the period).", "Print or export the register."]
+  },
+  {
+    id: "vision_cctv",
+    title: "See CCTV and counter alerts in WineShopPOS (Vision Checkout)",
+    route: "/admin/hardware/cameras",
+    area: "Settings & Admin → Hardware → Cameras",
+    roles: ["ADMIN"],
+    keywords: ["cctv","camera","camera wall","vision checkout","no bill alert","counter watch","counter clips","camera offline"],
+    summary: "Live CCTV inside the app through the camera relay on the billing PC, camera wall, no-bill and camera-offline alerts, and counter clips.",
+    steps: [
+      "Run the camera relay setup on the billing PC (one time).",
+      "Open Settings & Admin → Hardware → Cameras and add your cameras (Add all channels for a DVR).",
+      "Open Camera wall to watch every channel.",
+      "Turn on counter watch alerts and choose a folder for counter clips if wanted."
+    ],
+    cautions: ["Cameras must send H.264 video for the billing PC."]
+  },
+  {
+    id: "photo_bill",
+    title: "Bill from a product photo (Photo bill)",
+    route: "/admin/hardware/product-photos",
+    area: "Settings & Admin → Hardware → Product photos",
+    roles: ["ADMIN"],
+    keywords: ["photo bill","product photos","photo to bill","teach product photo","bill by photo"],
+    summary: "Teach products from phone photos so billing can suggest the product from a photo. The cashier always confirms; prices come from WineShopPOS.",
+    steps: ["Open Settings & Admin → Hardware → Product photos.", "Teach products by adding photos.", "Turn on Photo bill for this PC.", "At billing, take a photo and tap the suggested product."]
+  },
+  {
+    id: "add_stock_manual",
+    title: "Add stock to a product without a purchase invoice",
+    route: "/inventory",
+    area: "Inventory → Stock & Products → Stock Adjustment",
+    roles: ["ADMIN","MANAGER"],
+    keywords: ["add stock","increase stock","opening stock","stock adjustment","broken bottles","damaged stock","correct stock"],
+    summary: "Use Stock Adjustment for corrections (broken, damaged, missing, opening stock). Use Receive Stock when you bought goods, so cost is recorded.",
+    steps: ["Open Inventory → Stock & Products.", "Pick the product and open Stock Adjustment.", "Choose the type (Add stock, Damage, Broken, Missing, Stock correction) and quantity.", "Save. Or ask AI Manager, for example \"3 Kingfisher broken\"."],
+    cautions: ["Bought stock should go through Purchases → Receive Stock so FIFO cost is correct."]
   }
 ];
 
@@ -346,7 +488,7 @@ export function searchAppKnowledge(question) {
 
   return {
     question: cleaned,
-    knowledge_version: "2026-09-01-v5",
+    knowledge_version: "2026-12-20-v6",
     read_only: true,
     manual_reference: USER_MANUAL_REFERENCE,
     found: selected.length > 0,
