@@ -66,11 +66,11 @@ jobs:
           [[ "$GITHUB_REF" == refs/heads/dev && "$ACCOUNT" == wspv5qa3a5e8018 ]]
           endpoint=$(az storage account show -g "$RG" -n "$ACCOUNT" --query primaryEndpoints.web -o tsv)
           [[ "$endpoint" == "$WEB" ]]
-          az storage blob-service-properties update -g "$RG" --account-name "$ACCOUNT" --enable-static-website true --index-document index.html -o none
           export AZURE_STORAGE_KEY
           AZURE_STORAGE_KEY=$(az storage account keys list -g "$RG" -n "$ACCOUNT" --query '[0].value' -o tsv)
           test -n "$AZURE_STORAGE_KEY"
           echo "::add-mask::$AZURE_STORAGE_KEY"
+          az storage blob service-properties update --account-name "$ACCOUNT" --auth-mode key --static-website true --index-document index.html -o none
           az storage blob upload-batch --account-name "$ACCOUNT" --auth-mode key --destination '$web' --source dist --pattern 'assets/*' --overwrite true -o none
           while IFS= read -r -d '' file; do
             name="${file#dist/}"
