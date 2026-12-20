@@ -29,7 +29,8 @@ export function rankProducts(query, samples, k = 3) {
   const best = new Map();
   for (const s of samples) {
     if (!s?.vector || !s.productId) continue;
-    const sim = similarity(query, s.vector);
+    // Photos shared by other shops count slightly less than the shop's own (other phones, light).
+    const sim = similarity(query, s.vector) * (Number.isFinite(s.weight) ? s.weight : 1);
     const cur = best.get(s.productId) || { productId: s.productId, top: -2, second: -2, photos: 0 };
     cur.photos += 1;
     if (sim > cur.top) { cur.second = cur.top; cur.top = sim; } else if (sim > cur.second) cur.second = sim;

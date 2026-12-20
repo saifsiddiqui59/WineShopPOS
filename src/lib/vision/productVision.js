@@ -5,13 +5,16 @@ import { packVector, unpackVector } from "./productMatch.js";
 
 const BUCKET = "product-vision";
 export const SAMPLES_CHANGED_EVENT = "wineshop:vision-samples-changed";
+/** Photos from other shops (shared library) score a little below the shop's own photos. */
+export const SHARED_WEIGHT = 0.97;
 
 export async function loadSamples(model) {
   const { data, error } = await supabase.rpc("vision_samples_v1", { p_model: model });
   if (error) throw error;
   return (Array.isArray(data) ? data : []).map((s) => {
     try {
-      return { id: s.id, productId: s.product_id, vector: unpackVector(s.vector), imagePath: s.image_path || "", source: s.source, createdAt: s.created_at };
+      const shared = s.source === "SHARED";
+      return { id: shared ? `shared-${s.id}` : s.id, productId: s.product_id, vector: unpackVector(s.vector), imagePath: shared ? "" : s.image_path || "", source: s.source, shared, weight: shared ? SHARED_WEIGHT : 1, createdAt: s.created_at };
     } catch {
       return null;
     }
@@ -86,4 +89,25 @@ export async function labelReaderStatus() {
 export async function labelUsage() {
   const { data, error } = await supabase.rpc("vision_llm_usage_v1");
   return error ? null : data;
+}
+
+/** Shared photo library across shops: { share_photos, use_shared }. Defaults on. */
+export async function shareSettings() {
+  const { data, error } = await supabase.rpc("vision_share_settings_v1");
+  if (error) return { share_photos: true, use_shared: true, error: error.message };
+  return data || { share_photos: true, use_shared: true };
+}
+
+export async function setShareSettings({ sharePhotos, useShared }) {
+  const { data, error } = await supabase.rpc("vision_share_settings_set_v1", { p_share_photos: Boolean(sharePhotos), p_use_shared: Boolean(useShared) });
+  if (error) throw error;
+  window.dispatchEvent(new CustomEvent(SAMPLES_CHANGED_EVENT));
+  return data;
+}
+
+/** How many of this shop's products other shops' photos already cover. */
+export async function sharedStats(model) {
+  const { data, error } = await supabase.rpc("vision_shared_stats_v1", { p_model: model });
+  if (error) return null;
+  return data || null;
 }
