@@ -1,0 +1,65 @@
+name: SAKSH DEV backend checks
+on:
+  push:
+    branches: [dev]
+    paths:
+      - 'supabase/functions/saksh-dev/**'
+      - '.github/workflows/saksh-dev-check.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    if: github.repository == 'saifsiddiqui59/WineShopPOS' && github.ref == 'refs/heads/dev'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Mock model and authorization tests
+        shell: bash
+        run: |
+          node --experimental-strip-types --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          let handler;
+          globalThis.Deno={serve:h=>{handler=h;},env:{get:k=>({SUPABASE_URL:'https://juhcypzoacauzmtzqnwd.supabase.co',SUPABASE_ANON_KEY:'test-key',GROQ_API_KEY:'fake-test-key'}[k])}};
+          const {runModel,toolParams,TOOL_DEFINITIONS}=await import('./supabase/functions/saksh-dev/index.ts');
+          const tools=TOOL_DEFINITIONS.filter(t=>t.name==='get_sales_summary');
+          const fixture={role:'assistant',tool_calls:[{id:'one',type:'function',function:{name:'get_sales_summary',arguments:'{"period":"TODAY"}'}}]};
+          let turn=0;
+          const result=await runModel({tools,instructions:'Synthetic',question:'Sales?',complete:async({messages})=>{
+            if(turn++===0)return fixture;
+            assert.equal(messages.at(-1).role,'tool');
+            assert.equal(JSON.parse(messages.at(-1).content).revenue,1234);
+            return {role:'assistant',content:'Revenue INR 1234; 7 bills.'};
+          },execute:async(name,args)=>{assert.equal(name,'get_sales_summary');assert.equal(args.period,'TODAY');return {result:{revenue:1234,bill_count:7},source:'/pos/sales'};}});
+          assert.deepEqual(result.tools_called,['get_sales_summary']);
+          assert.deepEqual(result.actions,[]);
+          assert.equal(result.answered_by,'openai/gpt-oss-120b');
+          await assert.rejects(()=>runModel({tools,instructions:'Synthetic',question:'Change stock',complete:async()=>({role:'assistant',tool_calls:[{id:'bad',type:'function',function:{name:'propose_action',arguments:'{}'}}]}),execute:async()=>{assert.fail('Must not execute');}}),/Unapproved/);
+          await assert.rejects(()=>runModel({tools,instructions:'Synthetic',question:'Loop',complete:async()=>fixture,execute:async()=>({result:{}})}),/Unapproved/);
+          assert.throws(()=>toolParams('get_sales_summary',{shop_id:'other'}, {anchor_shop_id:'trusted',scope:'SHOP'}),/Forbidden/);
+          assert.deepEqual(toolParams('get_sales_summary',{period:'TODAY'},{anchor_shop_id:'trusted',scope:'SHOP'}),{p_anchor_shop_id:'trusted',p_scope:'SHOP',p_period:'TODAY'});
+          const unauthorized=await handler(new Request('https://example.test',{method:'POST',body:'{}'}));
+          assert.equal(unauthorized.status,401);
+          const health=await handler(new Request('https://example.test'));
+          const healthBody=await health.json();
+          assert.equal(healthBody.configured,true);
+          assert.equal(healthBody.business_chat_enabled,false);
+          assert.equal(healthBody.paid_fallback,false);
+          console.log('SAKSH mocked model, scope, authorization and quota policy tests passed');
+          JS
+      - name: Verify deployed DEV function and configured secret (no inference)
+        shell: bash
+        run: |
+          set -euo pipefail
+          endpoint='https://juhcypzoacauzmtzqnwd.supabase.co/functions/v1/saksh-dev'
+          curl -fsS --retry 3 --max-time 20 "$endpoint" -o "$RUNNER_TEMP/saksh-health.json"
+          jq -e '.ok == true and .service == "saksh-dev" and .configured == true and .paid_fallback == false and .business_chat_enabled == false' "$RUNNER_TEMP/saksh-health.json" >/dev/null
+          code=$(curl -sS --max-time 20 -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' -d '{}' "$endpoint")
+          test "$code" = 401
+          echo 'SAKSH_DEV_SECRET_PRESENT_AND_UNAUTHENTICATED_POST_REJECTED' >> "$GITHUB_STEP_SUMMARY"
