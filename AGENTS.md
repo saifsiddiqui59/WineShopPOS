@@ -37,6 +37,13 @@ Permanent rules:
 - verify exact local/remote deployed artifact identity.
 - HTTP 200 is not authenticated E2E proof.
 - no new paid resource/service without explicit cost disclosure and approval.
+- every change users can see ships with its Help & Manual update in the same PR:
+  `docs/manual/WineShopPOS_User_Manual_Master_Reconsolidation.md` (then
+  `npm run sync:user-manual`) and AI Manager help in
+  `azure-functions/ai-owner-assistant/src/appKnowledge.js` (bump
+  `knowledge_version`). CI fails a PR that changes pages, components, menu,
+  routes or migrations without a manual change, unless its description says
+  `Manual: not needed - <reason>`.
 
 Never automatically run:
 

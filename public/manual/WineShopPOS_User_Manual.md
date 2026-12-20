@@ -33,7 +33,9 @@ developed workflows around:
 - OCR invoice review
 - offline foundation
 - owner WhatsApp summary
-- Ask WineShopPOS PRO AI Owner Assistant
+- AI Manager (Owner Center)
+- Telegram alerts
+- Vision Checkout (CCTV, counter watch, photo bill)
 
 ### Cashier workflow
 
@@ -69,25 +71,9 @@ As V2 features are verified/implemented, this same manual will document:
 A feature should not be shown as available to users until the actual
 application implementation is verified.
 
-### Ask WineShopPOS PRO AI Owner Assistant
+### AI Manager (PRO)
 
-The Owner Assistant is **verified working end-to-end in production**.
-
-Example owner/manager questions include:
-
-- What were today's sales?
-- What was yesterday's gross profit?
-- Why did profit fall?
-- What should I reorder?
-- Which supplier increased prices?
-- Compare my shops.
-- What requires my attention?
-- Which inventory is ageing?
-
-Access uses the currently logged-in Supabase user and authorized shop
-membership. The AI does not decide tenant access.
-
-If AI is unavailable, core POS should remain operational.
+The old "Ask WineShopPOS" assistant is now **AI Manager** (Owner Center → AI Manager). It answers questions and prepares changes you confirm. See the **AI Manager (PRO)** chapter. If AI is unavailable, billing and every other page keep working.
 
 ### Role rule
 
@@ -145,11 +131,11 @@ This section describes features added in December 2026. Where an older section o
 ### Owner Center
 
 - **Overview** compares the selected period with the previous one and shows high-priority alerts.
-- **Profit Intelligence**: net revenue − FIFO cost = gross profit; minus expenses = operating profit; category and brand profit.
-- **Invoice Profit**: profit on every bill after discounts and approved returns.
-- **Staff**: sales, returns, voids and cash differences per cashier.
-- **Payroll**: staff salaries, absences and advances; paid salary and advances are recorded as Salary expenses; payslips.
-- **Loss & Exceptions**: things that may mean lost money or stock, with what to check next.
+- **Profit** (was Profit Intelligence): net revenue − FIFO cost = gross profit; minus expenses = operating profit; category and brand profit.
+- **Profit per Bill** (was Invoice Profit): profit on every bill after discounts and approved returns.
+- **Staff** (now under Day & Staff): sales, returns, voids and cash differences per cashier.
+- **Payroll** (now under Day & Staff): staff salaries, absences and advances; paid salary and advances are recorded as Salary expenses; payslips.
+- **Losses & Red Flags** (was Loss & Exceptions): things that may mean lost money or stock, with what to check next.
 - **AI Manager**: questions and owner-confirmed changes (see AI Manager).
 
 ### Products and stock
@@ -160,8 +146,11 @@ This section describes features added in December 2026. Where an older section o
 
 ### Sell (POS & Billing)
 
-- **Quick Add** buttons for ₹5 / ₹10 / ₹15 snacks and other quick items bill real products.
-- The counter **floater** stays on top and grows with the bill.
+- The shop banner is shown whole at the top of every page; the page name sits on its own line under it.
+- Billing has a compact toolbar (ONLINE / STOCK / SCANNER READY, **Tips**, **Auto Print**, **Clear Bill**). **This Device Camera** sits next to the search box; the USB scanner always works without a button.
+- The bill panel fits the screen: the item list scrolls while **Quick Add**, **Amount to collect**, **CASH / UPI / CARD** and **Complete Sale** stay visible.
+- **Quick Add** buttons ₹5 / ₹10 / ₹15 / ₹20 bill a real stocked product (a snack or cigarette at exactly that price). If none is set up the button says **Not set up**; if two match it refuses to guess.
+- The **floating bill** (counter floater) stays on top of other windows. After the first item it shows +₹5 / +₹10 / +₹15 / +₹20, CASH / UPI / CARD and **Complete sale · ₹total**, so the cashier can finish a sale without switching windows.
 - **Photo bill** (optional, per PC): the cashier takes a photo, WineShopPOS suggests the product, the cashier confirms. Prices always come from WineShopPOS.
 
 ### Reports & Insights
@@ -172,7 +161,9 @@ This section describes features added in December 2026. Where an older section o
 
 - **Live CCTV**: see your existing cameras inside WineShopPOS (needs the camera relay on the billing PC). **Camera wall** shows all channels.
 - **Counter watch**: alert when items are on the counter with no bill, and when a camera goes offline. **Counter clips** saves short clips to a folder on the PC.
-- **Product photos**: teach products from phone photos for Photo bill. Photos taught in one shop help every shop selling the same product.
+- **Product photos**: teach products from phone photos for Photo bill. Products the cashier confirms are learned automatically.
+- **Shared library**: photo fingerprints taught in one shop help every shop selling the same product (matched by barcode, or brand + name + size). Only fingerprints are shared, never your photos or sales. Two switches on the Product photos page turn using and sharing on or off.
+- **Label reader (optional cloud AI)**: when switched on by the provider, hard photos are read from the label text. Prices always come from WineShopPOS.
 <!-- WSP_DEC2026_END -->
 
 ## 1. What changed
@@ -230,10 +221,18 @@ You may update display name, phone and profile image URL. Email/role/shop securi
 5. Adjust quantity if needed.
 6. Optionally select a known customer while online.
 7. Enter allowed discount if applicable.
-8. Select Cash, UPI or Card.
+8. Select CASH, UPI or CARD (the bill panel keeps these and **Complete Sale** visible while the item list scrolls).
 9. For UPI/Card, record the reference if available.
 10. Select Complete Sale.
-11. Print the receipt if needed.
+11. Print the receipt if needed (or switch on **Auto Print**).
+
+### Quick Add (₹5 / ₹10 / ₹15 / ₹20)
+
+The Quick Add buttons add one real stocked product at that exact selling price whose name contains "snack" or "cigarette". To set one up, create the product in Products with that price and receive its stock in Stock In → Receive Stock. A button says **Not set up** when no product matches, and refuses when two products match.
+
+### Floating bill
+
+Select the floating bill button to open a small window that stays on top of other apps. It shows the current bill, and after the first item: +₹5 / +₹10 / +₹15 / +₹20, CASH / UPI / CARD and **Complete sale · ₹total**. It uses the same sale as the main screen. If a discount or price change needs a reason, it sends you back to the app. After a sale it shows **Sale saved**; if a sale fails it says **Open the app to see why**.
 
 ### Unknown barcode
 
@@ -265,11 +264,11 @@ Typing in product search still shows Search Results directly.
 
 ### V5_16 Use Phone as Scanner
 
-Current scanner controls in POS are grouped under **Scan Product**:
+Scanner options on the Billing page:
 
-- **Barcode Scanner** — physical USB/Bluetooth barcode machine; no button needed.
-- **This Device Camera** — camera on the device currently showing POS.
-- **Use Phone** — separate phone sends barcodes to this PC.
+- **Barcode Scanner** — physical USB/Bluetooth barcode machine; always on, no button needed.
+- **This Device Camera** — the camera button next to the product search box.
+- **Use Phone** — separate phone sends barcodes to this PC (Sell → Use Phone as Scanner).
 
 To use a separate phone:
 
@@ -297,7 +296,7 @@ Dark mode should show the scanner instructions/statuses with high contrast.
 On the PC:
 
 1. Open Sell → Billing.
-2. Expand **Phone as Barcode Scanner**.
+2. Open **Sell → Use Phone as Scanner**.
 3. Select **Connect Phone Scanner**.
 4. A temporary QR code appears for 10 minutes.
 
@@ -332,12 +331,14 @@ Never manually increase stock to imitate a return.
 
 ## 6. Shift & Day Close
 
-1. Open Shift.
+1. Open Sell → Cashier Shift.
 2. Enter opening cash and open shift.
 3. Work normally through the day.
 4. At closing, enter actual cash and request close.
 5. Review expected cash and difference.
 6. Manager approves close where required.
+
+When Telegram Alerts are connected, the owner gets a shift summary on Telegram when a close is requested and when it is closed. Day & Staff → Daily Closing shows the whole day.
 
 The app may block closing if this device still has unsynced/conflicting offline sales.
 
@@ -355,10 +356,10 @@ Maintain:
 - case size,
 - purchase price,
 - MRP/selling price,
-- minimum stock,
+- **Low-stock alert at** (formerly minimum stock: the warning level, not the stock count),
 - active/inactive status.
 
-Editing product details does not directly rewrite inventory.
+Editing product details never changes stock. Edit Product shows the current stock with **Receive purchase** and **Correct stock** buttons. A new product starts at 0; after **Create Product**, Stock In → Receive Stock opens with a line for it.
 
 ### Product Image while adding a product
 
@@ -390,9 +391,13 @@ Product Image processing does not change the physical barcode.
 
 ### Receive Stock
 
-Use Receive Stock for direct supplier invoice receiving. Enter supplier/invoice/items and confirm. Stock increases only after controlled purchase receipt succeeds.
+Use Receive Stock for direct supplier invoice receiving. Enter supplier/invoice/items and confirm. Stock increases only after controlled purchase receipt succeeds. **This is the only way bought bottles enter stock** (so cost and FIFO are right).
 
-### Procurement PLUS
+### What to Order (Purchase Planner) PRO
+
+Shows what to order, how much and by when, grouped Order now / within 7 days / within 14 days / Later. It uses sales, supplier delivery days, open purchase orders and the Maharashtra calendar (festivals, dry days, payday week, IPL). **Order everything short** makes a draft purchase order; **Send on Telegram** sends it straight to a supplier who joined on Telegram, otherwise a ready-made WhatsApp message opens. See What's new — December 2026.
+
+### Purchase Orders (formerly Procurement) PLUS
 
 Purchase order flow:
 
@@ -406,9 +411,9 @@ Purchase order flow:
 
 Also use Procurement for supplier payments and purchase returns.
 
-### Purchase Intelligence PRO
+### Supplier & Cost Trends (formerly Purchase Intelligence) PRO
 
-Use Purchase Intelligence to view:
+Now under Reports & Insights. Use it to view:
 - invoice OCR,
 - product purchase-price history,
 - supplier price comparison,
@@ -419,11 +424,11 @@ OCR is a draft assistant. Always review extracted quantities, product match and 
 
 ## 9. Stock (formerly Inventory)
 
-### Overview
+### Current Stock
 
-Shows live stock from Supabase.
+Shows live stock for every product. **Stock Adjustment** on this page is for corrections only: Stock Correction, Damage, Broken, Missing, Customer Return, Supplier Return. Bought stock goes through Stock In → Receive Stock.
 
-### Stock Count
+### Physical Count (formerly Stock Count)
 
 1. Start a count.
 2. Walk through the store and scan products.
@@ -432,7 +437,7 @@ Shows live stock from Supabase.
 5. Manager approves.
 6. Approved differences create stock adjustments/movements.
 
-### Transfers PLUS
+### Shop-to-Shop Transfer (formerly Transfers) PLUS
 
 1. Source requests transfer to another shop in same organization.
 2. Destination approves.
@@ -443,9 +448,9 @@ Shows live stock from Supabase.
 
 Do not use manual adjustments instead of the transfer workflow.
 
-### Inventory Intelligence PRO
+### Stock Health (formerly Inventory Intelligence) PRO
 
-Use this screen to identify:
+Now under Reports & Insights. Use this screen to identify:
 - stockout risk,
 - out of stock,
 - dead stock,
@@ -456,17 +461,29 @@ Explain My Stock summarizes movement categories for a selected product. Reorder-
 
 ## 10. Day & Staff (formerly Operations)
 
+### Daily Closing
+
+Automatic end-of-day checks with a day summary. Open it only when a completed day needs attention.
+
 ### Expenses
 
 Managers/Admins record operating expenses such as rent, salary, electricity, transport and maintenance. If an entry is wrong, Void it with a reason instead of deleting history.
 
-### Approvals
+### Waiting for Approval (formerly Approvals)
 
-The Approvals tab consolidates pending operational approvals such as returns, shift closes, stock counts, transfers and purchase orders.
+This page consolidates pending operational approvals such as returns, shift closes, stock counts, transfers and purchase orders.
 
-### Customer & Credit PLUS
+### Staff
 
-Use Customer & Credit to:
+Sales, returns, voids and cash differences per cashier for the chosen period (moved here from Owner Center).
+
+### Payroll
+
+Staff, monthly salary, absences and advances. Paying salary or an advance records a Salary expense. Print a payslip per person.
+
+### Customer Credit (now under Sell) PLUS
+
+Use Sell → Customer Credit to:
 - add customer,
 - record Udhaar/charge,
 - record payment received,
@@ -474,7 +491,7 @@ Use Customer & Credit to:
 
 Normal POS customer capture remains optional.
 
-### Offline Queue
+### Offline Bills (now Sell → Offline Bills)
 
 If internet fails after the catalog was loaded:
 - continue emergency billing,
@@ -489,17 +506,21 @@ Never clear browser data while unsynced offline sales exist.
 
 ### Overview PRO
 
-Shows revenue, bills, gross profit, operating profit, expenses, low stock, inventory cost and cash variance for the current shop.
+Shows revenue, bills, gross profit, operating profit, expenses, low stock, inventory cost and cash variance for the current shop, each compared with the previous period, plus high-priority alerts.
 
-### Profit Intelligence PRO
+### Profit (formerly Profit Intelligence) PRO
 
-Shows revenue, COGS, gross profit and SKU margins. Older sales created before cost snapshots may not have complete historical COGS.
+Shows revenue, COGS, gross profit, SKU margins, and profit by category and brand. Older sales created before cost snapshots may not have complete historical COGS.
 
-### Loss & Exceptions PRO
+### Profit per Bill (formerly Invoice Profit) PRO
+
+Profit on every bill after discounts and approved returns.
+
+### Losses & Red Flags (formerly Loss & Exceptions) PRO
 
 Flags operational events for review using neutral wording. It does not accuse staff of fraud.
 
-### Recommendations PLUS
+### Suggested Actions (formerly Recommendations) PLUS
 
 Shows rule-based suggestions such as stockout risk, dead/overstock and shift variance, with links to the relevant action screen.
 
@@ -511,7 +532,15 @@ Shows rule-based suggestions such as stockout risk, dead/overstock and shift var
 4. WhatsApp/WhatsApp Web opens.
 5. Select recipient and manually send.
 
-WineShopPOS does not automatically send or schedule WhatsApp messages.
+WineShopPOS does not automatically send or schedule WhatsApp messages. For automatic messages use Telegram Alerts.
+
+### Telegram Alerts
+
+Connect the owner's Telegram once, then add people, groups and suppliers with invite links. Shift summaries, the 9 AM purchase summary and important alerts arrive automatically; **Send a message** sends to chosen recipients; **Approves AI changes** chooses who receives AI Manager approval codes.
+
+### AI Manager PRO
+
+Ask about the shop or tell it what to change; see the AI Manager (PRO) chapter.
 
 ## 12. Reports & Insights (formerly Reports & Compliance)
 
@@ -525,7 +554,15 @@ Choose date range and export:
 
 Confirm any accountant/Tally import format with your accountant before relying on it.
 
-### Liquor Compliance
+### Excise Register
+
+Maharashtra FL/BR-II brand- and pack-wise stock register (opening, received, sold, closing) in bottles and bulk litres, built from your stock records. Pick the period, view the summary or day by day, and download CSV (with a licensee signature line for printing).
+
+### Stock Health, Old Stock & Ageing, Supplier & Cost Trends
+
+Analysis pages moved here from Stock and Stock In (see chapters 8 and 9).
+
+### License Details (formerly Liquor Compliance)
 
 Admin stores verified license/state metadata. The application does not currently claim generic state excise compliance. Only enter verified values supplied for the licensed shop.
 
@@ -535,9 +572,22 @@ Admin stores verified license/state metadata. The application does not currently
 
 Shop Admin can create Manager/Cashier accounts. Shop Admin cannot create another Admin. Activate/deactivate operational users from Users.
 
-### Hardware
+### Role Permissions (formerly Access Control)
 
-Hardware links to scanner diagnostics and receipt printer settings. Barcode labels are under Products.
+The complete access matrix for each role.
+
+### Printers, Scanners & Cameras (formerly Hardware)
+
+Scanner diagnostics and receipt printer settings. Barcode labels are under Products. Optional Vision Checkout pages:
+
+- **Cameras** — add your CCTV cameras (needs the camera relay installed once on the billing PC) and switch on Counter watch (no-bill alert, camera offline alert), Counter clips and Photo bill per PC.
+- **Camera wall** — all cameras on one screen, with full screen.
+- **Counter recordings** — clips saved to a folder on the billing PC, with the bills around each clip.
+- **Product photos** — teach products from photos, run an accuracy test, and choose whether to use and share the shared library.
+
+### Delete Test Products (formerly Product Cleanup)
+
+Admin-only cleanup for test products created by mistake. A safety check shows purchases and other references first; transaction history is protected.
 
 ### Backup & Recovery
 
@@ -545,7 +595,7 @@ Admin can export an operational JSON snapshot. This is not a full PostgreSQL bac
 
 A proper backup process also requires database backup and a successful restore drill in a separate environment. Record restore-test evidence only after it actually happened.
 
-### Audit Log
+### Change History (formerly Audit Log)
 
 Admin can inspect technical audit history for changes/actions captured by the backend.
 
@@ -585,7 +635,7 @@ Contact the WineShopPOS software provider. Shop data access may be intentionally
 - use POS for sales,
 - use Receive Stock/PO workflow for stock-in,
 - use Returns for customer returns,
-- use Stock Adjustments/Stock Count rather than direct inventory editing,
+- use Stock Adjustment (corrections only) and Physical Count rather than direct inventory editing,
 - monitor Offline indicator.
 
 ### Closing
@@ -616,7 +666,7 @@ System/Auto follows the device/browser light or dark preference. The theme shoul
 
 ### Charts
 
-Charts are management aids and do not replace transaction records. You will see visual trends in Owner Center, Profit Intelligence, Reports, Inventory Intelligence and Purchase Intelligence. Hover/labels and the detailed tables should be used when exact values are needed.
+Charts are management aids and do not replace transaction records. You will see visual trends in Owner Center, Profit, Reports, Stock Health and Supplier & Cost Trends. Hover/labels and the detailed tables should be used when exact values are needed.
 
 ## 19. Shop Settings — ADMIN
 
@@ -713,7 +763,7 @@ AI Manager is the owner's assistant in **Owner Center → AI Manager**. Ask abou
 
 | Say | What happens after you confirm |
 |---|---|
-| "Add 12 Old Monk", "3 Kingfisher broken", "Set Old Monk stock to 40" | Stock adjustment with a stock movement and reason |
+| "3 Kingfisher broken", "2 Old Monk missing", "Set Old Monk stock to 40" (count correction) | Stock correction with a stock movement and reason. Bought stock is never added here: use Stock In → Receive Stock |
 | "Change Old Monk price to 430", "Low-stock alert 10 for Kingfisher" | Product details updated (selling price cannot go above MRP) |
 | "Hide Kingfisher Strong" / "Show it again" | Product hidden from billing (history is kept) or shown again |
 | "Electricity bill 2400 paid by UPI" | Expense recorded in the chosen category |

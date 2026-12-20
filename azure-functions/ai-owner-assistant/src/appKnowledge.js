@@ -452,6 +452,22 @@ const TOPICS = [
     ]
   },
   {
+    id: "sell_billing_float",
+    title: "Billing screen, Quick Add buttons and the floating bill",
+    route: "/pos",
+    area: "Sell → Billing",
+    roles: ["ADMIN","MANAGER","CASHIER"],
+    keywords: ["billing","complete sale","quick add","snack","cigarette","5 rupees","10 rupees","20 rupees","floating bill","floater","float window","not set up","camera scan","this device camera","auto print","clear bill","bill panel"],
+    summary: "Sell → Billing: scan or search, pick CASH / UPI / CARD and Complete Sale. The bill panel keeps Quick Add, Amount to collect, payment buttons and Complete Sale visible while the item list scrolls. Quick Add ₹5 / ₹10 / ₹15 / ₹20 bills one real stocked product (name contains snack or cigarette) at exactly that price; it says Not set up when none matches. The Floating bill window stays on top of other apps and, after the first item, offers +₹5/10/15/20, CASH / UPI / CARD and Complete sale.",
+    steps: [
+      "Scan with the USB scanner (always on) or use the camera button next to the search box.",
+      "Pick CASH, UPI or CARD and select Complete Sale; switch on Auto Print to print every receipt.",
+      "To set up a Quick Add button, create the snack or cigarette product at that exact price and receive its stock in Stock In → Receive Stock.",
+      "Select Floating bill to open the small always-on-top window; finish the sale there with Complete sale."
+    ],
+    cautions: ["If two products match a Quick Add price the button refuses to guess.", "Discounts or price changes that need a reason must be done in the main app, not the floating bill.", "The floating bill needs Microsoft Edge or Chrome."]
+  },
+  {
     id: "menu_map_2026_12",
     title: "Where pages are in the menu (new names, December 2026)",
     route: "/pos",
@@ -508,7 +524,7 @@ export function searchAppKnowledge(question) {
 
   return {
     question: cleaned,
-    knowledge_version: "2026-12-20-v8",
+    knowledge_version: "2026-12-20-v9",
     read_only: true,
     manual_reference: USER_MANUAL_REFERENCE,
     found: selected.length > 0,
