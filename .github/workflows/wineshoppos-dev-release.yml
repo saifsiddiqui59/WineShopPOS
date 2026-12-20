@@ -43,6 +43,7 @@ jobs:
           set -euo pipefail
           [[ "$GITHUB_REF" == refs/heads/dev ]]
           npm ci
+          node --test tests/saksh-threads.test.mjs
           npm run build
           test -f dist/index.html
           if grep -rFl 'uiurgplnsgmawvxhjzzp' dist/assets --include='*.js'; then
