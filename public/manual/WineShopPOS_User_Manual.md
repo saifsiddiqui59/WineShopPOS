@@ -101,6 +101,61 @@ Future V2/V3 changes update this same file; Git and V2 chapter records preserve
 history.
 <!-- WINEPOS_V2_CURRENT_END -->
 
+<!-- WSP_DEC2026_BEGIN -->
+## What's new — December 2026
+
+This section describes features added in December 2026. Where an older section of this manual disagrees, this section is current.
+
+### Purchase Planner (Purchases & Suppliers → Purchase Planner, PRO)
+
+- Shows **what to order, how much and by when** for every product: stock today against the next 14 days of expected sales.
+- Groups products into **Order now**, **Order within 7 days**, **Order within 14 days** and **Later**, using supplier delivery time and purchase orders already placed.
+- Learns from your sales: weekdays, payday week, returns, and days the shelf was empty (left out of the forecast).
+- **India calendar** (Maharashtra): festivals, dry days, Navratri, Ganpati visarjan, IPL. Add a dry day with **Add dry day** (in **Dry days & festivals**); your edits are kept.
+- **Order everything short** builds a draft order; share the summary on WhatsApp or Telegram.
+- Smart Recommendations, Inventory Intelligence and AI Manager all read the same planner numbers.
+- A daily owner email and a 9 AM Telegram purchase summary are sent automatically when set up.
+
+### Telegram Alerts (Owner Center → Telegram Alerts)
+
+- Free and automatic. Tap **Connect Telegram** once on your phone.
+- Add people (staff, partners) and groups with an invite link, and invite suppliers so purchase orders reach them on Telegram.
+- Automatic: shift close summaries, the 9 AM purchase summary and important shop alerts. Choose per recipient.
+- **Send a message** to chosen recipients from the app.
+- **Approves AI changes**: the chats that receive AI Manager approval codes (see AI Manager).
+
+### Owner Center
+
+- **Overview** compares the selected period with the previous one and shows high-priority alerts.
+- **Profit Intelligence**: net revenue − FIFO cost = gross profit; minus expenses = operating profit; category and brand profit.
+- **Invoice Profit**: profit on every bill after discounts and approved returns.
+- **Staff**: sales, returns, voids and cash differences per cashier.
+- **Payroll**: staff salaries, absences and advances; paid salary and advances are recorded as Salary expenses; payslips.
+- **Loss & Exceptions**: things that may mean lost money or stock, with what to check next.
+- **AI Manager**: questions and owner-confirmed changes (see AI Manager).
+
+### Products and stock
+
+- Edit Product shows a stock panel. **Low-stock alert at** (formerly Minimum Stock) sets when a product counts as low.
+- A new product starts with 0 stock. Add stock through **Receive Stock** (with cost) or **Inventory → Stock Adjustment → Add stock**.
+
+### POS & Billing
+
+- **Quick Add** buttons for ₹5 / ₹10 / ₹15 snacks and other quick items bill real products.
+- The counter **floater** stays on top and grows with the bill.
+- **Photo bill** (optional, per PC): the cashier takes a photo, WineShopPOS suggests the product, the cashier confirms. Prices always come from WineShopPOS.
+
+### Reports & Compliance
+
+- **Excise Register**: Maharashtra FL/BR-II brand- and pack-wise stock register in bottles and bulk litres, from your stock records.
+
+### Vision Checkout (Settings & Admin → Hardware, optional)
+
+- **Live CCTV**: see your existing cameras inside WineShopPOS (needs the camera relay on the billing PC). **Camera wall** shows all channels.
+- **Counter watch**: alert when items are on the counter with no bill, and when a camera goes offline. **Counter clips** saves short clips to a folder on the PC.
+- **Product photos**: teach products from phone photos for Photo bill. Photos taught in one shop help every shop selling the same product.
+<!-- WSP_DEC2026_END -->
+
 ## 1. What changed
 
 WineShopPOS now groups work into eight clear areas instead of showing every feature in the main sidebar.
@@ -622,52 +677,54 @@ ADMIN and MANAGER can open **Purchases & Suppliers → Suppliers** to create, ed
 For invoice OCR, first analyze the invoice, then confirm an existing supplier or choose **Create Supplier From Invoice**. Review the OCR-proposed supplier name, GST/tax number and address before saving. The supplier must be confirmed before the OCR draft can proceed to Receive Stock. Stock changes only after the normal receive confirmation.
 
 <!-- WSP_AI_VERIFIED_V1_START -->
-## Ask WineShopPOS (PRO)
+## AI Manager (PRO)
 
-Ask WineShopPOS is the Owner Center business copilot for quick questions about your shop.
-
-### Who can use it
-
-Ask WineShopPOS is currently available to authorized **ADMIN** users from:
-
-**Owner Center → Ask WineShopPOS**
+AI Manager is the owner's assistant in **Owner Center → AI Manager**. Ask about the shop in plain words, or tell it what to change. Only **ADMIN** users can open it.
 
 ### What you can ask
 
-Examples:
+- How is my business this week? (dashboard, Owner Center money numbers, staff and product profit in one answer)
+- What were today's sales? Why did profit fall yesterday?
+- What should I reorder today? Make a purchase order for Friday.
+- Which products may run out this week? Which supplier increased prices?
+- Are there shift differences or exceptions I should review?
+- How do I receive stock / add a user / use Invoice OCR? (answers come from this manual's help knowledge)
 
-- How is my shop performing today?
-- What should I reorder?
-- Which products may run out soon?
-- Which products are moving slowly?
-- How is my profit today?
-- Which supplier prices changed?
-- Show me stock movement for a product.
-- Are there shift differences I should review?
-- What expenses affected my business?
-- Is there anything operational that needs my attention?
+### What AI Manager can change (you confirm every change)
 
-### Shop selection
+| Say | What happens after you confirm |
+|---|---|
+| "Add 12 Old Monk", "3 Kingfisher broken", "Set Old Monk stock to 40" | Stock adjustment with a stock movement and reason |
+| "Change Old Monk price to 430", "Low-stock alert 10 for Kingfisher" | Product details updated (selling price cannot go above MRP) |
+| "Hide Kingfisher Strong" / "Show it again" | Product hidden from billing (history is kept) or shown again |
+| "Electricity bill 2400 paid by UPI" | Expense recorded in the chosen category |
+| "Make a PO for Sai Distributors from the planner" or with items | Purchase order saved as **DRAFT**. Nothing is sent to the supplier |
+| "Send today's summary to my Telegram", or any message | Message sent to your own Telegram |
+| "Message Sai: send 2 cases Old Monk" | WhatsApp opens with the text; you press Send |
 
-The shop context comes from your WineShopPOS account.
+How it works:
 
-If your account is authorized for more than one shop, use the available shop/scope selector to choose the business context you want to review.
+1. AI Manager shows a card with the change (before → after, items and totals).
+2. Tap **Confirm** to apply it or **Cancel** to drop it. Unconfirmed cards expire after 30 minutes.
+3. For stock, prices, products, expenses and purchase orders, a **6-digit approval code** is sent to your Telegram. Type it on the card and tap **Apply change**. The code is valid 5 minutes; 5 wrong codes cancel the change; **Send new code** sends another.
+4. The app must be open in the same shop as the change.
 
-### Using the answer
+AI Manager cannot do refunds, voids, payments, users and roles, shift closing or deleting data. It tells you where to do these in the app.
 
-Ask WineShopPOS explains the business information available in the application and can point you to the relevant screen for more detail.
+### Approval codes on Telegram
 
-AI V1 provides **insights and recommendations**. Final operational actions remain under the user's control in the normal WineShopPOS workflows.
+- Your own Telegram (connected with **Connect Telegram** in **Owner Center → Telegram Alerts**) gets approval codes automatically.
+- Tick **Approves AI changes** on another person's chat only if they may approve changes. Existing approvers get a message when an approver is added.
+- Suppliers can never approve changes.
+- If no approver chat is connected, changes apply on Confirm without a code, and the card suggests connecting Telegram.
+
+### Cost
+
+Simple "how do I" questions and repeated questions (same question within 10 minutes) are answered without the AI model. Other questions use a lower-cost model; only change requests use the stronger model.
 
 ### If AI is temporarily unavailable
 
-Your normal POS, billing, inventory, purchasing and operational workflows continue to work. Try the AI question again after a short interval.
-
-### Example
-
-**Question:** How is my shop performing today?
-
-Ask WineShopPOS can combine current sales, profit, expenses, shift information and operational exceptions into one business summary.
+Billing, stock, purchasing and every other workflow keep working. Try again after a short while.
 <!-- WSP_AI_VERIFIED_V1_END -->
 
 ---

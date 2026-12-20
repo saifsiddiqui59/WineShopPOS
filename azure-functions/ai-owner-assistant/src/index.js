@@ -5,6 +5,7 @@ import { AIProjectClient } from "@azure/ai-projects";
 import { DefaultAzureCredential, ManagedIdentityCredential } from "@azure/identity";
 import { createClient } from "@supabase/supabase-js";
 import { TOOL_DEFINITIONS, AGENT_INSTRUCTIONS } from "./agentConfig.js";
+import { AnswerCache, conversationIsAboutChange, helpFastAnswer } from "./costRouting.js";
 import {
   bearerToken,
   classifyQuestion,
@@ -22,6 +23,24 @@ const MAX_TOOL_ROUNDS = Number(process.env.AI_MAX_TOOL_ROUNDS || 5);
 const MAX_OUTPUT_TOKENS = Number(process.env.AI_MAX_OUTPUT_TOKENS || 900);
 const BUSINESS_TIMEZONE = process.env.BUSINESS_TIMEZONE || "Asia/Kolkata";
 const BUSINESS_CURRENCY = process.env.BUSINESS_CURRENCY || "INR";
+// Cheaper model for questions (an Azure AI Foundry deployment name). "off" sends everything to the agent's model.
+const CHEAP_MODEL = (process.env.FOUNDRY_CHEAP_MODEL || "gpt-5-nano").trim();
+const CHEAP_RETRY_MS = 10 * 60 * 1000;
+const ANSWER_CACHE_MS = Number(process.env.AI_ANSWER_CACHE_MS || 10 * 60 * 1000);
+const answerCache = new AnswerCache({ ttlMs: ANSWER_CACHE_MS });
+let cheapUnavailableUntil = 0;
+let cheapLastError = "";
+
+const READ_TOOLS = TOOL_DEFINITIONS.filter((t) => t.name !== "propose_action");
+const CHEAP_INSTRUCTIONS = `${AGENT_INSTRUCTIONS}
+
+In this conversation you can only read data and explain. If the owner asks you to change something, ask them to say the change plainly (for example "Add 12 Old Monk" or "Change Old Monk price to 430") so it can be prepared for their confirmation.`;
+
+function isMissingModelError(error) {
+  const status = Number(error?.status || error?.statusCode || 0);
+  const msg = String(error?.message || "");
+  return [400, 404].includes(status) && /deployment|model|not found|does not exist|unsupported|unknown/i.test(msg);
+}
 
 function createFoundryCredential() {
   const runningInAzureFunctions = Boolean(
@@ -226,8 +245,9 @@ async function createAgentResponse(openai, requestBody, mode) {
     return await openai.responses.create({
       ...requestBody,
       model: mode.model,
-      instructions: AGENT_INSTRUCTIONS,
-      tools: TOOL_DEFINITIONS,
+      instructions: mode.instructions || AGENT_INSTRUCTIONS,
+      tools: mode.tools || TOOL_DEFINITIONS,
+      ...(mode.reasoning ? { reasoning: mode.reasoning } : {}),
     });
   }
   try {
@@ -249,12 +269,15 @@ async function createAgentResponse(openai, requestBody, mode) {
   }
 }
 
-async function runFoundry(caller, trustedContext, body, log) {
+async function runFoundry(caller, trustedContext, body, log, { cheap = false } = {}) {
   if (!FOUNDRY_PROJECT_ENDPOINT) throw new Error("Foundry project endpoint is not configured.");
 
   const project = new AIProjectClient(FOUNDRY_PROJECT_ENDPOINT, createFoundryCredential());
   const openai = project.getOpenAIClient();
-  const mode = await resolveAgentMode(project, log);
+  const mode = cheap
+    ? { mode: "DIRECT", model: CHEAP_MODEL, instructions: CHEAP_INSTRUCTIONS, tools: READ_TOOLS, reasoning: { effort: "low" } }
+    : await resolveAgentMode(project, log);
+  const allowedTools = (mode.tools || TOOL_DEFINITIONS);
   let conversation;
   const toolsCalled = [];
   const sources = new Set();
@@ -290,7 +313,7 @@ async function runFoundry(caller, trustedContext, body, log) {
       const outputs = [];
       for (const call of calls) {
         foundryStage = `TOOL:${call.name}`;
-        if (!TOOL_DEFINITIONS.some((t) => t.name === call.name)) throw new Error("Agent requested an unapproved tool.");
+        if (!allowedTools.some((t) => t.name === call.name)) throw new Error("Agent requested an unapproved tool.");
 
         let parsed;
         try { parsed = JSON.parse(call.arguments || "{}"); }
@@ -326,7 +349,7 @@ async function runFoundry(caller, trustedContext, body, log) {
       };
     }
 
-    return { answer, toolsCalled, sources: [...sources], actions };
+    return { answer, toolsCalled, sources: [...sources], actions, model: mode.model || "agent" };
   } finally {
     if (conversation?.id) {
       try { await openai.conversations.delete(conversation.id); } catch {}
@@ -342,6 +365,43 @@ function publicAction(result) {
     summary: result.summary,
     preview: result.preview || {},
   };
+}
+
+// Cheapest route first: help knowledge, then a recent identical answer, then the cheaper model for
+// questions, and the stronger model (with propose_action) only for changes.
+async function answerQuestion(caller, trustedContext, body, userId, log) {
+  if (isPurchaseOrderIntent(body.message) && !hasExplicitQuantities(body.message)) {
+    return await runPurchaseOrderDraft(caller, trustedContext, body);
+  }
+  const aboutChange = conversationIsAboutChange(body.message, body.history);
+  if (!aboutChange && !body.history.length) {
+    const help = helpFastAnswer(body.message);
+    if (help) return help;
+  }
+  const cacheKey = { userId, shopId: trustedContext.anchor_shop_id, scope: trustedContext.scope, message: body.message };
+  const cacheable = !aboutChange && !body.history.length;
+  if (cacheable) {
+    const hit = answerCache.get(cacheKey);
+    if (hit) return { ...hit, cached: "ANSWER" };
+  }
+
+  let result;
+  const useCheap = !aboutChange && CHEAP_MODEL && CHEAP_MODEL !== "off" && Date.now() > cheapUnavailableUntil;
+  if (useCheap) {
+    try {
+      result = await withTimeout(runFoundry(caller, trustedContext, body, log, { cheap: true }), REQUEST_TIMEOUT_MS);
+    } catch (error) {
+      if (!isMissingModelError(error)) throw error;
+      cheapUnavailableUntil = Date.now() + CHEAP_RETRY_MS;
+      cheapLastError = String(error?.message || "").slice(0, 160);
+      log?.("Cheaper model not available; using the agent model", { model: CHEAP_MODEL, safeMessage: cheapLastError });
+    }
+  }
+  if (!result) result = await withTimeout(runFoundry(caller, trustedContext, body, log), REQUEST_TIMEOUT_MS);
+  if (cacheable && !(result.actions || []).length) {
+    answerCache.set(cacheKey, { answer: result.answer, toolsCalled: result.toolsCalled, sources: result.sources, actions: [], model: result.model });
+  }
+  return result;
 }
 
 // Purchase-order requests come straight from the Purchase Planner (no language model). The answer is the
@@ -396,6 +456,9 @@ app.http("ai-health", {
     service: "WineShopPOS AI Owner Assistant",
     mode: "OWNER_CONFIRMED_ACTIONS",
     agentMode: agentState?.mode || "NOT_CHECKED",
+    cheapModel: CHEAP_MODEL,
+    cheapModelAvailable: Date.now() > cheapUnavailableUntil,
+    cheapModelLastError: cheapLastError || null,
     foundryConfigured: Boolean(FOUNDRY_PROJECT_ENDPOINT && FOUNDRY_AGENT_NAME),
 appHelpKnowledge: true,
     userManualReference: true,
@@ -465,16 +528,14 @@ app.http("ai-chat", {
         p_latency_ms: null,
       });
 
-      const result = isPurchaseOrderIntent(body.message) && !hasExplicitQuantities(body.message)
-        ? await runPurchaseOrderDraft(caller, trustedContext, body)
-        : await withTimeout(runFoundry(caller, trustedContext, body, (msg, data) => context.log(msg, data)), REQUEST_TIMEOUT_MS);
+      const result = await answerQuestion(caller, trustedContext, body, userData.user.id, (msg, data) => context.log(msg, data));
       toolsCalled = result.toolsCalled;
 
       await rpcOrThrow(caller, "ai_log_activity", {
         p_request_id: requestId,
         p_anchor_shop_id: body.selectedShopId,
         p_scope: body.scope,
-        p_question_category: classifyQuestion(toolsCalled),
+        p_question_category: result.cached ? `CACHED_${result.cached}` : (result.model === CHEAP_MODEL ? `${classifyQuestion(toolsCalled)}:CHEAP` : classifyQuestion(toolsCalled)),
         p_tools_called: toolsCalled,
         p_status: "SUCCEEDED",
         p_latency_ms: Date.now()-started,
@@ -487,6 +548,7 @@ app.http("ai-chat", {
         tools_called: toolsCalled,
         sources: result.sources,
         actions: result.actions || [],
+        answered_by: result.cached ? `CACHE_${result.cached}` : (result.model || "PLANNER"),
         context: {
           scope: trustedContext.scope,
           shop_names: shopNames,
