@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { NavLink, Outlet, useLocation } from "react-router-dom";
+import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { ChevronRight, PanelLeftClose, PanelLeftOpen, X } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import OfflineStatus from "./OfflineStatus";
@@ -13,6 +13,7 @@ import { MAIN_MODULES, menuLabelForPath } from "../config/navigation";
 import GlobalPhoneScannerHost from "./GlobalPhoneScannerHost";
 import PurchaseAlertCenter from "./PurchaseAlertCenter";
 import ShopAlertCenter from "./ShopAlertCenter";
+import { sakshAvailable,setWorkspaceMode } from "../lib/sakshMode";
 
 const COLLAPSE_KEY = "wineshop_sidebar_collapsed_v1";
 
@@ -43,6 +44,14 @@ function pageMeta(pathname) {
 export default function Layout() {
   const { profile } = useAuth();
   const location = useLocation();
+  const navigate=useNavigate();
+  const canSwitch=sakshAvailable&&profile?.role==="ADMIN";
+  const sakshMode=canSwitch&&location.pathname==="/saksh";
+  function switchWorkspace(){
+    if(sakshMode&&!window.confirm("Switch to normal app? This visit’s SAKSH conversations will close. The existing POS checkout recovery remains available."))return;
+    setWorkspaceMode(sakshMode?"normal":"saksh");
+    navigate(sakshMode?"/owner":"/saksh");
+  }
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem(COLLAPSE_KEY) === "1");
   const [mobileOpen, setMobileOpen] = useState(false);
   const meta = useMemo(() => pageMeta(location.pathname), [location.pathname]);
@@ -72,12 +81,13 @@ export default function Layout() {
   const compactSidebar = collapsed && !mobileOpen;
   const shellClass = [
     "app-shell",
+    sakshMode ? "saksh-mode" : "",
     collapsed ? "sidebar-collapsed" : "",
     mobileOpen ? "mobile-sidebar-open" : "",
   ].filter(Boolean).join(" ");
 
   return <div className={shellClass}><GlobalPhoneScannerHost/>
-    <aside className="sidebar" aria-label="Application navigation">
+    {!sakshMode&&<aside className="sidebar" aria-label="Application navigation">
       <AnimatedBrand collapsed={compactSidebar}/>
       <nav className="nav-menu" aria-label="Main navigation">
         {MAIN_MODULES.filter((item) => item.roles.includes(profile?.role)).map((item) => {
@@ -108,9 +118,9 @@ export default function Layout() {
       >
         <X size={20}/>
       </button>
-    </aside>
+    </aside>}
 
-    {mobileOpen ? (
+    {mobileOpen && !sakshMode ? (
       <button
         type="button"
         className="mobile-sidebar-backdrop"
@@ -122,21 +132,21 @@ export default function Layout() {
     <main className="main-area">
       <header className="topbar consolidated-topbar">
         <div className="topbar-page-context">
-          <button
+          {!sakshMode&&<button
             className="mobile-sidebar-toggle"
             onClick={() => setMobileOpen((v) => !v)}
             aria-label="Toggle navigation"
             aria-expanded={mobileOpen}
           >
             <PanelLeftOpen size={19}/>
-          </button>
+          </button>}
         </div>
         <div className="topbar-shop-hero"><ShopSelector/></div>
-        <div className="topbar-actions"><ShopAlertCenter/><PurchaseAlertCenter/><OfflineStatus/><UserMenu/></div>
+        <div className="topbar-actions">{canSwitch&&<button type="button" className="secondary-button" onClick={switchWorkspace}>{sakshMode?"Normal app":"SAKSH mode"}</button>}<ShopAlertCenter/><PurchaseAlertCenter/><OfflineStatus/><UserMenu/></div>
       </header>
       <SaaSBanner/>
       {/* Page name sits below the shop banner, never inside it. */}
-      <div className="page-titlebar">
+      {!sakshMode&&<div className="page-titlebar">
         <h1>{meta.title}</h1>
         {/* Breadcrumb only when it adds something (not "POS & Billing" under "POS & Billing"). */}
         {meta.crumbs.length > 1 || meta.crumbs[0] !== meta.title ? <div className="breadcrumbs">
@@ -146,7 +156,7 @@ export default function Layout() {
             </span>
           ))}
         </div> : null}
-      </div>
+      </div>}
       <div className="page-area"><Outlet/></div>
     </main>
   </div>;
