@@ -103,7 +103,7 @@ export default function Inventory() {
           <div className="data-table-wrapper">
             {loadingData ? <p>Loading...</p> : (
               <SortableTable className="data-table" resizeKey="inventory-current-stock-v1">
-                <thead><tr><th>Product</th><th>Barcode</th><th>Category</th><th>Stock</th><th>Minimum</th><th>Purchase Cost</th><th>Status</th><th>Action</th></tr></thead>
+                <thead><tr><th>Product</th><th>Barcode</th><th>Category</th><th>Stock</th><th>Low-stock alert at</th><th>Purchase Cost</th><th>Status</th><th>Action</th></tr></thead>
                 <tbody>
                   {filteredActive.map((p) => {
                     const stock = getStock(p.id);

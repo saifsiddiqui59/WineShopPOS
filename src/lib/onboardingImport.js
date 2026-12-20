@@ -15,7 +15,7 @@ export const IMPORT_SCHEMAS = {
       { key: "purchase_price", label: "Purchase Price", aliases: ["purchase price","purchase_price","cost","cost price","cp","purchase rate","buy price"] },
       { key: "mrp", label: "MRP", aliases: ["mrp","maximum retail price","list price"] },
       { key: "selling_price", label: "Selling Price", aliases: ["selling price","selling_price","sale price","retail price","sp","selling rate"] },
-      { key: "minimum_stock", label: "Minimum Stock", aliases: ["minimum stock","minimum_stock","min stock","reorder level","reorder point"] },
+      { key: "minimum_stock", label: "Low-stock alert at", aliases: ["minimum stock","minimum_stock","min stock","reorder level","reorder point"] },
       { key: "units_per_case", label: "Units / Case", required: true, aliases: ["units per case","units_per_case","case pack","pack qty","pack quantity","bottles per case","case qty"] },
       { key: "opening_stock", label: "Opening Stock", aliases: ["opening stock","opening_stock","stock","qty","quantity","on hand","on hand qty","current stock"] },
     ],
