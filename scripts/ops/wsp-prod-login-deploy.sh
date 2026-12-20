@@ -95,6 +95,18 @@ while IFS= read -r path; do
   [[ "$local_sha" == "$remote_sha" ]] || { echo "::error::New public JS/CSS hash mismatch"; false; }
 done < "$RUNNER_TEMP/wsp-new-asset-paths"
 
+# The user manual (Help & Manual) is a fixed path built from docs/manual by scripts/sync-user-manual.mjs.
+# Only these two files are replaced, and only when their content changed.
+for name in manual/index.html manual/WineShopPOS_User_Manual.md; do
+  [[ -f "dist/$name" ]] || continue
+  case "$name" in *.html) type="text/html; charset=utf-8";; *) type="text/markdown; charset=utf-8";; esac
+  rm -f "$RUNNER_TEMP/wsp-existing-manual"
+  az storage blob download --account-name "$ACCOUNT" --container-name '$web' --name "$name" --file "$RUNNER_TEMP/wsp-existing-manual" --auth-mode key --no-progress -o none 2>/dev/null || true
+  if [[ -f "$RUNNER_TEMP/wsp-existing-manual" ]] && cmp -s "$RUNNER_TEMP/wsp-existing-manual" "dist/$name"; then continue; fi
+  az storage blob upload --account-name "$ACCOUNT" --container-name '$web' --name "$name" --file "dist/$name" --auth-mode key --overwrite true --content-type "$type" --content-cache-control "no-cache" -o none
+  echo "Updated $name"
+done
+
 # Atomically switch SPA entry point last; old JS files and all customer files are untouched.
 az storage blob upload --account-name "$ACCOUNT" --container-name '$web' --name index.html --file dist/index.html --auth-mode key --overwrite true --content-type text/html --content-cache-control "no-cache" -o none
 INDEX_WRITTEN=true
