@@ -194,7 +194,7 @@ test("the small window is mounted on both POS screens so it survives the sale-co
 
 test("idle clear resets exactly what the Clear Bill button resets", () => {
   const marker = 'className="secondary-button pos-v5h-clear"';
-  const button = pos.slice(pos.indexOf(marker), pos.indexOf(marker) + 2200);
+  const button = pos.slice(pos.indexOf(marker), pos.indexOf("Clear Bill\n", pos.indexOf(marker)));
   const fnStart = pos.indexOf("function clearIdleBill(){");
   assert.notEqual(fnStart, -1);
   const fn = pos.slice(fnStart, pos.indexOf("\n  }\n", fnStart));
@@ -238,4 +238,24 @@ test("the hook resizes the window from the bill line count and the list uses the
   assert.match(hook, /\}, \[pip, floatLineCount\]\);/);
   assert.match(view, /max-height:max\(84px,calc\(100vh - 176px\)\)/);
   assert.match(view, /grid-template-rows:28px minmax\(0,1fr\) 56px 36px;row-gap:10px;padding:12px;border:1px solid/, "176px chrome = 2+24+28+56+36+30");
+});
+
+test("floating bill: quick add and Complete sale appear after the first scan and reuse POS functions", () => {
+  const view = fs.readFileSync(new URL("../src/components/CounterFloat.jsx", import.meta.url), "utf8");
+  const hook = fs.readFileSync(new URL("../src/components/useCounterFloat.jsx", import.meta.url), "utf8");
+  // Only while items are on the bill (BUILDING), never on the empty or locked screen.
+  assert.match(view, /\{building \? \(\s*<div className="cf-quick"/);
+  assert.match(view, /\{building \? \(\s*<div className="cf-pay"/);
+  assert.match(view, /className=\{sale\.blocked \? "cf-complete is-blocked" : "cf-complete"\}/);
+  // POS owns pricing, stock and the server checkout; the window only calls the same functions.
+  assert.match(pos, /onQuickAdd:addQuickButton/);
+  assert.match(pos, /onPaymentMethod:setPaymentMethod/);
+  assert.match(pos, /onCompleteSale:checkout,/);
+  assert.match(pos, /quickItems,\n/);
+  // A locked window (payment running, receipt showing) refuses both actions.
+  const complete = hook.slice(hook.indexOf("function completeFromFloat()"), hook.indexOf("function openApp()"));
+  assert.match(complete, /if \(lockedRef\.current\)/);
+  assert.match(complete, /if \(sale\.blocked\)/);
+  const quick = hook.slice(hook.indexOf("function quickAdd(item)"), hook.indexOf("function completeFromFloat()"));
+  assert.match(quick, /if \(lockedRef\.current\)/);
 });

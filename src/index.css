@@ -7735,3 +7735,101 @@ html[data-theme="dark"] .global-phone-setup p { color:#d1d5db; }
 
 /* Shown for a moment while a page's code loads for the first time */
 .page-loading{padding:24px;color:var(--ws-muted);font-size:14px}
+
+/* SELL_PAGE_REDESIGN_20261220
+   1) Shop banner is shown whole (never cropped) and the page name lives in its own row
+      below the header, not inside the banner row.
+   2) Sell page: compact toolbar, no big scanner card, bill panel always fits the screen
+      so Complete Sale never needs scrolling. */
+:root{--wsp-topbar-h:132px}
+.main-area > .consolidated-topbar{
+  display:grid!important;
+  grid-template-columns:minmax(0,1fr) auto minmax(0,1fr)!important;
+  grid-template-rows:auto!important;
+  align-items:center!important;
+  height:var(--wsp-topbar-h)!important;min-height:var(--wsp-topbar-h)!important;max-height:none!important;
+  padding:6px clamp(12px,1.6vw,24px)!important;
+  column-gap:14px!important;row-gap:0!important;
+}
+.main-area > .consolidated-topbar > .topbar-page-context{grid-column:1!important;grid-row:1!important;justify-self:start!important;min-width:0!important}
+.main-area > .consolidated-topbar > .topbar-actions{grid-column:3!important;grid-row:1!important;justify-self:end!important}
+.main-area > .consolidated-topbar > .topbar-shop-hero{
+  grid-column:2!important;grid-row:1!important;justify-self:center!important;
+  height:calc(var(--wsp-topbar-h) - 12px)!important;min-height:0!important;max-height:none!important;
+  width:auto!important;max-width:min(560px,46vw)!important;aspect-ratio:1920/500!important;
+  background-size:contain!important;background-position:center!important;background-color:transparent!important;
+  border-radius:10px!important;animation:none!important;
+}
+.page-titlebar{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 12px;padding:12px clamp(12px,1.6vw,24px) 0}
+.page-titlebar h1{margin:0;font-size:20px;line-height:1.2;font-weight:750;letter-spacing:.01em}
+.page-titlebar .breadcrumbs{display:flex;align-items:center;gap:4px;font-size:12px;opacity:.68;max-width:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.page-titlebar .breadcrumbs span{display:inline-flex;align-items:center;gap:4px}
+@media (max-width:1024px){
+  :root{--wsp-topbar-h:104px}
+  .main-area > .consolidated-topbar > .topbar-shop-hero{max-width:min(420px,52vw)!important}
+}
+@media (max-width:700px){
+  :root{--wsp-topbar-h:auto}
+  .main-area > .consolidated-topbar{grid-template-columns:auto minmax(0,1fr)!important;grid-template-rows:auto auto!important;height:auto!important;min-height:0!important;row-gap:6px!important}
+  .main-area > .consolidated-topbar > .topbar-page-context{grid-column:1!important;grid-row:1!important}
+  .main-area > .consolidated-topbar > .topbar-actions{grid-column:2!important;grid-row:1!important}
+  .main-area > .consolidated-topbar > .topbar-shop-hero{grid-column:1/-1!important;grid-row:2!important;width:100%!important;max-width:100%!important;height:auto!important}
+  .page-titlebar h1{font-size:17px}
+}
+
+/* Sell page */
+.pos-v5h .pos-v5h-heading{display:flex!important;flex-direction:row!important;align-items:center!important;justify-content:space-between;gap:10px 14px;flex-wrap:wrap;margin:0 0 12px!important}
+.pos-v5h-title{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.pos-v5h-title h2{margin:0 6px 0 0;font-size:20px!important;line-height:1.2}
+.pos-v5h-title .pos-help{flex-basis:100%;margin:2px 0 0;font-size:12px}
+.pos-v5h-top-actions{width:auto!important;gap:8px;flex-wrap:wrap}
+.pos-v5h-top-actions > button{min-height:38px;padding:0 14px}
+.pos-v5h-search-tools{display:flex;align-items:center;gap:12px}
+.pos-v5h-search-tools .text-button{font-weight:700}
+.pos-v5h-catalog > .panel{margin:0!important}
+.pos-v5h .counter-float-panel{margin-top:0;padding:12px 14px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 14px}
+.pos-v5h .counter-float-head{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1 1 260px}
+.pos-v5h .counter-float-panel .button-row{width:auto;flex-wrap:nowrap;gap:10px;align-items:center}
+.pos-v5h .counter-float-panel .button-row .primary-button{white-space:nowrap}
+.pos-v5h .counter-float-idle{white-space:nowrap}
+.pos-v5h .counter-float-panel > p{flex-basis:100%;margin:0}
+.pos-v5h .pos-v5h-cart-panel{
+  top:12px!important;
+  max-height:var(--pos-cart-max,calc(100vh - var(--wsp-topbar-h) - 24px))!important;
+  display:flex!important;flex-direction:column!important;overflow-x:hidden!important;overflow-y:auto!important;
+}
+.pos-v5h .pos-v5h-cart-panel > .pos-v5h-cart-list{flex:1 1 auto;min-height:96px;overflow-y:auto}
+.pos-v5h .pos-v5h-cart-panel > :not(.pos-v5h-cart-list){flex:0 0 auto}
+.pos-v5h .pos-v5h-cart-empty{min-height:110px}
+@media (max-width:980px){
+  .pos-v5h .pos-v5h-cart-panel{position:static!important;max-height:none!important;overflow:visible!important}
+  .pos-v5h .pos-v5h-cart-panel > .pos-v5h-cart-list{overflow:visible}
+}
+.pos-v5h-title .pos-v5h-connection{text-transform:uppercase}
+/* Sell page: compact bill panel so the whole bill + Complete Sale fit on a counter screen */
+.page-titlebar{padding-top:8px}
+.pos-v5h .pos-v5h-cart-header{min-height:0;padding:10px 15px}
+.pos-v5h .pos-quick-add{margin:0 15px;padding:8px 0}
+.pos-v5h .pos-quick-add-button{min-height:46px;padding:4px 6px}
+.pos-v5h .pos-v5h-payment{margin-top:0;padding:10px 15px 14px}
+.pos-v5h .pos-v5h-due{flex-direction:row;align-items:baseline;justify-content:space-between}
+.pos-v5h .pos-v5h-due strong{font-size:clamp(26px,2.4vw,34px)}
+.pos-v5h .pos-v5h-payment-methods{margin-top:8px}
+.pos-v5h .pos-v5h-payment-button{min-height:42px}
+.pos-v5h .pos-v5h-complete{min-height:50px;font-size:15px;font-weight:800}
+.module-shell:has(.pos-v5h) > .module-tab-hint{display:none!important}
+@media (max-height:820px) and (min-width:701px){:root{--wsp-topbar-h:100px}}
+.pos-v5h .pos-v5h-cart-panel > .pos-v5h-checkout-dock{position:sticky;bottom:0;z-index:3;background:inherit;border-top:1px solid rgba(148,163,184,.18)}
+.pos-v5h .pos-v5h-checkout-dock .pos-quick-add{border-top:0}
+.pos-v5h .pos-v5h-checkout-dock .pos-v5h-payment{border-top:0;padding-top:4px}
+@media (max-width:980px){.pos-v5h .pos-v5h-cart-panel > .pos-v5h-checkout-dock{position:static}}
+.pos-v5h .pos-v5h-cart-panel > .pos-v5h-cart-list{min-height:min(260px,40vh)}
+.pos-v5h .pos-v5h-cart-line{padding:9px 0}
+.pos-v5h .pos-v5h-cart-controls{margin-top:6px;grid-template-columns:96px minmax(84px,1fr) auto;align-items:center}
+.pos-v5h .pos-v5h-price{flex-direction:row;align-items:center;gap:6px}
+.pos-v5h .pos-v5h-price span{white-space:nowrap}
+.pos-v5h .pos-v5h-price input,.pos-v5h .pos-v5h-quantity{height:34px!important;min-height:34px!important;padding-block:0!important}
+.pos-v5h .pos-v5h-quantity strong{font-size:14px}
+.pos-v5h .pos-v5h-line-total{padding-bottom:0;font-size:14px;font-weight:800}
+@media (max-height:820px){.pos-v5h .pos-v5h-cart-empty{min-height:72px}}
+.main-area > .consolidated-topbar > .topbar-actions{display:flex!important;flex-direction:row!important;flex-wrap:nowrap!important;align-items:center!important;gap:8px!important}

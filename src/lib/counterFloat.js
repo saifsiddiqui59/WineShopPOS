@@ -71,12 +71,14 @@ export function createKeyScanBuffer(settings = {}) {
 
 // cart rows look like { product: { id, name, price }, quantity, unitPrice? } (see POS.jsx).
 // Total uses the same arithmetic as POS: sum(unitPrice x quantity) - discount, never below 0.
-// The floating window starts at FLOAT_BASE_HEIGHT, which fits 4 bill lines (176px fixed chrome + 4 x 21px). Each extra
-// distinct product adds one line of height, up to a cap (then the list scrolls).
-export const FLOAT_BASE_HEIGHT = 260;
+// The floating window starts at FLOAT_BASE_HEIGHT, which fits 4 bill lines plus the quick-add
+// (₹5/10/15/20), payment-method and Complete sale rows shown once the first item is scanned
+// (256px fixed chrome + 4 x 21px). Each extra distinct product adds one line of height, up to a
+// cap (then the list scrolls).
+export const FLOAT_BASE_HEIGHT = 340;
 export const FLOAT_LINE_HEIGHT = 21;
 export const FLOAT_BASE_LINES = 4;
-export const FLOAT_MAX_HEIGHT = 560;
+export const FLOAT_MAX_HEIGHT = 620;
 
 export function floatWindowHeight(lineCount, maxHeight = FLOAT_MAX_HEIGHT) {
   const lines = Math.max(0, Math.floor(Number(lineCount) || 0));
