@@ -28,7 +28,7 @@ import {
 
 const money=new Intl.NumberFormat("en-IN",{style:"currency",currency:"INR",maximumFractionDigits:2});
 
-export default function POS(){
+export default function POS({sakshCommand=null,onSakshResult=null}={}){
   const{products:regularProducts,quickSnackProducts,getStock,completeSale,stockSyncStatus}=useShop();
   const products=useMemo(()=>[...regularProducts,...(quickSnackProducts||[])],[regularProducts,quickSnackProducts]);
   const{lastScan,successBeep,errorBeep,settings:scannerSettings}=useScanner();
@@ -395,6 +395,31 @@ export default function POS(){
     if(Number.isFinite(scannedAt)&&scannedAt<posMountedAtRef.current)return;
     processBarcode(lastScan.barcode);
   },[lastScan?.id]);
+
+  // DEV SAKSH adapter: reuse the existing cart engine, never submit a payment.
+  const handledSakshCommand=useRef(null);
+  useEffect(()=>{
+    if(!sakshCommand?.id||handledSakshCommand.current===sakshCommand.id)return;
+    handledSakshCommand.current=sakshCommand.id;
+    if(checkoutPhase!=="EDITING"||postSale||busy){onSakshResult?.("Resolve the current checkout first.");return;}
+    if(sakshCommand.type==="search"){
+      setSearch(String(sakshCommand.query||"").slice(0,120));
+      onSakshResult?.("Showing matching catalogue products. Select the correct pack.");
+    }else if(sakshCommand.type==="add"){
+      const query=String(sakshCommand.query||"").trim().toLowerCase();
+      const matches=active.filter(p=>String(p.name||"").trim().toLowerCase()===query);
+      if(!query||matches.length!==1){
+        setSearch(query.slice(0,120));
+        onSakshResult?.("I need one exact product match. Choose the correct catalogue item.");
+        return;
+      }
+      const ok=add(matches[0]);
+      onSakshResult?.(ok?matches[0].name+" added to the bill.":"Not added. Check the billing panel for stock or shift requirements.");
+    }else if(sakshCommand.type==="payment"&&["CASH","UPI","CARD"].includes(sakshCommand.method)){
+      setPaymentMethod(sakshCommand.method);
+      onSakshResult?.(sakshCommand.method+" selected. No payment recorded. Review and confirm the existing checkout.");
+    }
+  },[sakshCommand?.id]);
 
   function removeItem(id){
     if(checkoutPhase!=="EDITING")return;
