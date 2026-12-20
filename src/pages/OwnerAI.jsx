@@ -12,7 +12,7 @@ const SUGGESTIONS = [
   "What should I reorder today?",
   "Which products may run out this week?",
   "Why did profit fall yesterday?",
-  "Add 12 bottles of Old Monk to stock",
+  "3 bottles of Kingfisher are broken",
   "Send today's sales summary to my Telegram",
 ];
 

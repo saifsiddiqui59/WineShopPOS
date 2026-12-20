@@ -310,7 +310,7 @@ const TOPICS = [
     summary: "Tell AI Manager what to change in plain words. It shows a card; nothing changes until you tap Confirm (and type the Telegram code for stock, prices, products, expenses and purchase orders).",
     steps: [
       "Open Owner Center → AI Manager.",
-      "Type the change, for example \"Add 12 Old Monk\", \"3 Kingfisher broken\", \"Change Old Monk price to 430\", \"Electricity bill 2400 paid by UPI\", \"Make a PO for Sai from the planner\" or \"Send today's summary to my Telegram\".",
+      "Type the change, for example \"3 Kingfisher broken\", \"Set Old Monk stock to 40\", \"Change Old Monk price to 430\", \"Electricity bill 2400 paid by UPI\", \"Make a PO for Sai from the planner\" or \"Send today's summary to my Telegram\".",
       "Check the card (before → after, items and totals).",
       "Tap Confirm. For stock, prices, products, expenses and purchase orders, type the 6-digit code sent to your Telegram and tap Apply change.",
       "Cards expire after 30 minutes. Purchase orders are saved as DRAFT and never sent automatically."
@@ -433,14 +433,19 @@ const TOPICS = [
   },
   {
     id: "add_stock_manual",
-    title: "Add stock to a product without a purchase invoice",
-    route: "/inventory",
-    area: "Inventory → Stock & Products → Stock Adjustment",
+    title: "Add stock or correct the stock count",
+    route: "/purchasing/receive",
+    area: "Purchases & Suppliers → Receive Stock (corrections: Inventory → Current Stock → Stock Adjustment)",
     roles: ["ADMIN","MANAGER"],
-    keywords: ["add stock","increase stock","opening stock","stock adjustment","broken bottles","damaged stock","correct stock"],
-    summary: "Use Stock Adjustment for corrections (broken, damaged, missing, opening stock). Use Receive Stock when you bought goods, so cost is recorded.",
-    steps: ["Open Inventory → Stock & Products.", "Pick the product and open Stock Adjustment.", "Choose the type (Add stock, Damage, Broken, Missing, Stock correction) and quantity.", "Save. Or ask AI Manager, for example \"3 Kingfisher broken\"."],
-    cautions: ["Bought stock should go through Purchases → Receive Stock so FIFO cost is correct."]
+    keywords: ["add stock","increase stock","opening stock","stock adjustment","broken bottles","damaged stock","correct stock","new product stock"],
+    summary: "Stock enters only through purchases: use Receive Stock so the cost is recorded. Stock Adjustment is for corrections only (broken, damaged, missing, returns, wrong count).",
+    steps: [
+      "Bought stock: open Purchases & Suppliers → Receive Stock, add the products and quantities, and confirm.",
+      "A new product: after saving it, Receive purchase opens with a line for it.",
+      "Corrections: open Inventory → Current Stock → Stock Adjustment, pick the product, choose Stock Correction, Damage, Broken, Missing, Customer Return or Supplier Return, and save.",
+      "Or ask AI Manager for a correction, for example \"3 Kingfisher broken\"."
+    ],
+    cautions: ["There is no Add stock adjustment: bought stock must go through Receive Stock so FIFO cost is correct."]
   }
 ];
 

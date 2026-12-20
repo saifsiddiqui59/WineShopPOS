@@ -137,7 +137,8 @@ This section describes features added in December 2026. Where an older section o
 ### Products and stock
 
 - Edit Product shows a stock panel. **Low-stock alert at** (formerly Minimum Stock) sets when a product counts as low.
-- A new product starts with 0 stock. Add stock through **Receive Stock** (with cost) or **Inventory → Stock Adjustment → Add stock**.
+- **Stock enters only through purchases.** A new product starts with 0 stock; after saving it, **Receive purchase** opens with a line for it. Use **Purchases & Suppliers → Receive Stock** for all bought stock so the cost is recorded.
+- **Inventory → Current Stock → Stock Adjustment** is for corrections only: Stock Correction, Damage, Broken, Missing, Customer Return, Supplier Return.
 
 ### POS & Billing
 
@@ -694,7 +695,7 @@ AI Manager is the owner's assistant in **Owner Center → AI Manager**. Ask abou
 
 | Say | What happens after you confirm |
 |---|---|
-| "Add 12 Old Monk", "3 Kingfisher broken", "Set Old Monk stock to 40" | Stock adjustment with a stock movement and reason |
+| "3 Kingfisher broken", "Set Old Monk stock to 40", "2 Old Monk returned by a customer" | Stock correction with a stock movement and reason (bought stock goes through Receive Stock) |
 | "Change Old Monk price to 430", "Low-stock alert 10 for Kingfisher" | Product details updated (selling price cannot go above MRP) |
 | "Hide Kingfisher Strong" / "Show it again" | Product hidden from billing (history is kept) or shown again |
 | "Electricity bill 2400 paid by UPI" | Expense recorded in the chosen category |
