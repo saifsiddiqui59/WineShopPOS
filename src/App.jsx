@@ -98,6 +98,7 @@ export default function App() {
         <Route element={<Layout/>}>
         <Route index element={<HomeRedirect/>}/>
         <Route path="account" element={<Account/>}/>
+        {sakshEnabled&&<Route element={<RequireRole roles={["ADMIN"]}/>}><Route path="saksh" element={<Saksh/>}/></Route>}
         <Route path="help" element={<Navigate to="/account?tab=about" replace/>}/>
 
         <Route path="pos" element={module("Sell", "Everything at the counter: bills, returns, cashier shift, customer credit and counter devices.", MODULE_TABS.pos)}>
@@ -175,7 +176,7 @@ export default function App() {
             <Route path="payroll" element={<Navigate to="/operations/payroll" replace/>}/>
             <Route path="staff" element={<Navigate to="/operations/staff" replace/>}/>
             <Route path="exceptions" element={<OwnerExceptions/>}/>
-            <Route path="ask" element={sakshEnabled?<Saksh/>:<OwnerAI/>}/>
+            <Route path="ask" element={<OwnerAI/>}/>
           </Route>
         </Route>
 
