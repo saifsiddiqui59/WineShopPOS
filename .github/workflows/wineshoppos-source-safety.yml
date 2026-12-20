@@ -25,6 +25,13 @@ jobs:
         uses: actions/checkout@v4
         with:
           persist-credentials: false
+          fetch-depth: 2
+
+      - name: User manual updated with user-facing changes (pull requests)
+        if: github.event_name == 'pull_request'
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: node scripts/ci/check-manual-updated.mjs HEAD^1 HEAD
 
       - name: Set up Node.js 22
         uses: actions/setup-node@v4
@@ -66,7 +73,7 @@ jobs:
         run: npm run lint
 
       - name: Run offline, read-only regression tests
-        run: node --test tests/pos_clear_bill_state_reset.test.mjs tests/v5EnvironmentBadgeProdSafety.test.mjs tests/login_brand_orbit.test.mjs tests/adminSettingsDataGuards.test.mjs tests/bulkProductEntry.test.mjs tests/posQuickSnacks.test.mjs tests/platformInfraCosts.test.mjs tests/invoiceProfit.test.mjs tests/counterFloat.test.mjs tests/wineshopTheme.test.mjs tests/accountThemeAndReview.test.mjs tests/payroll.test.mjs tests/declutter.test.mjs tests/shopAlerts.test.mjs tests/smartPurchaseAlerts.test.mjs tests/predictivePurchasePlan.test.mjs tests/azureCostLines.test.mjs tests/f04PeriodCompare.test.mjs tests/profitGroups.test.mjs tests/staffPerformance.test.mjs tests/exciseRegister.test.mjs tests/lossGuide.test.mjs tests/lazyPages.test.mjs tests/uiConsistency.test.mjs tests/visionCheckoutCamera.test.mjs tests/appErrorSource.test.mjs tests/purchaseDailyEmail.test.mjs tests/visionCounterWatch.test.mjs tests/visionPhotoToBill.test.mjs
+        run: node --test tests/pos_clear_bill_state_reset.test.mjs tests/v5EnvironmentBadgeProdSafety.test.mjs tests/login_brand_orbit.test.mjs tests/adminSettingsDataGuards.test.mjs tests/bulkProductEntry.test.mjs tests/posQuickSnacks.test.mjs tests/platformInfraCosts.test.mjs tests/invoiceProfit.test.mjs tests/counterFloat.test.mjs tests/wineshopTheme.test.mjs tests/accountThemeAndReview.test.mjs tests/payroll.test.mjs tests/declutter.test.mjs tests/shopAlerts.test.mjs tests/smartPurchaseAlerts.test.mjs tests/predictivePurchasePlan.test.mjs tests/azureCostLines.test.mjs tests/f04PeriodCompare.test.mjs tests/profitGroups.test.mjs tests/staffPerformance.test.mjs tests/exciseRegister.test.mjs tests/lossGuide.test.mjs tests/lazyPages.test.mjs tests/uiConsistency.test.mjs tests/visionCheckoutCamera.test.mjs tests/appErrorSource.test.mjs tests/purchaseDailyEmail.test.mjs tests/visionCounterWatch.test.mjs tests/visionPhotoToBill.test.mjs tests/manualUpdatedCheck.test.mjs
 
       - name: Test quick snack financial functions in disposable PostgreSQL
         shell: bash
