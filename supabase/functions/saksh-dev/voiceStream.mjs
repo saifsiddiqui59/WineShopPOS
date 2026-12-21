@@ -10,10 +10,12 @@ export async function* readLines(body){
       buffer+=decoder.decode(value,{stream:true});
       let index;
       while((index=buffer.indexOf("\n"))>=0){
+        if(index>65536)throw Error("Streaming frame too large");
         const line=buffer.slice(0,index).replace(/\r$/,"");buffer=buffer.slice(index+1);yield line;
       }
       if(buffer.length>65536)throw Error("Streaming frame too large");
     }
+    if(buffer.length>65536)throw Error("Streaming frame too large");
     if(buffer.trim())yield buffer.replace(/\r$/,"");
   }finally{
     if(!ended)await reader.cancel().catch(()=>{});
@@ -51,4 +53,11 @@ export function splitSpeakable(text,flush=false){
   }
   if(flush&&rest.trim()){phrases.push(rest.trim());rest="";}
   return {phrases,rest};
+}
+
+// General chat is explicitly submitted; block obvious sensitive or business-data queries.
+// This is defense in depth, not a guarantee that arbitrary user text contains no secrets.
+export function generalVoicePromptAllowed(value){
+ const text=String(value||"").trim();
+ return text.length>0&&text.length<=500&&!/(?:\b(?:password|passcode|otp|aadhaar|api[ -]?key|secret|token|payroll|salary|bank account|upi id|credit card|customer|employee|invoice|revenue|profit|stock level|sales today|my shop|our shop|my inventory|our inventory)\b|\b\d{8,}\b|[\w.+-]+@[\w.-]+\.[a-z]{2,}|पासवर्ड|आधार|ग्राहक|खाता|पगार|वेतन|माझ्या दुकान|मेरी दुकान)/iu.test(text);
 }

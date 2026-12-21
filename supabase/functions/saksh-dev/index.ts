@@ -1,4 +1,4 @@
-import {providerTextDeltas} from "./voiceStream.mjs";
+import {providerTextDeltas,generalVoicePromptAllowed} from "./voiceStream.mjs";
 import {validateIntentReply} from "./intent.mjs";
 // DEV-only SAKSH read-only milestone. Production modules copied from main unchanged.
 // No service-role credentials, no production access, no paid fallback.
@@ -1170,17 +1170,23 @@ async function openHelpStream(configs,messages,signal){
   }
   throw err(limited?429:503,limited?"Available streaming provider quota exhausted.":"No streaming provider available.");
 }
-async function voiceHelpResponse(req,body,input,log){
+async function voiceHelpResponse(req,body,input,log,general=false){
   if(body.scope!=="SHOP")throw err(400,"Voice help requires one shop.");
-  const knowledge=searchAppKnowledge(body.message);
-  const language=({"en-IN":"English","hi-IN":"Hindi","mr-IN":"Marathi"})[input.language]||"English";
+  if(general&&!generalVoicePromptAllowed(body.message))throw err(400,"General chat must not contain shop records or sensitive information.");
+  const knowledge=general?null:searchAppKnowledge(body.message);
+  const languages={"en-IN":"English","hi-IN":"Hindi","mr-IN":"Marathi"};
+  const language=Object.hasOwn(languages,input.language)?languages[input.language]:"English";
   const cancel=new AbortController();
   const signal=AbortSignal.any([req.signal,cancel.signal]);
   const encoder=new TextEncoder();
-  const upstream=knowledge.found?await openHelpStream(providerConfigs(k=>Deno.env.get(k)),[
+  const messages=general?[
+    {role:"system",content:"Answer general educational questions in "+language+" using short spoken sentences. No shop data access, tools, transaction instructions, or claims that actions were performed. If asked to operate the shop, direct the user to the reviewed shop workflow."},
+    {role:"user",content:body.message}
+  ]:[
     {role:"system",content:"Summarize the supplied static WineShopPOS app guidance in "+language+". Use short natural spoken sentences. Only describe documented app steps; never claim that you executed anything or know actual shop data. No tools, no fabricated facts, no financial or transaction instructions beyond the supplied guidance."},
     {role:"user",content:JSON.stringify(knowledge.matches.slice(0,2).map(({title,area,summary,steps,cautions})=>({title,area,summary,steps,cautions})))}
-  ],signal):null;
+  ];
+  const upstream=(general||knowledge?.found)?await openHelpStream(providerConfigs(k=>Deno.env.get(k)),messages,signal):null;
   const output=new ReadableStream({
     async start(controller){
       let length=0;
@@ -1217,15 +1223,15 @@ Deno.serve(async req=>{
     if(Number(req.headers.get("Content-Length")||0)>16000)throw err(413,"Request too large.");
     const raw=await req.text();if(raw.length>16000)throw err(413,"Request too large.");
     let input;try{input=JSON.parse(raw);}catch{throw err(400,"Invalid request.");}
-    const smoke=input?.mode==="smoke",draft=input?.mode==="draft",intent=input?.mode==="intent",voiceHelp=input?.mode==="voice_help";
-    if(!smoke&&!draft&&!intent&&!voiceHelp&&Deno.env.get("SAKSH_DEV_ALLOW_BUSINESS_DATA")!=="true")throw err(503,"DEV business chat is disabled pending data review.");
+    const smoke=input?.mode==="smoke",draft=input?.mode==="draft",intent=input?.mode==="intent",voiceHelp=input?.mode==="voice_help",voiceChat=input?.mode==="voice_chat";
+    if(!smoke&&!draft&&!intent&&!voiceHelp&&!voiceChat&&Deno.env.get("SAKSH_DEV_ALLOW_BUSINESS_DATA")!=="true")throw err(503,"DEV business chat is disabled pending data review.");
     const body=normalizeChatBody(smoke?{...input,message:"What are today's synthetic sales?",scope:"SHOP",history:[]}:input);
     const caller=await callerContext(config,authorization,body);
     const requestId=crypto.randomUUID();
-    const log=(status,tools=[])=>caller.rpc("ai_log_activity",{p_request_id:requestId,...caller.scope,p_question_category:smoke?"SAKSH_SMOKE":draft?"SAKSH_DRAFT":intent?"SAKSH_INTENT":voiceHelp?"SAKSH_VOICE_HELP":classifyQuestion(tools),p_tools_called:tools,p_status:status,p_latency_ms:null});
+    const log=(status,tools=[])=>caller.rpc("ai_log_activity",{p_request_id:requestId,...caller.scope,p_question_category:smoke?"SAKSH_SMOKE":draft?"SAKSH_DRAFT":intent?"SAKSH_INTENT":voiceHelp?"SAKSH_VOICE_HELP":voiceChat?"SAKSH_VOICE_CHAT":classifyQuestion(tools),p_tools_called:tools,p_status:status,p_latency_ms:null});
     await log("STARTED");
     try{
-      if(voiceHelp)return await voiceHelpResponse(req,body,input,log);
+      if(voiceHelp||voiceChat)return await voiceHelpResponse(req,body,input,log,voiceChat);
       const router=createProviderRouter(providerConfigs(k=>Deno.env.get(k),smoke));
       if(intent){
         if(body.scope!=="SHOP")throw err(400,"Interpretation requires one shop.");

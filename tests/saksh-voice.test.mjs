@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {extractWakePhrase,voiceFinal,canAutoSubmitVoice,joinVoiceSegments,isVoiceInterrupt,voiceHelpQuery,canMonitorInterruption} from '../src/lib/sakshVoice.mjs';
+import {extractWakePhrase,voiceFinal,canAutoSubmitVoice,joinVoiceSegments,isVoiceInterrupt,voiceHelpQuery,canMonitorInterruption,detectVoiceLanguage,isBareVoiceStop,prepareRecognitionAudio,releaseAudioStream} from '../src/lib/sakshVoice.mjs';
 test('wake detection recognizes bounded English and Devanagari phrases',()=>{
   assert.deepEqual(extractWakePhrase('Hey Saksh, show dashboard'),{detected:true,command:'show dashboard'});
   assert.deepEqual(extractWakePhrase('हे साक्ष डॅशबोर्ड दाखवा'),{detected:true,command:'डॅशबोर्ड दाखवा'});
@@ -40,4 +40,26 @@ test('interruption monitor requires local opt-in and exclusive microphone owners
   assert.equal(canMonitorInterruption(ready),true);
   for(const key of ['enabled','visible','speaking','localAvailable'])assert.equal(canMonitorInterruption({...ready,[key]:false}),false,key);
   for(const key of ['expired','recognizing','checking','blocked'])assert.equal(canMonitorInterruption({...ready,[key]:true}),false,key);
+});
+
+test('reply language hints distinguish explicit Hindi Marathi and English markers',()=>{
+ assert.equal(detectVoiceLanguage('मला स्टॉक दाखवा','hi-IN'),'mr-IN');
+ assert.equal(detectVoiceLanguage('मुझे बताओ','mr-IN'),'hi-IN');
+ assert.equal(detectVoiceLanguage('Hello there','mr-IN'),'en-IN');
+ assert.equal(detectVoiceLanguage('नमस्ते','mr-IN'),'mr-IN');
+});
+test('bare stop never matches transaction commands',()=>{
+ assert.equal(isBareVoiceStop('stop speaking'),true);
+ assert.equal(isBareVoiceStop('stop payment'),false);
+ assert.equal(isBareVoiceStop('थांबा'),true);
+ assert.equal(isBareVoiceStop('stop and send telegram'),false);
+});
+test('enhanced local capture stops stale microphone tracks and requests audio constraints',async()=>{
+ let stopped=0;const track={readyState:'live',stop:()=>stopped++};
+ const stream={getTracks:()=>[track],getAudioTracks:()=>[track]};
+ const devices={getUserMedia:async constraints=>{assert.equal(constraints.audio.echoCancellation,true);assert.equal(constraints.audio.noiseSuppression,true);assert.equal(constraints.video,false);return stream;}};
+ assert.equal(await prepareRecognitionAudio(devices,()=>false),null);
+ assert.equal(stopped,1);
+ const ready=await prepareRecognitionAudio(devices,()=>true);
+ assert.equal(ready.track,track);releaseAudioStream(ready.stream);assert.equal(stopped,2);
 });

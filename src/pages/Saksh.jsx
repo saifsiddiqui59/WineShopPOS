@@ -26,7 +26,7 @@ import {purchaseSummaryLines} from "../lib/purchasePlan";
 import "./saksh.css";
 import SakshInkBackground from "../components/SakshInkBackground";
 import {parseBillDraft,formatBillDraft} from "../lib/sakshBillDraft.mjs";
-import {voiceFinal,canAutoSubmitVoice,joinVoiceSegments,isVoiceInterrupt,voiceHelpQuery,canMonitorInterruption} from "../lib/sakshVoice.mjs";
+import {voiceFinal,canAutoSubmitVoice,joinVoiceSegments,isVoiceInterrupt,voiceHelpQuery,canMonitorInterruption,detectVoiceLanguage,isBareVoiceStop,prepareRecognitionAudio,releaseAudioStream} from "../lib/sakshVoice.mjs";
 import {readLines,splitSpeakable} from "../../supabase/functions/saksh-dev/voiceStream.mjs";
 import {canContinueVoice} from "../lib/sakshCounterVision.mjs";
 const LocalCounterVision=lazyPage(()=>import("../components/vision/SakshCounterVision"));
@@ -121,6 +121,13 @@ function SakshWorkspace({active,onCounterState}){
   const [voiceMode,setVoiceMode]=useState("off");
   const [voiceSession,setVoiceSession]=useState(false);
   const [bargeEnabled,setBargeEnabled]=useState(false);
+  const [bareStop,setBareStop]=useState(false);
+  const [enhancedMic,setEnhancedMic]=useState(false);
+  const [autoReplyLanguage,setAutoReplyLanguage]=useState(true);
+  const audioStreams=useRef(new WeakMap());
+  const audioPreparing=useRef(new WeakSet());
+  const audioPreferences=useRef({enhancedMic,autoReplyLanguage});
+  audioPreferences.current={enhancedMic,autoReplyLanguage};
   const [bargeStatus,setBargeStatus]=useState("");
   const [handsFreeHelp,setHandsFreeHelp]=useState(false);
   const bargeRecognition=useRef(null);
@@ -156,9 +163,9 @@ function SakshWorkspace({active,onCounterState}){
     const config=voiceSettings.current;
     if(visibleRef.current&&activeRef.current===id&&config.speechEnabled&&window.speechSynthesis&&!recognition.current){
       const utterance=new SpeechSynthesisUtterance(message);
-      utterance.lang=config.language;
+      utterance.lang=audioPreferences.current.autoReplyLanguage?detectVoiceLanguage(message,config.language):config.language;
       if(voiceSessionUntil.current>Date.now()){
-        const local=window.speechSynthesis.getVoices().find(v=>v.localService&&v.lang.toLowerCase().startsWith(config.language.slice(0,2).toLowerCase()));
+        const local=window.speechSynthesis.getVoices().find(v=>v.localService&&v.lang.toLowerCase().startsWith(utterance.lang.slice(0,2).toLowerCase()));
         if(!local){setVoiceNotice("No installed local speech voice for this language. Text remains available.");return;}
         utterance.voice=local;
       }
@@ -171,9 +178,27 @@ function SakshWorkspace({active,onCounterState}){
     const stream=streams.current.get(id);if(stream)stream.muted=true;
     window.speechSynthesis?.cancel();
   }
+  function releaseRecognitionAudio(r){
+    if(!r)return;
+    releaseAudioStream(audioStreams.current.get(r));audioStreams.current.delete(r);
+  }
+  async function startRecognitionAudio(r,valid,onError){
+    audioPreparing.current.add(r);
+    try{
+      if(audioPreferences.current.enhancedMic){
+        const capture=await prepareRecognitionAudio(navigator.mediaDevices,valid);
+        if(!capture)return;
+        audioStreams.current.set(r,capture.stream);
+        if(!valid()){releaseRecognitionAudio(r);return;}
+        // Experimental track input; no silent fallback to cloud or a second mic.
+        r.start(capture.track);
+      }else if(valid())r.start();
+    }catch(e){releaseRecognitionAudio(r);if(valid())onError(e);}
+    finally{audioPreparing.current.delete(r);}
+  }
   function stopBarge(){
     const r=bargeRecognition.current;bargeRecognition.current=null;
-    try{r?.abort();}catch{}
+    try{r?.abort();}catch{}releaseRecognitionAudio(r);
   }
   function cancelVoiceReply(id=activeRef.current){
     interruptSpeech(id);streams.current.get(id)?.controller.abort();
@@ -205,7 +230,7 @@ function SakshWorkspace({active,onCounterState}){
   useEffect(()=>{
     function onVisibility(){if(document.hidden)stopVoice();}
     document.addEventListener("visibilitychange",onVisibility);
-    return()=>{document.removeEventListener("visibilitychange",onVisibility);voiceEpoch.current++;clearTimeout(voiceTimer.current);clearTimeout(voiceCommitTimer.current);stopBarge();recognition.current?.abort();recognition.current=null;window.speechSynthesis?.cancel();for(const controller of requests.current.values())controller.abort();requests.current.clear();};
+    return()=>{document.removeEventListener("visibilitychange",onVisibility);voiceEpoch.current++;clearTimeout(voiceTimer.current);clearTimeout(voiceCommitTimer.current);stopBarge();recognition.current?.abort();releaseRecognitionAudio(recognition.current);recognition.current=null;window.speechSynthesis?.cancel();for(const controller of requests.current.values())controller.abort();requests.current.clear();};
   },[]);
   useEffect(()=>{
     if(!active){
@@ -365,12 +390,12 @@ function SakshWorkspace({active,onCounterState}){
     patch(id,t=>({turns:t.turns.map(x=>x.id===turn.id?{...x,draftStatus:"applied"}:x)}));
     submit(turn.message,id);
   }
-  async function voiceHelp(id,question){
+  async function voiceHelp(id,question,{general=false}={}){
     if(requests.current.has(id)||requests.current.size>=2||!session?.access_token||!profile?.shop_id){say(id,"AI request already running or sign-in required.");return;}
     const controller=new AbortController(),turnId=crypto.randomUUID(),stream={controller,muted:false};
     requests.current.set(id,controller);streams.current.set(id,stream);
     patch(id,{pending:true});
-    setThreads(old=>appendTurn(old,id,{id:turnId,role:"Saksh",message:"",kind:"voiceHelp",streamState:"streaming"}));
+    setThreads(old=>appendTurn(old,id,{id:turnId,role:"Saksh",message:"",kind:"voiceHelp",general,streamState:"streaming"}));
     const update=value=>patch(id,t=>({turns:t.turns.map(x=>x.id===turnId?{...x,...value}:x)}));
     const started=performance.now();let firstTextMs=null,firstSpeechMs=null;
     let answer="",speechBuffer="",completed=false;
@@ -379,7 +404,7 @@ function SakshWorkspace({active,onCounterState}){
       if(!stream.muted)for(const phrase of next.phrases)speak(id,phrase,()=>{if(firstSpeechMs===null&&!stream.muted&&activeRef.current===id){firstSpeechMs=Math.round(performance.now()-started);update({firstSpeechMs});}});
     };
     try{
-      const r=await fetch(DEV+"/functions/v1/saksh-dev",{method:"POST",signal:controller.signal,headers:{"Content-Type":"application/json",Authorization:"Bearer "+session.access_token},body:JSON.stringify({mode:"voice_help",message:question.slice(0,500),language:voiceSettings.current.language,selected_shop_id:profile.shop_id,scope:"SHOP",history:[]})});
+      const r=await fetch(DEV+"/functions/v1/saksh-dev",{method:"POST",signal:controller.signal,headers:{"Content-Type":"application/json",Authorization:"Bearer "+session.access_token},body:JSON.stringify({mode:general?"voice_chat":"voice_help",message:question.slice(0,500),language:audioPreferences.current.autoReplyLanguage?detectVoiceLanguage(question,voiceSettings.current.language):voiceSettings.current.language,selected_shop_id:profile.shop_id,scope:"SHOP",history:[]})});
       if(!r.ok||!r.headers.get("Content-Type")?.includes("application/x-ndjson"))throw Error("Streaming help unavailable");
       for await(const line of readLines(r.body)){
         if(controller.signal.aborted)throw Error("Cancelled");
@@ -416,6 +441,8 @@ function SakshWorkspace({active,onCounterState}){
     }
     const help=original.match(/^ai help\s*:\s*(.+)$/isu);
     if(help){void voiceHelp(id,help[1]);return;}
+    const chat=original.match(/^ai chat\s*:\s*(.+)$/isu);
+    if(chat){if(requiresLocalFinancialReview(chat[1])){say(id,"Keep sensitive shop details out of general AI chat.");return;}void voiceHelp(id,chat[1],{general:true});return;}
     const aiPrefix=text.match(/^(?:ai bill|ai draft|ai बिल|एआई बिल)\s*:\s*(.+)$/isu);
     if(aiPrefix){void aiDraft(id,aiPrefix[1]);return;}
     const ai=text.match(/^ai\s*:\s*(.+)$/isu);
@@ -531,7 +558,7 @@ function SakshWorkspace({active,onCounterState}){
     clearTimeout(voiceCommitTimer.current);
     voiceTimer.current=null;voiceCommitTimer.current=null;
     const r=recognition.current;recognition.current=null;
-    try{r?.abort();}catch{}
+    try{r?.abort();}catch{}releaseRecognitionAudio(r);
     setListening(false);setVoiceMode("off");setInterim("");
   }
   async function startVoice(wake=false,followup=false){
@@ -544,7 +571,7 @@ function SakshWorkspace({active,onCounterState}){
     const epoch=++voiceEpoch.current;
     const r=new Speech();
     let state=followup?"awake":wake?"standby":"push",finished=false;
-    const segments=[];
+    const segments=[];let unresolvedPartial=false;
     setVoiceNotice("");setInterim("");
     if(wake||followup){
       // No cloud fallback for standby microphone. Require browser on-device recognition.
@@ -573,7 +600,8 @@ function SakshWorkspace({active,onCounterState}){
       finished=true;
       const sessionActive=voiceSessionUntil.current>Date.now();
       const help=voicePreferences.current.handsFreeHelp?voiceHelpQuery(command):null;
-      const handsFree=sessionActive&&(wake||followup)&&(canAutoSubmitVoice(command)||Boolean(help))&&!requests.current.has(origin)&&!cartPending.current&&!lossPending.current;
+      const fullLength=segments.map(x=>String(x||"").trim()).join(" ").length;
+      const handsFree=!unresolvedPartial&&fullLength<=500&&sessionActive&&(wake||followup)&&(canAutoSubmitVoice(command)||Boolean(help))&&!requests.current.has(origin)&&!cartPending.current&&!lossPending.current;
       wakeRequired.current=false;
       stopVoice(sessionActive);
       if(handsFree){
@@ -597,12 +625,13 @@ function SakshWorkspace({active,onCounterState}){
         if(state==="awake"){wakeRequired.current=false;setVoiceMode("awake");setVoiceNotice("I am listening. Say your command.");timeout(20000);}
         if(state==="review"&&next.command){segments.push(next.command);setVoiceMode("awake");}
       }
+      unresolvedPartial=Boolean(partial.trim());
       setInterim(joinVoiceSegments([...segments,partial]));
       if(segments.length&&!partial.trim())voiceCommitTimer.current=setTimeout(finishTranscript,850);
     };
     r.onerror=e=>{if(valid()){const retry=e.error==="no-speech"&&voiceSessionUntil.current>Date.now();if(retry)wakeRequired.current=true;stopVoice(retry);if(e.error!=="aborted")setVoiceNotice(retry?"Waiting for Hey Saksh again.":"Speech recognition stopped: "+e.error);}};
     r.onend=()=>{if(recognition.current===r){if(segments.length&&valid()){finishTranscript();return;}const keep=voiceSessionUntil.current>Date.now();stopVoice(keep);if(!finished)setVoiceNotice(keep?"Listening will resume.":"Listening ended. Enable again to continue.");}};
-    try{r.start();}catch{stopVoice();setVoiceNotice("Could not start microphone.");}
+    void startRecognitionAudio(r,valid,()=>{stopVoice();setVoiceNotice("Could not start microphone. Try disabling enhanced microphone input.");});
   }
   function beginVoiceSession(){
     if(voiceSession||recognition.current||voiceMode==="checking"){stopVoice();return;}
@@ -652,7 +681,7 @@ function SakshWorkspace({active,onCounterState}){
         if(!valid())return;
         for(let i=e.resultIndex;i<e.results.length;i++){
           const result=e.results[i];
-          if(result.isFinal&&isVoiceInterrupt(result[0]?.transcript)){
+          if(result.isFinal&&(isVoiceInterrupt(result[0]?.transcript)||(bareStop&&isBareVoiceStop(result[0]?.transcript)))){
             cancelVoiceReply(origin);stopBarge();setBargeStatus("Reply interrupted. Listening resumes.");return;
           }
         }
@@ -662,12 +691,12 @@ function SakshWorkspace({active,onCounterState}){
         if(!["no-speech","aborted"].includes(e.error)){blocked=true;setBargeStatus("Interruption unavailable: "+e.error);}
         nextTry=Date.now()+1500;stopBarge();
       };
-      r.onend=()=>{if(bargeRecognition.current===r){bargeRecognition.current=null;nextTry=Date.now()+1500;}};
-      try{r.start();}catch{blocked=true;stopBarge();setBargeStatus("Could not start local interruption.");}
+      r.onend=()=>{releaseRecognitionAudio(r);if(bargeRecognition.current===r){bargeRecognition.current=null;nextTry=Date.now()+1500;}};
+      void startRecognitionAudio(r,valid,()=>{blocked=true;stopBarge();setBargeStatus("Could not start local interruption.");});
     };
     const timer=setInterval(tick,250);
     return()=>{disposed=true;clearInterval(timer);stopBarge();};
-  },[active,voiceSession,bargeEnabled,voiceMode,language,thread.id,thread.voiceDraft]);
+  },[active,voiceSession,bargeEnabled,bareStop,enhancedMic,voiceMode,language,thread.id,thread.voiceDraft]);
   useEffect(()=>{if(thread.view!=="billing")setVisionOpen(false);},[thread.view]);
   async function smoke(id){
     if(requests.current.has(id)||!session?.access_token||!profile?.shop_id)return;
@@ -710,13 +739,16 @@ function SakshWorkspace({active,onCounterState}){
             <label className="saksh-check"><input type="checkbox" checked={speechEnabled} onChange={e=>{setSpeechEnabled(e.target.checked);if(!e.target.checked)interruptSpeech();}}/> Spoken replies</label>
             <button type="button" className="secondary-button" disabled={!supported} onClick={()=>startVoice(true)}>{voiceMode!=="off"?"Stop microphone":"Enable Hey Saksh (on-device preview)"}</button>
             <label className="saksh-check"><input type="checkbox" checked={bargeEnabled} disabled={!supported} onChange={e=>{setBargeEnabled(e.target.checked);if(!e.target.checked){stopBarge();setBargeStatus("");}}}/> Interrupt with Hey Saksh, stop (local preview)</label>
+            <label className="saksh-check"><input type="checkbox" checked={bareStop} disabled={!bargeEnabled} onChange={e=>setBareStop(e.target.checked)}/> Also interrupt with just “stop” (headphones recommended)</label>
+            <label className="saksh-check"><input type="checkbox" checked={enhancedMic} disabled={voiceSession||voiceMode!=="off"} onChange={e=>setEnhancedMic(e.target.checked)}/> Enhanced microphone (experimental echo/noise suppression)</label>
+            <label className="saksh-check"><input type="checkbox" checked={autoReplyLanguage} onChange={e=>setAutoReplyLanguage(e.target.checked)}/> Match spoken reply to detected text language</label>
             <label className="saksh-check"><input type="checkbox" checked={handsFreeHelp} onChange={e=>setHandsFreeHelp(e.target.checked)}/> Hands-free app help (uses configured AI quota)</label>
             <button type="button" className="secondary-button" disabled={!supported} onClick={beginVoiceSession}>{voiceSession?"End voice conversation":"Start local voice conversation (5 min)"}</button>
             <label className="saksh-check"><input type="checkbox" checked={retainHistory} onChange={e=>toggleHistory(e.target.checked)}/> Remember on this device (7 days)</label>
             <button type="button" className="secondary-button" onClick={()=>{if(window.confirm("Delete saved device history and stop saving? Current conversation messages stay open.")){setRetainHistory(false);clearHistory(window.localStorage,archiveKey);setHistoryNotice("Saved device history removed.");}}}>Clear saved history</button>
             {historyNotice&&<small role="status">{historyNotice}</small>}
             <button type="button" className="secondary-button" disabled={thread.pending||!profile?.shop_id} onClick={()=>{setMenu(null);void smoke(thread.id);}}>Test AI (synthetic)</button>
-            <details><summary>Commands and privacy</summary><p>All conversations share one counter cart. Exact read-only commands can run hands-free during a local voice session. Optional hands-free app help uses configured AI quota and static documentation only. Other voice commands require review. Optional spoken interruption monitors the microphone locally while audio plays; speaker echo can cause recognition errors. Standby is on-device; push-to-talk may use the browser cloud service. Ordinary submitted requests use local handling first, then configured AI if needed. Read-only results may open views; transaction drafts require review. Use “AI bill: 2 bottles of exact product name” for a billing draft. For streaming spoken app guidance try “AI help: how to receive stock”. Only matching static help documentation goes to the provider; no shop records or raw help question. Other submitted AI text goes to a configured provider; omit customer, payroll, credential and payment details. Local examples: “prepare bill: 2 x Product A”, “show inventory”, “expense: Rent | 1000 | CASH | December rent”.</p></details>
+            <details><summary>Commands and privacy</summary><p>All conversations share one counter cart. Exact read-only commands can run hands-free during a local voice session. Optional hands-free app help uses configured AI quota and static documentation only. Other voice commands require review. Optional spoken interruption monitors the microphone locally while audio plays; speaker echo can cause recognition errors. Standby is on-device; push-to-talk may use the browser cloud service. Ordinary submitted requests use local handling first, then configured AI if needed. Read-only results may open views; transaction drafts require review. Use “AI bill: 2 bottles of exact product name” for a billing draft. For streaming spoken app guidance try “AI help: how to receive stock”. For general non-shop conversation try “AI chat: explain barcodes”. General chat sends your submitted text to a configured provider; never include shop records or sensitive details. Automatic reply language is a text-based hint; recognition still uses the selected language pack. Enhanced microphone requests browser audio processing and may be unsupported. Only matching static help documentation goes to the provider; no shop records or raw help question. Other submitted AI text goes to a configured provider; omit customer, payroll, credential and payment details. Local examples: “prepare bill: 2 x Product A”, “show inventory”, “expense: Rent | 1000 | CASH | December rent”.</p></details>
           </div>}
         </div>
       </div>
@@ -726,7 +758,7 @@ function SakshWorkspace({active,onCounterState}){
           {thread.turns.length?thread.turns.map(t=><article className={"saksh-turn "+(t.role==="You"?"saksh-user":"saksh-assistant")} key={t.id}>
             <div className="saksh-turn-label">{t.role}{t.kind==="correction"?" · Corrected reply":t.kind==="archived"?" · Saved transcript":""}</div>
             {t.role==="Saksh"?<button disabled={t.streamState==="streaming"} type="button" className="saksh-reply-edit" aria-label="Edit Saksh reply" onClick={()=>patch(thread.id,{edit:{id:t.id,text:t.message}})}>{t.message||"Waiting for reply…"}<small>{t.streamState==="streaming"?"Receiving live reply…":"✎ Click to correct"}</small></button>:<div className="saksh-turn-text">{t.message}</div>}
-            {t.kind==="voiceHelp"&&<div className="saksh-controls"><small>{({streaming:"Streaming app guidance",complete:"App guidance complete",failed:"Incomplete reply · verify before use",cancelled:"Reply stopped"})[t.streamState]}{t.provider?" · "+t.provider:""}</small>{(Number.isFinite(t.firstTextMs)||Number.isFinite(t.firstSpeechMs))&&<small>First text: {Number.isFinite(t.firstTextMs)?(t.firstTextMs/1000).toFixed(2)+"s":"—"} · First spoken phrase: {Number.isFinite(t.firstSpeechMs)?(t.firstSpeechMs/1000).toFixed(2)+"s":"not measured"}{Number.isFinite(t.streamTotalMs)?" · Text complete: "+(t.streamTotalMs/1000).toFixed(2)+"s":""}</small>}{t.streamState==="streaming"&&<button type="button" className="secondary-button" onClick={()=>cancelVoiceReply(thread.id)}>Stop reply</button>}</div>}
+            {t.kind==="voiceHelp"&&<div className="saksh-controls"><small>{({streaming:t.general?"Streaming general chat":"Streaming app guidance",complete:t.general?"General chat complete":"App guidance complete",failed:"Incomplete reply · verify before use",cancelled:"Reply stopped"})[t.streamState]}{t.provider?" · "+t.provider:""}</small>{(Number.isFinite(t.firstTextMs)||Number.isFinite(t.firstSpeechMs))&&<small>First text: {Number.isFinite(t.firstTextMs)?(t.firstTextMs/1000).toFixed(2)+"s":"—"} · First spoken phrase: {Number.isFinite(t.firstSpeechMs)?(t.firstSpeechMs/1000).toFixed(2)+"s":"not measured"}{Number.isFinite(t.streamTotalMs)?" · Text complete: "+(t.streamTotalMs/1000).toFixed(2)+"s":""}</small>}{t.streamState==="streaming"&&<button type="button" className="secondary-button" onClick={()=>cancelVoiceReply(thread.id)}>Stop reply</button>}</div>}
             {t.kind==="billDraft"&&<div className="saksh-controls">
               <small>{({ready:"Draft · catalogue validation on apply",applying:"Checking cart…",applied:"Added to cart",superseded:"Replaced by correction",needs_review:"Interrupted · review the existing cart before creating another draft"})[t.draftStatus]}</small>
               {t.draftStatus==="ready"&&<button type="button" className="primary-button" disabled={Boolean(cartPending.current)||Boolean(thread.edit)} onClick={()=>applyDraft(thread.id,t)}>Review & add to cart</button>}

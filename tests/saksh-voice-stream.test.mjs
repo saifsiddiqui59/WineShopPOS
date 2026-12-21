@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {providerTextDeltas,readLines,splitSpeakable} from '../supabase/functions/saksh-dev/voiceStream.mjs';
+import {providerTextDeltas,readLines,splitSpeakable,generalVoicePromptAllowed} from '../supabase/functions/saksh-dev/voiceStream.mjs';
 
 function byteStream(text,chunkSize=7){
   const bytes=new TextEncoder().encode(text);
@@ -33,4 +33,12 @@ test('speakable phrases are queued before the final response and trailing text f
   assert.deepEqual(first,{phrases:['Open stock.'],rest:'Then rece'});
   assert.deepEqual(splitSpeakable(first.rest+'ive stock।',true),{phrases:['Then receive stock।'],rest:''});
   assert.deepEqual(splitSpeakable('unfinished',true),{phrases:['unfinished'],rest:''});
+});
+
+test('oversized complete streaming lines fail closed',async()=>{
+ await assert.rejects(()=>collect(readLines(byteStream('x'.repeat(65537)+'\n',70000))),/frame too large/);
+});
+test('general conversation rejects obvious sensitive and business data queries',()=>{
+ assert.equal(generalVoicePromptAllowed('Explain how a barcode works.'),true);
+ for(const q of ['my shop revenue','customer email','password 123','hello 9876543210','name@example.com','x'.repeat(501)])assert.equal(generalVoicePromptAllowed(q),false,q);
 });
