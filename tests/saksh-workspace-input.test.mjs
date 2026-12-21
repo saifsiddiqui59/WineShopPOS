@@ -45,3 +45,20 @@ test('manual billing edits keep revision safety and valid bounded quantities',()
  assert.equal(editLiveBillQuantity(edited,0,'101',edited.revision),null);
  assert.equal(reviseLiveBill(edited,'no, make it three').rows[0].quantity,3);
 });
+
+import {expenseDraftIssues,isExpenseStart} from '../src/lib/sakshWorkspaceInput.mjs';
+test('expense form is locally validated and sent as private input without changing the draft',()=>{
+ const category={id:'rent',name:'Rent',active:true};
+ const row={id:'r',categoryId:'rent',date:'2026-12-21',amount:'1250.50',description:'Synthetic rent',method:'CASH',reference:'private-ref'};
+ const draft={kind:'expense',id:'expense-id',revision:3,status:'editing',rows:[row]};
+ const args={threadId:'a',kind:'expense',draftId:draft.id,revision:3,userTurnId:id(),replyTurnId:id(),catalogue:{expenseCategories:[category],today:'2026-12-22'},expenseDraft:draft};
+ const threads=[{...makeThread('a'),view:'expenses'},makeThread('b')];
+ const sent=submitWorkspaceInput(threads,args);
+ assert.equal(sent[0].turns[0].workspace.rows[0].values.category,'Rent');
+ assert.equal(sent[0].turns[0].workspace.rows[0].values.amount,'1250.50');
+ assert.match(sent[0].turns[1].message,/recording the expense/);assert.deepEqual(sent[0].context,[]);assert.equal(sent[1].turns.length,0);
+ assert.equal(submitWorkspaceInput(sent,args),sent);
+ assert.equal(submitWorkspaceInput([{...threads[0],view:'home'}],args)[0].turns.length,0);
+ assert.ok(expenseDraftIssues({...row,amount:'0',date:'2026-02-30'},[category],'2026-12-22').length>=2);
+ assert.equal(isExpenseStart("let's add an expense"),true);assert.equal(isExpenseStart('show expenses today'),false);
+});

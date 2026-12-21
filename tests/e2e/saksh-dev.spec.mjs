@@ -50,6 +50,7 @@ async function setup(page){
   }
   if(method==='GET'&&url.pathname.startsWith('/rest/v1/')){
    const name=url.pathname.split('/').at(-1);
+   if(name==='expense_categories')return respond([{id:'10000000-0000-4000-8000-000000000009',name:'Rent',active:true}]);
    if(name==='inventory')return respond([{product_id:pid,quantity:12,reserved_quantity:0}]);
    if(name==='products')return respond([product]);
    if(name==='shops')return respond([{id:shop,name:'Synthetic test shop',active:true}]);
@@ -523,6 +524,30 @@ test('synthetic browser: add products opens editable Product Master sheet withou
  await expect(sheet.getByLabel('Product row 1 Selling price',{exact:true})).toHaveValue('148');
  expect(aiRequests).toHaveLength(0);expect(errors).toEqual([]);
  expect(mutations.filter(x=>/bulk_create_products|create_new_product|receive_stock|adjust_stock/i.test(x))).toEqual([]);
+});
+test('synthetic browser: edit expense form and submit as local input without recording',async({page})=>{
+ const {mutations,errors,aiRequests}=await setup(page);
+ await send(page,"let's add an expense");
+ const form=page.locator('form.panel').filter({has:page.getByRole('heading',{name:'Record Expense',exact:true})});
+ await expect(form).toBeVisible();
+ await form.getByLabel('Category',{exact:true}).selectOption({label:'Rent'});
+ await form.getByLabel('Amount',{exact:true}).fill('1250.50');
+ await form.getByLabel('Description',{exact:true}).fill('Synthetic rent');
+ await form.getByRole('button',{name:'Send to SAKSH',exact:true}).click();
+ const log=page.getByRole('log');
+ await expect(log).toContainText('Received Expense form revision');
+ await log.getByText('View sent sheet (1 rows)',{exact:true}).click();
+ await expect(log.getByRole('cell',{name:'1250.50',exact:true})).toBeVisible();
+ await expect(form.getByRole('button',{name:'Send to SAKSH',exact:true})).toBeDisabled();
+ await form.getByLabel('Amount',{exact:true}).fill('1400');
+ await form.getByRole('button',{name:'Send to SAKSH',exact:true}).click();
+ await expect(log.getByText('View sent sheet (1 rows)',{exact:true})).toHaveCount(2);
+ await page.getByRole('button',{name:'+ New conversation',exact:true}).click();
+ await expect(form).not.toBeVisible();
+ await page.getByRole('button',{name:'Counter',exact:true}).click();
+ await expect(form.getByLabel('Amount',{exact:true})).toHaveValue('1400');
+ expect(aiRequests).toHaveLength(0);expect(errors).toEqual([]);
+ expect(mutations.filter(x=>/record_expense|void_expense|complete_sale|adjust_stock/i.test(x))).toEqual([]);
 });
 test('real DEV: one synthetic AI inference using dedicated test credentials',async({page})=>{
  const email=process.env.DEV_E2E_EMAIL,password=process.env.DEV_E2E_PASSWORD;
