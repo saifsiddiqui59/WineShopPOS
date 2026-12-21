@@ -28,7 +28,7 @@ import SakshInkBackground from "../components/SakshInkBackground";
 import SakshUsage from "../components/SakshUsage";
 import {mergeGroqUsage} from "../../supabase/functions/saksh-dev/usage.mjs";
 import {parseBillDraft,formatBillDraft} from "../lib/sakshBillDraft.mjs";
-import {emptyLiveBill,reviseLiveBill,resolveLiveBill} from "../lib/sakshLiveBill.mjs";
+import {emptyLiveBill,reviseLiveBill,resolveLiveBill,matchingLiveProducts,chooseLiveBillProduct} from "../lib/sakshLiveBill.mjs";
 import {voiceFinal,canAutoSubmitVoice,joinVoiceSegments,isVoiceInterrupt,voiceHelpQuery,canMonitorInterruption,detectVoiceLanguage,isBareVoiceStop,prepareRecognitionAudio,releaseAudioStream} from "../lib/sakshVoice.mjs";
 import {readLines,splitSpeakable} from "../../supabase/functions/saksh-dev/voiceStream.mjs";
 import {canContinueVoice} from "../lib/sakshCounterVision.mjs";
@@ -587,7 +587,12 @@ function SakshWorkspace({active,onCounterState}){
   }
   function stopVoice(keepSession=false){
     stopBarge();
-    if(!keepSession){liveSession.current=null;liveSpeechBusy.current=false;setLiveBilling(false);voiceSessionUntil.current=0;wakeRequired.current=true;setVoiceSession(false);interruptSpeech();}
+    if(!keepSession){
+      if(liveSession.current&&liveSpeechBusy.current){
+        const id=liveSession.current.id,old=liveBillsRef.current[id]||emptyLiveBill();
+        saveLiveBill(id,{...old,revision:old.revision+1,status:"clarify",notice:"Listening stopped during speech. Repeat your correction before review."});
+      }
+      liveSession.current=null;liveSpeechBusy.current=false;setLiveBilling(false);voiceSessionUntil.current=0;wakeRequired.current=true;setVoiceSession(false);interruptSpeech();}
     voiceEpoch.current++;
     clearTimeout(voiceTimer.current);
     clearTimeout(voiceCommitTimer.current);
@@ -912,12 +917,24 @@ function SakshWorkspace({active,onCounterState}){
         {(liveBilling||Boolean(liveBill?.rows.length)||liveBill?.status==="clarify")&&<div className="saksh-edit" aria-label="Live billing draft">
           <strong>Live billing draft</strong>
           <small role="status">{liveBill?.notice||"Listening for a bill instruction."}</small>
-          {liveBill?.rows.map((row,i)=><div key={i}>{row.quantity} × {row.query}</div>)}
+          {liveBill?.rows.map((row,i)=><div key={i}>
+            <div>{row.quantity} × {row.query}</div>
+            {liveBill.status==="ready"&&matchingLiveProducts(row.query,products).length!==1&&<label>Choose exact catalogue product
+              <select aria-label={"Choose catalogue product for row "+(i+1)} value="" disabled={Boolean(interim)||loadingData||Boolean(dataError)} onChange={e=>{
+                if(liveSpeechBusy.current)return;
+                const next=chooseLiveBillProduct(liveBillsRef.current[thread.id],i,e.target.value,products,liveBill.revision);
+                if(next)saveLiveBill(thread.id,next);
+              }}>
+                <option value="">Select product for {row.query}</option>
+                {products.filter(p=>p.active&&p.name).map(p=><option key={p.id} value={p.name}>{p.name}</option>)}
+              </select>
+            </label>}
+          </div>)}
           <div className="saksh-controls">
-            <button type="button" className="primary-button" disabled={liveBill?.status!=="ready"||Boolean(interim)||Boolean(cartPending.current)||thread.pending||loadingData||Boolean(dataError)} onClick={()=>reviewLiveBill(thread.id,liveBill.revision)}>Review latest voice draft</button>
+            <button type="button" className="primary-button" disabled={liveBill?.status!=="ready"||liveBill?.rows.some(row=>matchingLiveProducts(row.query,products).length!==1)||Boolean(interim)||Boolean(cartPending.current)||thread.pending||loadingData||Boolean(dataError)} onClick={()=>reviewLiveBill(thread.id,liveBill.revision)}>Review latest voice draft</button>
             <button type="button" className="secondary-button" onClick={()=>{stopVoice();saveLiveBill(thread.id,{...emptyLiveBill(),revision:(liveBillsRef.current[thread.id]?.revision||0)+1});}}>Discard live draft</button>
           </div>
-          <small>Draft only. No stock, payment or completed sale changes. Use exact product names; speech recognition stays local.</small>
+          <small>Draft only. No stock, payment or completed sale changes. English, Hindi and Marathi billing phrases; use the selected local language pack. Choose an exact catalogue product if speech does not match. No audio is sent to an AI provider.</small>
         </div>}
         {typeof thread.voiceDraft==="string"&&<div className="saksh-edit">
           <label>Review voice transcript<textarea rows={2} value={thread.voiceDraft} maxLength={500} onChange={e=>patch(thread.id,{voiceDraft:e.target.value})}/></label>

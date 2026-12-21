@@ -2,13 +2,47 @@
 // never the POS cart, payment, sale, stock or other shop data.
 import {parseBillDraft,formatBillDraft} from "./sakshBillDraft.mjs";
 const words={zero:0,one:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10,eleven:11,twelve:12,thirteen:13,fourteen:14,fifteen:15,sixteen:16,seventeen:17,eighteen:18,nineteen:19,twenty:20};
-const NUM="(?:\\d{1,3}|"+Object.keys(words).join("|")+")";
+Object.assign(words,{"शून्य":0,"एक":1,"दो":2,"दोन":2,"तीन":3,"चार":4,"पाँच":5,"पांच":5,"पाच":5,"छह":6,"सहा":6,"सात":7,"आठ":8,"नौ":9,"नऊ":9,"दस":10,"दहा":10,"ग्यारह":11,"अकरा":11,"बारह":12,"बारा":12,"तेरह":13,"तेरा":13,"चौदह":14,"चौदा":14,"पंद्रह":15,"पंधरा":15,"सोलह":16,"सोळा":16,"सत्रह":17,"सतरा":17,"अठारह":18,"अठरा":18,"उन्नीस":19,"एकोणीस":19,"बीस":20,"वीस":20,ek:1,do:2,don:2,teen:3,tin:3,chaar:4,char:4,paanch:5,panch:5,paach:5,chhe:6,saha:6,saat:7,aath:8,nau:9,nauu:9,das:10,daha:10});
+const NUM="(?:\\d{1,3}|"+Object.keys(words).sort((a,b)=>b.length-a.length).join("|")+")";
 const quantity=x=>/^\d+$/u.test(x)?Number(x):words[x.toLowerCase()];
-const clean=x=>String(x||"").trim().replace(/[.!?।]+$/u,"").trim();
-const normalized=x=>clean(x).toLowerCase().replace(/\b(cans|bottles|pieces|packs)\b/gu,m=>m.slice(0,-1)).replace(/\s+/gu," ").trim();
-const unitOnly=x=>/^(?:more|can|cans|bottle|bottles|piece|pieces|pack|packs|of them|of those|of these|it|them)$/iu.test(x);
+const clean=x=>String(x||"").normalize("NFC").replace(/[०-९]/gu,d=>String(d.charCodeAt(0)-0x0966)).trim().replace(/[.!?।]+$/u,"").trim();
+const unitWords={"कैन":"can","कॅन":"can","केन":"can","कॅन्स":"can","कैन्स":"can","बोतल":"bottle","बोतलें":"bottle","बॉटल":"bottle","बाटली":"bottle","बाटल्या":"bottle","बॉटल्स":"bottle","पीस":"piece","नग":"piece","पैक":"pack","पॅक":"pack","पैकेट":"pack","पॅकेट":"pack"};
+const unitToken=x=>Object.hasOwn(unitWords,x)?unitWords[x]:x;
+const normalized=x=>clean(x).toLowerCase().replace(/\b(cans|bottles|pieces|packs)\b/gu,m=>m.slice(0,-1)).split(/\s+/u).map(unitToken).join(" ").trim();
+const unitOnly=x=>/^(?:more|can|bottle|piece|pack|of them|of those|of these|it|them)$/iu.test(normalized(x));
 const initial=/^(?:(?:prepare|make|create|draft)(?:\s+(?:a|the|new))?\s+bill|bill)(?:\s+for|\s*:)\s*/iu;
 const cancel=/^(?:cancel (?:that|this|the bill|bill|draft)|discard (?:that|this|the bill|bill|draft)|start over)$/iu;
+// Normalize only anchored command phrases; never transliterate or guess a brand.
+// The browser's chosen language pack remains responsible for the actual transcript.
+export function normalizeLiveInstruction(raw){
+ let s=clean(raw);
+ const localCancel=/^(?:(?:बिल|ड्राफ्ट|मसुदा|bill)\s+(?:रद्द (?:करो|करा|कर दो)|कॅन्सल (?:करा|करो)|कैंसल (?:करो|कर दो)|cancel (?:karo|kara))|रद्द करा|रद्द करो|cancel karo|cancel kara)$/iu;
+ if(localCancel.test(s))return "cancel draft";
+ // Local-language billing prefixes and common noun-first suffixes.
+ s=s.replace(/^(?:बिल (?:बनाओ|बनाइए|बनाएं|बनवा|तयार करा|बनाना है|के लिए|फॉर)|बिलासाठी|bill (?:banao|banwa|ke liye|sathi))[\s,:]+/iu,"bill for ");
+ if(!initial.test(s)){
+   const m=s.match(/^(.+?)(?:\s+(?:का|की|के|चं|चा|ची|चे)|चे|चा|ची|चं)?\s+(?:बिल|bill)\s+(?:बनाओ|बनाइए|बनाएं|बनवा|तयार करा|करा|banao|banwa|kara)$/iu);
+   if(m)s="bill for "+m[1].trim();
+ }
+ // Local correction boundaries can occur in a combined utterance.
+ s=s.replace(/(^|[\s,;])(?:नहीं|नही|नाही|नको|nahi|nako)(?=$|[\s,])/giu,(_,p)=>p+"no");
+ const stripSet=x=>x.replace(/(?:\s+(?:कर दो|कर देना|करो|करा|करून द्या|ठेवा|रखो|kar do|karo|kara))$/iu,"").trim();
+ if(initial.test(s)){
+   const parts=s.split(/(?:\s*[,;]\s*|\s+)(?=no(?:[, ]|$))/iu);
+   if(parts.length>1)return parts[0]+parts.slice(1).map(p=>"; "+normalizeLiveInstruction(p)).join("");
+   return s;
+ }
+ if(/^no(?:[, ]|$)/iu.test(s))return stripSet(s);
+ const addSuffix=s.match(new RegExp("^(?:और\\s+|आणखी\\s+|aur\\s+|aankhi\\s+)?("+NUM+")(?:\\s+(.+?))?\\s+(?:और जोड़ो|और डालो|जोड़ो|डालो|वाढवा|जोडा|टाका|add karo|add kara)$","iu"));
+ if(addSuffix)return "add "+addSuffix[1]+" "+(addSuffix[2]||"more");
+ const removeSuffix=s.match(new RegExp("^("+NUM+")(?:\\s+(.+?))?\\s+(?:कम करो|हटाओ|निकालो|कमी करा|काढा|remove karo|remove kara)$","iu"));
+ if(removeSuffix)return "remove "+removeSuffix[1]+(removeSuffix[2]?" "+removeSuffix[2]:"");
+ const extra=s.match(new RegExp("^(?:और|आणखी|aur|aankhi)\\s+("+NUM+")(?:\\s+(.+))?$","iu"));
+ if(extra)return "add "+extra[1]+" "+(extra[2]||"more");
+ const explicitSet=s.match(new RegExp("^("+NUM+")(?:\\s+(.+?))?\\s+(?:कर दो|करो|करा|करून द्या|ठेवा|रखो|kar do|karo|kara)$","iu"));
+ if(explicitSet)return "make it "+explicitSet[1]+(explicitSet[2]?" "+explicitSet[2]:"");
+ return s;
+}
 export const emptyLiveBill=()=>({revision:0,rows:[],status:"empty",notice:"Say: bill for 2 Tuborg cans."});
 function fail(state,notice){return {...state,revision:state.revision+1,status:"clarify",notice};}
 function result(state,rows,notice){
@@ -38,13 +72,13 @@ function mergeAdd(rows,line){
  return next;
 }
 export function reviseLiveBill(previous,raw){
- const state=previous||emptyLiveBill(),text=clean(raw);
+ const state=previous||emptyLiveBill(),text=normalizeLiveInstruction(raw);
  if(!text||text.length>500)return fail(state,"Speech was incomplete or too long. Repeat the instruction.");
  if(cancel.test(text))return result(state,[],"Draft cancelled. No cart changes.");
  if(initial.test(text)){
    // A correction can occur inside the same final speech result.
    const parts=text.replace(initial,"").split(/\s*[,;]\s*(?=(?:no|actually|make it|change it)\b)|\s+(?=(?:no|actually)\s+(?:\d|one|two|three|four|five|six|seven|eight|nine|ten)\b)/iu);
-   const lines=parts.shift().split(/\s*(?:;|\band\b)\s*/iu).map(readLine);
+   const lines=parts.shift().split(/\s*(?:;|\band\b|\s+और\s+|\s+आणि\s+)\s*/iu).map(readLine);
    if(!lines.length||lines.some(x=>!x))return fail(state,"Say bill for a quantity and exact product name.");
    let next=result(state,lines,"Draft prepared. Keep speaking to correct it.");
    for(const correction of parts){if(next.status!=="ready")break;next=reviseLiveBill(next,correction);}
@@ -85,7 +119,7 @@ export function resolveLiveBill(state,products,expectedRevision){
  if(state?.revision!==expectedRevision||state.status!=="ready"||!state.rows.length)return {ok:false,error:"Draft changed or needs clarification. Review the latest version."};
  const rows=[];
  for(const row of state.rows){
-   const matches=products.filter(p=>p.active&&normalized(p.name)===normalized(row.query));
+   const matches=matchingLiveProducts(row.query,products);
    if(matches.length!==1)return {ok:false,error:"Choose a unique exact catalogue product: "+row.query};
    rows.push({query:matches[0].name,quantity:row.quantity});
  }
@@ -93,3 +127,15 @@ export function resolveLiveBill(state,products,expectedRevision){
  return valid?{ok:true,rows:valid}:{ok:false,error:"Invalid bill quantities."};
 }
 
+
+export function matchingLiveProducts(query,products){
+ const q=normalized(query);
+ return q?products.filter(p=>p.active&&normalized(p.name)===q):[];
+}
+export function chooseLiveBillProduct(state,index,name,products,expectedRevision){
+ if(state?.revision!==expectedRevision||state.status!=="ready"||!Number.isInteger(index)||index<0||index>=state.rows.length)return null;
+ const matches=matchingLiveProducts(name,products);
+ if(matches.length!==1||matches[0].name!==name)return null;
+ const rows=state.rows.map((r,i)=>i===index?{...r,query:matches[0].name}:r);
+ return result(state,rows,"Catalogue product selected. Verify the quantity before review.");
+}
