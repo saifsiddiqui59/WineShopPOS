@@ -95,3 +95,23 @@ test('explicit spoken corrections supersede pending work without guessing or aut
  assert.equal(unknown.text,'AI bill: two of the usual product; correction: no 3 cans');
  assert.deepEqual(pendingVoiceCorrection('no 3 cans','x'.repeat(500)),{kind:'clarify'});
 });
+
+test('real catalogue shorthand resolves only a unique variant; duplicate names use explicit identifier',()=>{
+ const products=[
+ {id:'classic',active:true,name:'Tuborg Classic Premium Scotch beer CAN',barcode:'8906018945192',sizeMl:500,price:200},
+ {id:'strong',active:true,name:'TUBORG STRONG PREMIUM CAN',barcode:'8906018940104',sizeMl:500,price:175},
+ {id:'bottle',active:true,name:'Tuborg Classic Premium Scotch Beer',barcode:'8906018945093',sizeMl:650,price:255},
+ {id:'k1',active:true,name:'KF ULTRA MAX STRONG BEER',barcode:'8905002030005',sizeMl:650,price:275},
+ {id:'k2',active:true,name:'KF ULTRA MAX STRONG BEER',barcode:'8905002030012',sizeMl:330,price:195}
+ ];
+ let a=reviseLiveBill(emptyLiveBill(),'bill for two Tuborg Classic cans');
+ a=reviseLiveBill(a,'no three cans');
+ assert.deepEqual(resolveLiveBill(a,products,a.revision),{ok:true,rows:[{query:products[0].name,quantity:3}]});
+ let b=reviseLiveBill(emptyLiveBill(),'bill for 2 Tuborg cans');
+ assert.equal(resolveLiveBill(b,products,b.revision).ok,false);
+ assert.equal(resolveLiveBill(reviseLiveBill(emptyLiveBill(),'bill for 2 Tuborg Classic 330 ml can'),products,1).ok,false);
+ let c=reviseLiveBill(emptyLiveBill(),'bill for 2 Kingfisher Ultra Max Strong Beer');
+ assert.equal(resolveLiveBill(c,products,c.revision).ok,false);
+ const selected=chooseLiveBillProduct(c,0,products[4].barcode,products,c.revision);
+ assert.deepEqual(resolveLiveBill(selected,products,selected.revision),{ok:true,rows:[{query:products[4].barcode,quantity:2}]});
+});
