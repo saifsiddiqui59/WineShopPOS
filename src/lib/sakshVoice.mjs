@@ -15,3 +15,13 @@ export function voiceFinal(state,value){
   if(state==="awake"||state==="push")return {state:"review",command:text};
   return {state,command:""};
 }
+
+ // Only exact, local read-only commands may bypass transcript review in an opted-in voice session.
+ // Never auto-submit AI requests, cart edits, payment, stock mutations or messages.
+export function canAutoSubmitVoice(value){
+  const text=String(value||"").trim().replace(/[।.!?]+$/u,"").trim();
+  return /^(?:(?:show|open) (?:dashboard|inventory|low stock|profit|reports|stock health)|dashboard|डैशबोर्ड दिखाओ|डॅशबोर्ड दाखवा)$/iu.test(text);
+}
+export function joinVoiceSegments(segments){
+  return segments.map(value=>String(value||"").trim()).filter(Boolean).join(" ").slice(0,500);
+}
