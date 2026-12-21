@@ -29,8 +29,8 @@ import SakshUsage from "../components/SakshUsage";
 import {mergeGroqUsage} from "../../supabase/functions/saksh-dev/usage.mjs";
 import {quotaCacheKey,loadQuota,saveQuota} from "../lib/sakshQuotaCache.mjs";
 import {parseBillDraft,formatBillDraft} from "../lib/sakshBillDraft.mjs";
-import {emptyLiveBill,reviseLiveBill,resolveLiveBill,matchingLiveProducts,chooseLiveBillProduct} from "../lib/sakshLiveBill.mjs";
-import {voiceFinal,canAutoSubmitVoice,joinVoiceSegments,isVoiceInterrupt,voiceHelpQuery,canMonitorInterruption,detectVoiceLanguage,isBareVoiceStop,prepareRecognitionAudio,releaseAudioStream} from "../lib/sakshVoice.mjs";
+import {emptyLiveBill,reviseLiveBill,resolveLiveBill,matchingLiveProducts,chooseLiveBillProduct,isLiveBillInstruction,renewLiveVoiceDeadline} from "../lib/sakshLiveBill.mjs";
+import {extractWakePhrase,voiceFinal,canAutoSubmitVoice,joinVoiceSegments,isVoiceInterrupt,voiceHelpQuery,canMonitorInterruption,detectVoiceLanguage,isBareVoiceStop,prepareRecognitionAudio,releaseAudioStream} from "../lib/sakshVoice.mjs";
 import {readLines,splitSpeakable} from "../../supabase/functions/saksh-dev/voiceStream.mjs";
 import {canContinueVoice} from "../lib/sakshCounterVision.mjs";
 const LocalCounterVision=lazyPage(()=>import("../components/vision/SakshCounterVision"));
@@ -141,11 +141,43 @@ function SakshWorkspace({active,onCounterState}){
     liveBillsRef.current={...liveBillsRef.current,[id]:value};
     setLiveBills(liveBillsRef.current);
   }
-  function acceptLiveBillInput(id,text){
-    if(!visibleRef.current||activeRef.current!==id||document.hidden||liveSession.current?.id!==id||Date.now()>=liveSession.current.until)return;
-    const next=reviseLiveBill(liveBillsRef.current[id]||emptyLiveBill(),text);
-    saveLiveBill(id,next);
-    setVoiceNotice(next.notice);
+  function acceptLiveBillInput(id,text,{spoken=true}={}){
+    const sessionState=liveSession.current;
+    if(!visibleRef.current||activeRef.current!==id||document.hidden||sessionState?.id!==id||Date.now()>=sessionState.until)return false;
+    const raw=String(text||"").trim();
+    if(!raw)return false;
+    if(spoken&&sessionState.awaitWake){
+      const wake=extractWakePhrase(raw);
+      if(!wake.detected)return true;
+      sessionState.awaitWake=false;setVoiceMode("liveBilling");
+      sessionState.until=renewLiveVoiceDeadline(sessionState,Date.now());
+      if(!wake.command){setVoiceNotice("Listening. Say your command.");return true;}
+      text=wake.command;
+    }else text=raw;
+    const state=liveBillsRef.current[id]||emptyLiveBill();
+    const hasDraft=state.rows.length>0||state.status==="clarify";
+    if(!spoken&&!isLiveBillInstruction(text,hasDraft))return false;
+    sessionState.until=renewLiveVoiceDeadline(sessionState,Date.now());
+    if(isLiveBillInstruction(text,hasDraft)){
+      const next=reviseLiveBill(state,text);
+      saveLiveBill(id,next);
+      if(next.rows.length)patch(id,{view:"billing"});
+      setVoiceNotice(next.notice);
+      return true;
+    }
+    if(spoken&&hasDraft){
+      saveLiveBill(id,{...state,revision:state.revision+1,status:"clarify",notice:"Unclear correction. Repeat the billing instruction before adding to cart."});
+      setVoiceNotice("Unclear correction. Repeat or discard the draft.");
+      return true;
+    }
+    if(spoken){
+      // Non-billing requests retain the normal review/command pathway.
+      // Do not overwrite an unreviewed transcript or trigger an AI request from ambient speech.
+      patch(id,t=>({voiceDraft:[t.voiceDraft,text].filter(Boolean).join(" ").slice(0,500)}));
+      setVoiceNotice("Voice captured. Send the transcript when ready; microphone remains active.");
+      return true;
+    }
+    return false;
   }
   const [bargeEnabled,setBargeEnabled]=useState(false);
   const [bareStop,setBareStop]=useState(false);
@@ -466,7 +498,7 @@ function SakshWorkspace({active,onCounterState}){
   }
   function submit(raw,id=activeRef.current,{internal=false}={}){
     if(!visibleRef.current)return;
-    if(!internal&&liveSession.current?.id===id){patch(id,{draft:""});acceptLiveBillInput(id,raw);return;}
+    if(!internal&&liveSession.current?.id===id&&acceptLiveBillInput(id,raw,{spoken:false})){patch(id,{draft:""});return;}
     const original=tidy(raw).replace(/^hey\s+saksh[,! ]*/i,"").trim();if(!original)return;
     if(!internal){patch(id,{draft:""});append(id,"You",original);}
     if(/^(?:ai|saksh|hello|hi|hey)$/iu.test(original)){say(id,"I'm here. What would you like to know about your shop?");return;}
@@ -605,22 +637,23 @@ function SakshWorkspace({active,onCounterState}){
     setListening(false);setVoiceMode("off");setInterim("");
   }
   async function startLiveRecognition(sessionState){
-    if(liveSession.current!==sessionState||!visibleRef.current||document.hidden||activeRef.current!==sessionState.id||Date.now()>=sessionState.until){stopVoice();return;}
+    if(liveSession.current!==sessionState)return;
+    if(!visibleRef.current||document.hidden||activeRef.current!==sessionState.id||Date.now()>=sessionState.until){stopVoice();return;}
     const Speech=window.SpeechRecognition||window.webkitSpeechRecognition;
     if(!Speech){stopVoice();setVoiceNotice("Local speech recognition unavailable.");return;}
     const epoch=++voiceEpoch.current,r=new Speech();
     const valid=()=>liveSession.current===sessionState&&voiceEpoch.current===epoch&&activeRef.current===sessionState.id&&visibleRef.current&&!document.hidden&&Date.now()<sessionState.until;
-    if(!("processLocally" in r)||typeof Speech.available!=="function"){stopVoice();setVoiceNotice("Live billing requires on-device speech recognition. No cloud fallback.");return;}
+    if(!("processLocally" in r)||typeof Speech.available!=="function"){stopVoice();setVoiceNotice("Continuous listening requires on-device speech recognition. Use text if unavailable; no cloud fallback.");return;}
     setVoiceMode("checking");
     try{
-      if(await Speech.available({langs:[sessionState.language],processLocally:true})!=="available"){if(valid()){stopVoice();setVoiceNotice("Install the selected on-device language pack before live billing.");}return;}
+      if(await Speech.available({langs:[sessionState.language],processLocally:true})!=="available"){if(valid()){stopVoice();setVoiceNotice("Install the selected on-device language pack to use continuous listening.");}return;}
     }catch{if(valid()){stopVoice();setVoiceNotice("Could not verify the local language pack.");}return;}
     if(!valid())return;
     recognition.current=r;r.processLocally=true;r.lang=sessionState.language;r.continuous=true;r.interimResults=true;r.maxAlternatives=1;
     const seen=new Set();
     const current=()=>valid()&&recognition.current===r;
-    r.onstart=()=>{if(current()){setListening(true);setVoiceMode("liveBilling");}};
-    r.onspeechstart=()=>{if(current()){liveSpeechBusy.current=true;setInterim("Listening…");}};
+    r.onstart=()=>{if(current()){setListening(true);setVoiceMode(sessionState.awaitWake?"standby":"liveBilling");}};
+    r.onspeechstart=()=>{if(current()&&!sessionState.awaitWake){liveSpeechBusy.current=true;setInterim("Listening…");}};
     r.onresult=e=>{
       if(!current())return;
       let partial="",finals=[];
@@ -630,7 +663,7 @@ function SakshWorkspace({active,onCounterState}){
         else partial+=text+" ";
       }
       for(const text of finals)liveInputRef.current(sessionState.id,text);
-      liveSpeechBusy.current=Boolean(partial.trim());setInterim(partial.trim());
+      liveSpeechBusy.current=!sessionState.awaitWake&&Boolean(partial.trim());setInterim(sessionState.awaitWake?"":partial.trim());
     };
     r.onerror=e=>{
       if(!current())return;
@@ -647,28 +680,39 @@ function SakshWorkspace({active,onCounterState}){
     };
     void startRecognitionAudio(r,current,()=>{stopVoice();setVoiceNotice("Could not start local live billing microphone.");});
   }
-  function beginLiveBilling(){
-    if(liveSession.current){stopVoice();return;}
+  function beginLiveBilling(awaitWake=false){
+    if(liveSession.current||recognition.current||voiceMode==="checking"){stopVoice();return;}
+    if(!visibleRef.current||document.hidden)return;
     stopVoice();setSpeechEnabled(false);window.speechSynthesis?.cancel();
-    const id=activeRef.current;
-    const sessionState={id,language:voiceSettings.current.language,until:Date.now()+300000};
+    const id=activeRef.current,now=Date.now();
+    const sessionState={id,language:voiceSettings.current.language,awaitWake,until:now+300000,hardUntil:now+1800000};
     liveSession.current=sessionState;setLiveBilling(true);
     if(!liveBillsRef.current[id])saveLiveBill(id,emptyLiveBill());
-    setVoiceNotice("Silent live billing: say a bill instruction, then corrections. Nothing is applied until review.");
+    setVoiceNotice(awaitWake?"Waiting locally for Hey Saksh.":"Listening silently. Say a bill and correct it naturally.");
     void startLiveRecognition(sessionState);
   }
   useEffect(()=>{
     if(!liveBilling)return;
-    const timer=setTimeout(()=>{stopVoice();setVoiceNotice("Live billing session ended. Draft retained for review.");},Math.max(0,(liveSession.current?.until||Date.now())-Date.now()));
-    return()=>clearTimeout(timer);
+    const timer=setInterval(()=>{
+      if(liveSession.current&&Date.now()>=liveSession.current.until){
+        stopVoice();setVoiceNotice("Listening ended after inactivity or the session limit. Your draft is retained.");
+      }
+    },500);
+    return()=>clearInterval(timer);
   },[liveBilling]);
   function reviewLiveBill(id,revision){
     if(!visibleRef.current||activeRef.current!==id||document.hidden||liveSpeechBusy.current||cartPending.current||requests.current.has(id)||loadingData||dataError)return;
     const resolved=resolveLiveBill(liveBillsRef.current[id],products,revision);
     if(!resolved.ok){setVoiceNotice(resolved.error);return;}
+    // One explicit button transfers the latest verified revision into the existing POS cart.
+    // Keep the existing POS stock, price, shift, checkout and payment guards.
+    const turnId=crypto.randomUUID();
+    const event={type:"draft",rows:resolved.rows,id:crypto.randomUUID(),threadId:id,draftId:turnId};
+    cartPending.current=event.id;
     stopVoice();saveLiveBill(id,{...emptyLiveBill(),revision:revision+1});
-    append(id,"Saksh",formatBillDraft(resolved.rows),{kind:"billDraft",rows:resolved.rows,draftStatus:"ready"});
-    setVoiceNotice("Latest draft ready for existing cart review. No sale recorded.");
+    setThreads(old=>patchThread(appendTurn(old,id,{id:turnId,role:"Saksh",message:formatBillDraft(resolved.rows),kind:"billDraft",rows:resolved.rows,draftStatus:"applying"}),id,{view:"billing"}));
+    setCommand(event);
+    setVoiceNotice("Adding the latest reviewed quantities to the cart. Checkout remains manual.");
   }
   async function startVoice(wake=false,followup=false){
     if(liveSession.current||recognition.current||voiceMode==="checking"){stopVoice();return;}
@@ -846,15 +890,14 @@ function SakshWorkspace({active,onCounterState}){
             <h3>Settings</h3><small role="status">{connection}</small>
             <label className="saksh-check"><input type="checkbox" checked={inkEnabled} onChange={e=>toggleInk(e.target.checked)}/> Ink background</label>
             <label>Voice language<select aria-label="Voice language" value={language} disabled={liveBilling||voiceSession||listening||voiceMode==="checking"} onChange={e=>setLanguage(e.target.value)}>{Object.entries(LANGS).map(([id,name])=><option key={id} value={id}>{name}</option>)}</select></label>
-            <button type="button" className="secondary-button" disabled={!supported} onClick={beginLiveBilling}>{liveBilling?"End silent live billing":"Start silent live billing (5 min)"}</button>
             <label className="saksh-check"><input type="checkbox" disabled={liveBilling} checked={speechEnabled} onChange={e=>{setSpeechEnabled(e.target.checked);if(!e.target.checked)interruptSpeech();}}/> Spoken replies</label>
-            <button type="button" className="secondary-button" disabled={!supported} onClick={()=>startVoice(true)}>{voiceMode!=="off"?"Stop microphone":"Enable Hey Saksh (on-device preview)"}</button>
+            <button type="button" className="secondary-button" disabled={!supported} onClick={()=>beginLiveBilling(true)}>{voiceMode!=="off"?"Stop microphone":"Enable Hey Saksh (optional local wake word)"}</button>
             <label className="saksh-check"><input type="checkbox" checked={bargeEnabled} disabled={!supported} onChange={e=>{setBargeEnabled(e.target.checked);if(!e.target.checked){stopBarge();setBargeStatus("");}}}/> Interrupt with Hey Saksh, stop (local preview)</label>
             <label className="saksh-check"><input type="checkbox" checked={bareStop} disabled={!bargeEnabled} onChange={e=>setBareStop(e.target.checked)}/> Also interrupt with just “stop” (headphones recommended)</label>
             <label className="saksh-check"><input type="checkbox" checked={enhancedMic} disabled={voiceSession||voiceMode!=="off"} onChange={e=>setEnhancedMic(e.target.checked)}/> Enhanced microphone (experimental echo/noise suppression)</label>
             <label className="saksh-check"><input type="checkbox" checked={autoReplyLanguage} onChange={e=>setAutoReplyLanguage(e.target.checked)}/> Match spoken reply to detected text language</label>
             <label className="saksh-check"><input type="checkbox" checked={handsFreeHelp} onChange={e=>setHandsFreeHelp(e.target.checked)}/> Hands-free app help (uses configured AI quota)</label>
-            <button type="button" className="secondary-button" disabled={!supported} onClick={beginVoiceSession}>{voiceSession?"End voice conversation":"Start local voice conversation (5 min)"}</button>
+            <button type="button" className="secondary-button" disabled={!supported} onClick={beginVoiceSession}>{voiceSession?"End voice conversation":"Start optional spoken conversation (5 min)"}</button>
             <label className="saksh-check"><input type="checkbox" checked={retainHistory} onChange={e=>toggleHistory(e.target.checked)}/> Remember on this device (7 days)</label>
             <button type="button" className="secondary-button" onClick={()=>{if(window.confirm("Delete saved device history and stop saving? Current conversation messages stay open.")){setRetainHistory(false);clearHistory(window.localStorage,archiveKey);setHistoryNotice("Saved device history removed.");}}}>Clear saved history</button>
             {historyNotice&&<small role="status">{historyNotice}</small>}
@@ -901,7 +944,7 @@ function SakshWorkspace({active,onCounterState}){
           <input ref={composerRef} value={thread.draft} onChange={e=>patch(thread.id,{draft:e.target.value})} maxLength={500} aria-label="Saksh command" placeholder="Ask SAKSH anything"/>
           <div className="saksh-composer-actions">
             <SakshUsage usage={groqQuota} context={thread.context}/>
-            <button type="button" className="saksh-icon" title={listening||voiceMode==="checking"?"Stop listening":"Speak"} aria-label={listening||voiceMode==="checking"?"Stop listening":"Speak"} disabled={!supported} onClick={()=>startVoice(false)}>{listening||voiceMode==="checking"?<MicOff size={20}/>:<Mic size={20}/>}</button>
+            <button type="button" className="saksh-icon" title={liveBilling||listening||voiceMode==="checking"?"Stop listening":"Speak"} aria-label={liveBilling||listening||voiceMode==="checking"?"Stop listening":"Speak"} disabled={!supported} onClick={()=>beginLiveBilling(false)}>{liveBilling||listening||voiceMode==="checking"?<MicOff size={20}/>:<Mic size={20}/>}</button>
             <button type="submit" className="saksh-send" aria-label="Send" title="Send" disabled={!thread.draft.trim()}><ArrowUp size={20}/></button>
           </div>
         </form>
@@ -910,14 +953,14 @@ function SakshWorkspace({active,onCounterState}){
         </div>}
         {!emptyHome&&<small className="saksh-privacy-note">Unrecognized requests use AI. Avoid sensitive details.</small>}
         {(voiceMode!=="off"||voiceSession)&&<div className="saksh-voice-status">
-          <span role="status">{({off:"Paused for review or reply",checking:"Checking local language support…",standby:"Waiting for Hey Saksh",awake:"Listening for command",push:"Listening",liveBilling:"Silent live billing · listening for corrections"})[voiceMode]}</span>
+          <span role="status">{({off:"Paused for review or reply",checking:"Checking local language support…",standby:"Waiting for Hey Saksh",awake:"Listening for command",push:"Listening",liveBilling:"Listening · live corrections enabled"})[voiceMode]}</span>
           {voiceSession&&<button type="button" className="saksh-icon" onClick={()=>cancelVoiceReply()} title="Interrupt spoken reply" aria-label="Interrupt spoken reply">Ⅱ</button>}
           <button type="button" className="saksh-icon" onClick={()=>stopVoice()} title="Stop microphone" aria-label="Stop microphone"><MicOff size={17}/></button>
         </div>}
         {voiceNotice&&<small role="status">{voiceNotice} <button type="button" className="saksh-icon" aria-label="Dismiss voice notice" onClick={()=>setVoiceNotice("")}><X size={14}/></button></small>}
         {voiceSession&&bargeEnabled&&bargeStatus&&<small role="status">{bargeStatus}</small>}
         {interim&&<div aria-live="off" className="saksh-turn">Live transcript: {interim}</div>}
-        {(liveBilling||Boolean(liveBill?.rows.length)||liveBill?.status==="clarify")&&<div className="saksh-edit" aria-label="Live billing draft">
+        {(Boolean(liveBill?.rows.length)||liveBill?.status==="clarify")&&<div className="saksh-edit" aria-label="Live billing draft">
           <strong>Live billing draft</strong>
           <small role="status">{liveBill?.notice||"Listening for a bill instruction."}</small>
           {liveBill?.rows.map((row,i)=><div key={i}>
@@ -934,10 +977,10 @@ function SakshWorkspace({active,onCounterState}){
             </label>}
           </div>)}
           <div className="saksh-controls">
-            <button type="button" className="primary-button" disabled={liveBill?.status!=="ready"||liveBill?.rows.some(row=>matchingLiveProducts(row.query,products).length!==1)||Boolean(interim)||Boolean(cartPending.current)||thread.pending||loadingData||Boolean(dataError)} onClick={()=>reviewLiveBill(thread.id,liveBill.revision)}>Review latest voice draft</button>
-            <button type="button" className="secondary-button" onClick={()=>{stopVoice();saveLiveBill(thread.id,{...emptyLiveBill(),revision:(liveBillsRef.current[thread.id]?.revision||0)+1});}}>Discard live draft</button>
+            <button type="button" className="primary-button" disabled={liveBill?.status!=="ready"||liveBill?.rows.some(row=>matchingLiveProducts(row.query,products).length!==1)||Boolean(interim)||Boolean(cartPending.current)||thread.pending||loadingData||Boolean(dataError)} onClick={()=>reviewLiveBill(thread.id,liveBill.revision)}>Add to cart</button>
+            <button type="button" className="secondary-button" onClick={()=>{stopVoice();saveLiveBill(thread.id,{...emptyLiveBill(),revision:(liveBillsRef.current[thread.id]?.revision||0)+1});}}>Discard draft</button>
           </div>
-          <small>Draft only. No stock, payment or completed sale changes. English, Hindi and Marathi billing phrases; use the selected local language pack. Choose an exact catalogue product if speech does not match. No audio is sent to an AI provider.</small>
+          <small>Correct quantities while listening. Add to cart once ready; checkout stays manual. Choose an exact catalogue product if speech does not match.</small>
         </div>}
         {typeof thread.voiceDraft==="string"&&<div className="saksh-edit">
           <label>Review voice transcript<textarea rows={2} value={thread.voiceDraft} maxLength={500} onChange={e=>patch(thread.id,{voiceDraft:e.target.value})}/></label>
