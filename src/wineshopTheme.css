@@ -93,3 +93,39 @@ html[data-theme="dark"] .module-tab.active { color: #f1b8c6; }
 
 /* Danger buttons: one colour (two different reds were used). */
 .danger-button { background: var(--ws-danger); border-color: var(--ws-danger); color: #fff; }
+
+
+/* Purchase receiving: legacy dark surfaces must not leak into the light theme. */
+html:is([data-theme="light"], :not([data-theme])) .purchase-receiving-table tfoot td {
+  background: var(--ws-surface-muted) !important;
+  color: var(--ws-text) !important;
+  border-top: 1px solid var(--ws-border);
+}
+html:is([data-theme="light"], :not([data-theme])) .purchase-receiving-table .table-action {
+  background: var(--ws-surface) !important;
+  color: var(--ws-accent) !important;
+  border: 1px solid var(--ws-accent) !important;
+  font-weight: 600;
+}
+html:is([data-theme="light"], :not([data-theme])) .purchase-receiving-table .table-action:hover:not(:disabled) {
+  background: var(--ws-accent-soft) !important;
+}
+html:is([data-theme="light"], :not([data-theme])) .purchase-receiving-table td small {
+  color: var(--ws-muted);
+  opacity: 1;
+}
+html:is([data-theme="light"], :not([data-theme])) .purchase-receiving-table :is(input, select),
+html:is([data-theme="light"], :not([data-theme])) .purchase-workspace-toolbar input {
+  background: #fff !important;
+  color: var(--ws-text) !important;
+  border-color: #8a777b !important;
+}
+html:is([data-theme="light"], :not([data-theme])) .purchase-receiving-table input::placeholder,
+html:is([data-theme="light"], :not([data-theme])) .purchase-workspace-toolbar input::placeholder {
+  color: var(--ws-muted) !important;
+  opacity: 1;
+}
+html:is([data-theme="light"], :not([data-theme])) .purchase-receiving-table tbody tr.is-selected {
+  outline: 2px solid var(--ws-accent);
+  outline-offset: -2px;
+}
