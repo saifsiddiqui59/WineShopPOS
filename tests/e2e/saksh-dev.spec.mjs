@@ -152,6 +152,32 @@ test('synthetic browser: natural language dashboard and automatic fallback',asyn
  expect(errors).toEqual([]);
  expect(mutations.filter(x=>/record_expense|telegram_send|complete_sale|adjust_stock/i.test(x))).toEqual([]);
 });
+test('synthetic browser: language pack install and local multilingual navigation',async({page})=>{
+ await page.addInitScript(()=>{
+  window.__packInstalled=false;window.__packCalls=[];
+  class RecognitionFixture{
+   constructor(){this.processLocally=false;}
+   static async available(options){window.__packCalls.push({type:'available',options});return window.__packInstalled?'available':'downloadable';}
+   static async install(options){window.__packCalls.push({type:'install',options});window.__packInstalled=true;return true;}
+   start(){this.onstart?.();}
+   abort(){this.onend?.();}
+  }
+  Object.defineProperty(window,'SpeechRecognition',{configurable:true,value:RecognitionFixture});
+ });
+ const {mutations,errors,aiRequests}=await setup(page);
+ await page.getByRole('button',{name:'SAKSH settings',exact:true}).click();
+ await page.getByLabel('Voice language',{exact:true}).selectOption('en-US');
+ await page.getByRole('button',{name:'Install local language pack',exact:true}).click();
+ await expect(page.getByText('Language pack installed. Press Speak again.',{exact:true})).toBeVisible();
+ expect(await page.evaluate(()=>window.__packCalls.filter(c=>c.type==='install'))).toEqual([{type:'install',options:{langs:['en-US'],processLocally:true}}]);
+ await page.keyboard.press('Escape');
+ await send(page,'मला डॅशबोर्ड दाखवा');
+ await expect(page.getByRole('log')).toContainText('Opening dashboard.');
+ await send(page,'stock dikhao');
+ await expect(page.getByRole('heading',{name:'Current stock',exact:true})).toBeVisible();
+ expect(aiRequests).toHaveLength(0);expect(errors).toEqual([]);
+ expect(mutations.filter(x=>/complete_sale|adjust_stock|record_expense|telegram_send/i.test(x))).toEqual([]);
+});
 test('synthetic browser: streamed app guidance queues spoken phrases and preserves transaction safeguards',async({page})=>{
  await page.addInitScript(()=>{
    window.__fixtureSpoken=[];

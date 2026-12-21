@@ -185,7 +185,7 @@ function SakshWorkspace({active,onCounterState}){
     const Speech=window.SpeechRecognition||window.webkitSpeechRecognition;
     if(typeof Speech?.install!=="function"||typeof Speech?.available!=="function"){setPackStatus("This browser does not support local pack installation. Try an updated Chrome or Edge.");return;}
     setPackInstalling(true);setPackStatus("Checking "+LANGS[language]+"…");
-    try{const options={langs:[language],processLocally:true};const state=await Speech.available(options);if(state==="available"){setPackStatus("Language pack ready.");return;}if(state==="unavailable"){setPackStatus("Local recognition is unavailable for this language on this browser. Try English (US) or another supported language.");return;}setPackStatus("Downloading language pack…");const installed=await Speech.install(options);setPackStatus(installed?"Language pack installed. Press Speak again.":"Language pack installation failed. Check browser support and permissions.");if(installed)setVoiceNotice("");}catch{setPackStatus("Could not install local language pack. Check browser permissions and try again.");}finally{setPackInstalling(false);}
+    try{const options={langs:[language],processLocally:true};const state=await Speech.available(options);if(state==="available"){setPackStatus("Language pack ready.");return;}if(state==="unavailable"){setPackStatus("Local recognition is unavailable for this language on this browser. Try English (US) or another supported language.");return;}setPackStatus("Downloading language pack…");const installed=await Speech.install(options);const ready=installed&&await Speech.available(options)==="available";setPackStatus(ready?"Language pack installed. Press Speak again.":installed?"Language pack download requested. Check again when the browser finishes.":"Language pack installation failed. Check browser support and permissions.");if(ready)setVoiceNotice("");}catch{setPackStatus("Could not install local language pack. Check browser permissions and try again.");}finally{setPackInstalling(false);}
   }
   const [listening,setListening]=useState(false);
   const [voiceMode,setVoiceMode]=useState("off");
@@ -766,7 +766,7 @@ function SakshWorkspace({active,onCounterState}){
   }
   function beginLiveBilling(awaitWake=false){
     if(liveSession.current||recognition.current||voiceMode==="checking"){stopVoice();return;}
-    if(!visibleRef.current||document.hidden)return;
+    if(packInstalling||!visibleRef.current||document.hidden)return;
     stopVoice();setSpeechEnabled(false);window.speechSynthesis?.cancel();
     const id=activeRef.current,now=Date.now();
     const sessionState={id,language:voiceSettings.current.language,awaitWake,until:now+300000,hardUntil:now+1800000,purchaseTarget:threadsRef.current.find(t=>t.id===id)?.view==="purchaseSheet"};
@@ -974,7 +974,7 @@ function SakshWorkspace({active,onCounterState}){
             <h3>Settings</h3><small role="status">{connection}</small>
             <label className="saksh-check"><input type="checkbox" checked={inkEnabled} onChange={e=>toggleInk(e.target.checked)}/> Ink background</label>
             <label className="saksh-check"><input type="checkbox" checked={smartSpelling} onChange={e=>{setSmartSpelling(e.target.checked);try{localStorage.setItem("saksh-smart-spelling",e.target.checked?"on":"off");}catch{}}}/> Smart spelling correction (read-only commands)</label>
-            <label>Voice language<select aria-label="Voice language" value={language} disabled={liveBilling||voiceSession||listening||voiceMode==="checking"} onChange={e=>{setLanguage(e.target.value);setPackStatus("");}}>{Object.entries(LANGS).map(([id,name])=><option key={id} value={id}>{name}</option>)}</select></label>
+            <label>Voice language<select aria-label="Voice language" value={language} disabled={packInstalling||liveBilling||voiceSession||listening||voiceMode==="checking"} onChange={e=>{setLanguage(e.target.value);setPackStatus("");}}>{Object.entries(LANGS).map(([id,name])=><option key={id} value={id}>{name}</option>)}</select></label>
             <label className="saksh-check"><input type="checkbox" disabled={liveBilling} checked={speechEnabled} onChange={e=>{setSpeechEnabled(e.target.checked);if(!e.target.checked)interruptSpeech();}}/> Spoken replies</label>
             <button type="button" className="secondary-button" disabled={packInstalling||liveBilling||listening||voiceMode==="checking"} onClick={installLocalPack}>{packInstalling?"Installing language pack…":"Install local language pack"}</button>{packStatus&&<small role="status">{packStatus}</small>}
             <button type="button" className="secondary-button" disabled={!supported} onClick={()=>beginLiveBilling(true)}>{voiceMode!=="off"?"Stop microphone":"Enable Hey Saksh (optional local wake word)"}</button>
@@ -1030,7 +1030,7 @@ function SakshWorkspace({active,onCounterState}){
           <input ref={composerRef} value={thread.draft} onChange={e=>patch(thread.id,{draft:e.target.value})} maxLength={500} aria-label="Saksh command" placeholder="Ask SAKSH anything"/>
           <div className="saksh-composer-actions">
             <SakshUsage usage={groqQuota} context={thread.context}/>
-            <button type="button" className="saksh-icon" title={liveBilling||listening||voiceMode==="checking"?"Stop listening":"Speak"} aria-label={liveBilling||listening||voiceMode==="checking"?"Stop listening":"Speak"} disabled={!supported} onClick={()=>beginLiveBilling(false)}>{liveBilling||listening||voiceMode==="checking"?<MicOff size={20}/>:<Mic size={20}/>}</button>
+            <button type="button" className="saksh-icon" title={liveBilling||listening||voiceMode==="checking"?"Stop listening":"Speak"} aria-label={liveBilling||listening||voiceMode==="checking"?"Stop listening":"Speak"} disabled={!supported||packInstalling} onClick={()=>beginLiveBilling(false)}>{liveBilling||listening||voiceMode==="checking"?<MicOff size={20}/>:<Mic size={20}/>}</button>
             <button type="submit" className="saksh-send" aria-label="Send" title="Send" disabled={!thread.draft.trim()}><ArrowUp size={20}/></button>
           </div>
         </form>
