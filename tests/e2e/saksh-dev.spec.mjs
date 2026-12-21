@@ -349,6 +349,26 @@ test('synthetic browser: unfinished purchase sheet recovers after tab refresh',a
  expect(aiRequests).toHaveLength(0);expect(errors).toEqual([]);
  expect(mutations.filter(x=>/receive_stock|purchase_receive|complete_sale|adjust_stock/i.test(x))).toEqual([]);
 });
+test('synthetic browser: reviewed purchase draft restores safely after refresh',async({page})=>{
+ const {mutations,errors,aiRequests}=await setup(page);
+ await send(page,'new purchase');
+ const sheet=page.getByLabel('Purchase draft sheet',{exact:true});
+ await send(page,'supplier: Synthetic Supplier');
+ await send(page,'invoice number: REVIEW-RECOVERY-1');
+ await send(page,'invoice date: 2026-12-21');
+ await send(page,'add five cases of Synthetic Bottle A, at 1200 per case');
+ await sheet.getByRole('button',{name:'Review receiving',exact:true}).click();
+ await expect(page.getByRole('heading',{name:'Purchase Receiving Workspace',exact:true})).toBeVisible();
+ await page.getByLabel('Invoice Number',{exact:true}).fill('REVIEW-RECOVERY-2');
+ await expect.poll(()=>page.evaluate(async()=>{const db=await new Promise((resolve,reject)=>{const r=indexedDB.open('wineshoppos_purchase_drafts_v1');r.onsuccess=()=>resolve(r.result);r.onerror=reject;});try{const records=await new Promise((resolve,reject)=>{const r=db.transaction('purchase_drafts').objectStore('purchase_drafts').getAll();r.onsuccess=()=>resolve(r.result);r.onerror=reject;});const key=await new Promise((resolve,reject)=>{const r=db.transaction('crypto_keys').objectStore('crypto_keys').get('purchase-draft-aes-key');r.onsuccess=()=>resolve(r.result?.key);r.onerror=reject;});if(!key)return false;const bytes=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));const read=async r=>JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:bytes(r.iv)},key,bytes(r.cipher))));const manifest=records.find(r=>r.id.startsWith('saksh-sheet:')),review=records.find(r=>r.id.startsWith('saksh-review:'));return !!manifest&&!!review&&(await read(manifest)).sakshRecovery.sheets[0]?.review===true&&(await read(review)).invoiceNumber==='REVIEW-RECOVERY-2';}finally{db.close();}}),{timeout:15000}).toBe(true);
+ await page.reload();
+ await expect(page.getByRole('heading',{name:'Purchase Receiving Workspace',exact:true})).toBeVisible();
+ await expect(page.getByLabel('Invoice Number',{exact:true})).toHaveValue('REVIEW-RECOVERY-2');
+ await expect(page.getByLabel('I verified this recovered receiving draft against the invoice and checked previous receipts.',{exact:true})).not.toBeChecked();
+ await expect(page.getByRole('button',{name:'Approve & Receive Stock',exact:true})).toBeDisabled();
+ expect(aiRequests).toHaveLength(0);expect(errors).toEqual([]);
+ expect(mutations.filter(x=>/receive_stock|purchase_receive|complete_sale|adjust_stock/i.test(x))).toEqual([]);
+});
 test('real DEV: one synthetic AI inference using dedicated test credentials',async({page})=>{
  const email=process.env.DEV_E2E_EMAIL,password=process.env.DEV_E2E_PASSWORD;
  test.skip(!email||!password,'Dedicated DEV test account secrets are missing.');

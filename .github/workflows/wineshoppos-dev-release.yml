@@ -22,7 +22,7 @@ jobs:
       VITE_SUPABASE_URL: https://juhcypzoacauzmtzqnwd.supabase.co
       SUPABASE_PROJECT_ID: juhcypzoacauzmtzqnwd
       VITE_SUPABASE_ANON_KEY: sb_publishable_DhG0QdJY7ffQHa8xJNia-g_0SxrFWgI
-      # DEV release fixes Hindi correction normalization and first-use encrypted recovery.
+      # DEV release separates offline editing controls and restores scoped final receiving reviews.
       VITE_SAKSH_ENABLED: 'true'
       VITE_AI_OWNER_ENABLED: 'false'
       VITE_AI_API_URL: ''
