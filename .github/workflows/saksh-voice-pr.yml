@@ -30,7 +30,7 @@ jobs:
           node-version: 22
           cache: npm
       - name: Offline SAKSH unit tests
-        run: node --test tests/saksh-voice.test.mjs tests/saksh-voice-stream.test.mjs tests/saksh-natural.test.mjs tests/saksh-intent.test.mjs
+        run: node --test tests/saksh-voice.test.mjs tests/saksh-live-bill.test.mjs tests/saksh-voice-stream.test.mjs tests/saksh-natural.test.mjs tests/saksh-intent.test.mjs
       - run: npm ci --no-audit --no-fund
       - name: Compile DEV app with placeholder credentials
         run: npm run build
