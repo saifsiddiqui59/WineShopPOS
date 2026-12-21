@@ -36,6 +36,7 @@ async function setup(page){
   if(url.pathname==='/functions/v1/saksh-dev'){
    if(method==='GET')return respond({ok:true,configured:true,providers:[{name:'groq'}]});
    const body=req.postDataJSON();
+   if(body?.mode==='voice_chat')return route.fulfill({status:200,headers:cors,contentType:'application/x-ndjson',body:[{type:'delta',text:'A barcode identifies a product. '},{type:'delta',text:'A scanner reads it.'},{type:'done',provider:'fixture'}].map(x=>JSON.stringify(x)).join('\n')+'\n'});
    if(body?.mode==='voice_help')return route.fulfill({status:200,headers:cors,contentType:'application/x-ndjson',body:[{type:'delta',text:'Open Stock In. '},{type:'delta',text:'Review the receipt.'},{type:'done',provider:'fixture'}].map(x=>JSON.stringify(x)).join('\n')+'\n'});
    if(body?.mode==='intent')return respond({kind:'command',command:'show inventory',provider:'fixture',actions:[]});
    if(body?.mode==='draft')return respond({kind:'draft',rows:[{query:product.product_name,quantity:2}],provider:'fixture',actions:[]});
@@ -160,6 +161,17 @@ test('synthetic browser: streamed app guidance queues spoken phrases and preserv
  await expect(log).toContainText('App guidance complete');
  await expect(log).toContainText('First spoken phrase:');
  await expect.poll(()=>page.evaluate(()=>window.__fixtureSpoken)).toEqual(['Open Stock In.','Review the receipt.']);
+ await send(page,'AI chat: explain barcodes');
+ await expect(log).toContainText('General chat complete');
+ await expect(log).toContainText('A barcode identifies a product. A scanner reads it.');
+ await expect.poll(()=>page.evaluate(()=>window.__fixtureSpoken)).toEqual(['Open Stock In.','Review the receipt.','A barcode identifies a product.','A scanner reads it.']);
+ await send(page,'AI chat: customer password');
+ await expect(log).toContainText('Keep sensitive shop details out of general AI chat.');
+ await page.getByRole('button',{name:'SAKSH settings',exact:true}).click();
+ await expect(page.getByLabel('Match spoken reply to detected text language')).toBeChecked();
+ await expect(page.getByLabel('Enhanced microphone (experimental echo/noise suppression)')).not.toBeChecked();
+ await page.keyboard.press('Escape');
+
  await send(page,'prepare bill: 2 x Synthetic Bottle A');
  await expect(log.getByRole('button',{name:'Review & add to cart'})).toBeVisible();
  expect(errors).toEqual([]);
