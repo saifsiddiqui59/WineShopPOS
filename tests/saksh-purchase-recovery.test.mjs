@@ -42,3 +42,19 @@ test('local sheets recover as non-executable verified drafts and transferred she
  assert.equal(localRecoveryEntries([{...thread,countImport:{},financeImport:{}}]).length,1);
  assert.equal(localRecoveryEntries([{...thread,productSheet:{...product,status:'submitted'}}]).some(e=>e.view==='productSheet'),false);
 });
+
+import {retireDraft,retiredDraftIds} from '../src/lib/sakshPurchaseRecovery.mjs';
+test('bill and expense recovery contain only editable data and retired IDs are scoped',()=>{
+ const bill={kind:'billing',id:id(80),status:'editing',revision:4,rows:[{query:'Synthetic A',quantity:3,price:99}],actions:['unsafe']};
+ const expense={kind:'expense',id:id(81),status:'editing',revision:5,rows:[{categoryId:id(82),date:'2026-12-22',amount:'125.50',description:'Test rent',method:'CASH',reference:''}]};
+ const entries=localRecoveryEntries([{id:id(83),billingRecovery:bill,expenseSheet:expense}]);
+ assert.equal(entries.length,2);assert.deepEqual(entries[0].sheet.rows,[{query:'Synthetic A',quantity:3}]);
+ assert.equal(restoreLocalEntries(entries)[1].sheet.unresolved,true);
+ assert.equal(localRecoveryEntries([{id:id(83),expenseSheet:{...expense,status:'attempted'}}]).length,0);
+ const map=new Map(),storage={getItem:k=>map.get(k),setItem:(k,v)=>map.set(k,v)};
+ assert.ok(retireDraft(storage,'scope-a',bill.id,1000));
+ assert.ok(retiredDraftIds(storage,'scope-a',1001).has(bill.id));
+ assert.equal(retiredDraftIds(storage,'scope-b',1001).size,0);
+ assert.equal(retiredDraftIds(storage,'scope-a',1000+8*86400000).size,0);
+ assert.equal(retireDraft({getItem:()=>{throw Error('blocked');}},'scope-a',bill.id),false);
+});
