@@ -1002,6 +1002,9 @@ async function callerContext(config,authorization,body){
   async function rpc(name,args){
     const r=await safeFetch(config.url+"/rest/v1/rpc/"+name,{method:"POST",headers,body:JSON.stringify(args)});
     if(!r.ok){const d=await jsonResult(r);const m=String(d?.message||"");if(m.includes("AI_OWNER_ACCESS_DENIED"))throw err(403,"Owner access required.");if(m.includes("AI_RATE_LIMIT"))throw err(429,"AI limit reached.");throw err(503,"Business tool unavailable.");}
+    // ai_log_activity returns void; PostgREST may respond with an empty success body.
+    // Do not let successful audit writes abort model execution.
+    if(name==="ai_log_activity")return null;
     return await jsonResult(r);
   }
   const scope={p_anchor_shop_id:body.selectedShopId,p_scope:body.scope};
