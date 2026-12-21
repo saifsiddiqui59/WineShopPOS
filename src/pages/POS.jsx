@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useShop } from "../context/ShopContext";
 import { useScanner } from "../context/ScannerContext";
+import { resolveBillDraft } from "../lib/sakshBillDraft.mjs";
 import { useAuth } from "../context/AuthContext";
 import { supabase } from "../lib/supabase";
 import { probeBackendConnectivity } from "../lib/connectivity";
@@ -28,7 +29,7 @@ import {
 
 const money=new Intl.NumberFormat("en-IN",{style:"currency",currency:"INR",maximumFractionDigits:2});
 
-export default function POS({sakshCommand=null,onSakshResult=null}={}){
+export default function POS({sakshCommand=null,onSakshResult=null,onSakshCounterState=null}={}){
   const{products:regularProducts,quickSnackProducts,getStock,completeSale,stockSyncStatus}=useShop();
   const products=useMemo(()=>[...regularProducts,...(quickSnackProducts||[])],[regularProducts,quickSnackProducts]);
   const{lastScan,successBeep,errorBeep,settings:scannerSettings}=useScanner();
@@ -82,6 +83,9 @@ export default function POS({sakshCommand=null,onSakshResult=null}={}){
   const[quote,setQuote]=useState(null);
 
   const active=regularProducts.filter((p)=>p.active);
+  useEffect(()=>{
+    onSakshCounterState?.(Boolean(cart.length||busy||shiftBusy||checkoutPhase!=="EDITING"||postSale));
+  },[cart.length,busy,shiftBusy,checkoutPhase,postSale,onSakshCounterState]);
   const checkoutUserId=profile?.user_id||profile?.id||"";
   const shiftStorageKey=useMemo(
     ()=>`wineshop_open_shift_v1_${profile?.shop_id||"shop"}_${profile?.user_id||"user"}`,
@@ -402,7 +406,22 @@ export default function POS({sakshCommand=null,onSakshResult=null}={}){
     if(!sakshCommand?.id||handledSakshCommand.current===sakshCommand.id)return;
     handledSakshCommand.current=sakshCommand.id;
     if(checkoutPhase!=="EDITING"||postSale||busy){onSakshResult?.("Resolve the current checkout first.");return;}
-    if(sakshCommand.type==="search"){
+    if(sakshCommand.type==="draft"){
+      if(!requireOpenShift()){onSakshResult?.("Open your shift before adding this draft.",false);return;}
+      const resolved=resolveBillDraft(sakshCommand.rows,regularProducts,cart,getStock,isQuickSnack);
+      if(!resolved.ok){onSakshResult?.(resolved.error,false);return;}
+      setCart(previous=>{
+        const next=[...previous];
+        for(const row of resolved.rows){
+          const i=next.findIndex(x=>x.product.id===row.product.id);
+          if(i>=0)next[i]={...next[i],quantity:next[i].quantity+row.quantity};
+          else next.push({product:row.product,quantity:row.quantity,unitPrice:Number(row.product.price)});
+        }
+        return next;
+      });
+      pricingChanged();setUnknown("");setMessage("Reviewed draft added to cart.");successBeep();
+      onSakshResult?.("Draft added to the existing cart. Review the total and payment before checkout.",true);
+    }else if(sakshCommand.type==="search"){
       setSearch(String(sakshCommand.query||"").slice(0,120));
       onSakshResult?.("Showing matching catalogue products. Select the correct pack.");
     }else if(sakshCommand.type==="add"){
