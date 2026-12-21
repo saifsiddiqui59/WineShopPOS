@@ -141,7 +141,7 @@ This section describes features added in December 2026. Where an older section o
 ### Products and stock
 
 - Edit Product shows the current stock with **Receive purchase** and **Correct stock** buttons.
-- A new product starts with 0 stock. New bottles come in only through **Stock In → Receive Stock** (with cost). After **Create Product**, the app returns to Products. When stock arrives, open **Products → Edit → Receive purchase** to prefill a receiving line. **Stock → Current Stock → Stock Adjustment** is only for corrections (damage, broken, missing, returns, count correction).
+- A new product starts with 0 stock. New bottles come in only through **Stock In → Receive Stock** (with cost). After **Create Product**, the app returns to Products with a success message, refreshes the catalogue, and offers Add another product. When stock arrives, open **Products → Edit → Receive purchase** to prefill a receiving line. **Stock → Current Stock → Stock Adjustment** is only for corrections (damage, broken, missing, returns, count correction).
 - **"Low-stock alert at"** (formerly *Minimum Stock*) on the product form is the warning level, not the number of bottles in stock. Editing a product never changes stock.
 
 ### Sell (POS & Billing)
@@ -359,7 +359,7 @@ Maintain:
 - **Low-stock alert at** (formerly minimum stock: the warning level, not the stock count),
 - active/inactive status.
 
-Editing product details never changes stock. Edit Product shows the current stock with **Receive purchase** and **Correct stock** buttons. A new product starts at 0; after **Create Product**, the app returns to Products. Receive its stock later through **Products → Edit → Receive purchase** or **Stock In → Receive Stock**.
+Editing product details never changes stock. Edit Product shows the current stock with **Receive purchase** and **Correct stock** buttons. A new product starts at 0; after **Create Product**, the app returns to Products with a success message. Receive its stock later through **Products → Edit → Receive purchase** or **Stock In → Receive Stock**.
 
 ### Product Image while adding a product
 
