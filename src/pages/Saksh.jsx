@@ -1,4 +1,5 @@
 import { Suspense, useEffect, useRef, useState } from "react";
+import { ArrowUp, ChevronDown, CircleHelp, LayoutGrid, Mic, MicOff, PanelLeftClose, PanelLeftOpen, Plus, Search, Settings2, SquarePen, X } from "lucide-react";
 import {lazyPage} from "../lib/lazyPage";
 import {EXTRA_VIEWS,extraView,approvedIntentCommand} from "../../supabase/functions/saksh-dev/intent.mjs";
 import { useAuth } from "../context/AuthContext";
@@ -39,6 +40,7 @@ const EXTRA_COMPONENTS={
  "stock health":lazyPage(()=>import("./InventoryIntelligence")),"excise register":lazyPage(()=>import("./ExciseRegister")),
  "saved invoices":lazyPage(()=>import("./InvoiceInbox")),"users":lazyPage(()=>import("./Users")),"audit history":lazyPage(()=>import("./Audit"))
 };
+const WORKSPACES={billing:"Billing",dashboard:"Dashboard",inventory:"Inventory",purchasing:"Purchase planner",telegram:"Telegram",staff:"Staff",payroll:"Payroll",expenses:"Expenses",profit:"Profit",cameras:"Cameras",cameraSetup:"Camera setup",productPhotos:"Product photos",...EXTRA_VIEWS};
 const DEV = "https://juhcypzoacauzmtzqnwd.supabase.co";
 const LANGS = {"en-IN":"English","hi-IN":"हिन्दी","mr-IN":"मराठी"};
 const tidy = value => String(value||"").trim().replace(/[।.!?]+$/u,"").trim();
@@ -88,6 +90,27 @@ function SakshWorkspace({active,onCounterState}){
   const thread=threads.find(t=>t.id===activeId)||threads[0];
   const ExtraComponent=Object.hasOwn(EXTRA_COMPONENTS,thread.view)?EXTRA_COMPONENTS[thread.view]:null;
   const [command,setCommand]=useState(null);
+  const [sidebarOpen,setSidebarOpen]=useState(true);
+  const [menu,setMenu]=useState(null);
+  const [menuSearch,setMenuSearch]=useState("");
+  const [counterHasWork,setCounterHasWork]=useState(false);
+  const logRef=useRef(null);
+  const composerRef=useRef(null);
+  const menuRef=useRef(null);
+  const home=thread.view==="home";
+  const emptyHome=home&&!thread.turns.length&&!thread.pending;
+  const openWorkspace=view=>{patch(thread.id,{view,lowOnly:false,stockFilter:""});setMenu(null);setMenuSearch("");};
+  const reportCounterState=useRef(onCounterState);reportCounterState.current=onCounterState;
+  const counterStateHandler=useRef(value=>{setCounterHasWork(value);reportCounterState.current?.(value);}).current;
+  useEffect(()=>{const el=logRef.current;if(el)el.scrollTop=el.scrollHeight;},[thread.id,thread.turns.length,thread.pending]);
+  useEffect(()=>{if(active&&home)composerRef.current?.focus({preventScroll:true});},[active,thread.id,home]);
+  useEffect(()=>{
+    if(!menu)return;
+    const escape=e=>{if(e.key==="Escape"){setMenu(null);setMenuSearch("");}};
+    const outside=e=>{if(menuRef.current&&!menuRef.current.contains(e.target)){setMenu(null);setMenuSearch("");}};
+    document.addEventListener("keydown",escape);document.addEventListener("pointerdown",outside);
+    return()=>{document.removeEventListener("keydown",escape);document.removeEventListener("pointerdown",outside);};
+  },[menu]);
   const [language,setLanguage]=useState("en-IN");
   const [listening,setListening]=useState(false);
   const [voiceMode,setVoiceMode]=useState("off");
@@ -123,7 +146,7 @@ function SakshWorkspace({active,onCounterState}){
       window.speechSynthesis.cancel();window.speechSynthesis.speak(utterance);
     }
   }
-  function select(id){if(id!==activeRef.current){stopVoice();setVisionOpen(false);}activeRef.current=id;setActiveId(id);window.speechSynthesis?.cancel();}
+  function select(id){if(id!==activeRef.current){stopVoice();setVisionOpen(false);setMenu(null);}activeRef.current=id;setActiveId(id);window.speechSynthesis?.cancel();}
   function newConversation(){
     if(threads.length>=MAX_THREADS)return;
     const next=makeThread(crypto.randomUUID());
@@ -143,7 +166,7 @@ function SakshWorkspace({active,onCounterState}){
     if(!visibleRef.current)return;
     if(thread.view==="inventory"){
       showStock(activeRef.current,lastScan.barcode);
-    }else if(thread.view==="billing"||thread.view==="dashboard"){
+    }else if(["home","billing","dashboard"].includes(thread.view)){
       patch(activeRef.current,{view:"billing"});
     }
   },[lastScan?.id]);
@@ -154,7 +177,7 @@ function SakshWorkspace({active,onCounterState}){
   },[]);
   useEffect(()=>{
     if(!active){
-      stopVoice();setVisionOpen(false);window.speechSynthesis?.cancel();
+      setMenu(null);stopVoice();setVisionOpen(false);window.speechSynthesis?.cancel();
       if(cartPending.current&&command?.draftId){
         patch(command.threadId,t=>({turns:t.turns.map(x=>x.id===command.draftId?{...x,draftStatus:"needs_review"}:x)}));
       }
@@ -178,7 +201,6 @@ function SakshWorkspace({active,onCounterState}){
   }
   function draftReply(id,rows){
     append(id,"Saksh",formatBillDraft(rows),{kind:"billDraft",rows,draftStatus:"ready"});
-    patch(id,{view:"billing"});
   }
   function showStock(id,query){
     const p=findStockProduct(products,query);
@@ -494,30 +516,42 @@ function SakshWorkspace({active,onCounterState}){
     }catch(e){if(!controller.signal.aborted)say(id,"Synthetic AI test failed: "+e.message);}
     finally{if(requests.current.get(id)===controller)requests.current.delete(id);if(!controller.signal.aborted)patch(id,{pending:false});}
   }
-  return <div className="saksh-workspace">
-    <header className="saksh-header"><div><div className="saksh-kicker">DEV · INTELLIGENT SHOP OPERATOR</div><h1>SAKSH</h1><p>One shop engine. Independent work conversations.</p></div><div className="saksh-connection" role="status">{connection}<br/>USB scanner events supported</div></header>
-    <div className="saksh-conversation-shell">
-      <aside className="saksh-conversations no-print" aria-label="Conversations">
-        <button type="button" className="primary-button" onClick={newConversation} disabled={threads.length>=MAX_THREADS}>+ New conversation</button>
-        <div className="saksh-thread-list">{threads.map(t=><button key={t.id} type="button" className={"saksh-thread"+(t.id===thread.id?" selected":"")} aria-pressed={t.id===thread.id} onClick={()=>select(t.id)}><span>{t.title}</span>{t.pending&&<small role="status">Working…</small>}</button>)}</div>
-        <small>{threads.length}/{MAX_THREADS} conversations · Retained during mode switches</small>
-        <label><input type="checkbox" checked={retainHistory} onChange={e=>toggleHistory(e.target.checked)}/> Remember on this device (7 days)</label>
-        <button type="button" className="secondary-button" onClick={()=>{if(window.confirm("Delete saved device history and stop saving? Current conversation messages stay open.")){setRetainHistory(false);clearHistory(window.localStorage,archiveKey);setHistoryNotice("Saved device history removed.");}}}>Clear saved history</button>
-        {historyNotice&&<small role="status">{historyNotice}</small>}
-      </aside>
-      <section className="saksh-console no-print" aria-label="Saksh commands">
-        <div className="saksh-controls">
-          <button type="button" className={thread.view==="billing"?"primary-button":"secondary-button"} onClick={()=>patch(thread.id,{view:"billing"})}>Billing</button>
-          <button type="button" className={thread.view==="dashboard"?"primary-button":"secondary-button"} onClick={()=>patch(thread.id,{view:"dashboard"})}>Dashboard</button>
-          {["inventory","purchasing","telegram","staff","payroll","expenses","profit","cameras","cameraSetup","productPhotos"].map(view=><button key={view} type="button" className={thread.view===view?"primary-button":"secondary-button"} onClick={()=>patch(thread.id,{view,lowOnly:false,stockFilter:""})}>{({inventory:"Inventory",purchasing:"Purchase planner",telegram:"Telegram",staff:"Staff",payroll:"Payroll",expenses:"Expenses",profit:"Profit",cameras:"Cameras",cameraSetup:"Camera setup",productPhotos:"Product photos"})[view]}</button>)}
-          <select aria-label="More shop operations" value={ExtraComponent?thread.view:""} onChange={e=>{if(e.target.value)patch(thread.id,{view:e.target.value});}}>
-            <option value="">More shop operations…</option>{Object.entries(EXTRA_VIEWS).map(([value,label])=><option key={value} value={value}>{label}</option>)}
-          </select>
-          <button type="button" className="secondary-button" disabled={thread.pending||!profile?.shop_id} onClick={()=>smoke(thread.id)}>{thread.pending?"AI working…":"Test AI (synthetic)"}</button>
-          <select aria-label="Voice language" value={language} disabled={listening||voiceMode==="checking"} onChange={e=>setLanguage(e.target.value)}>{Object.entries(LANGS).map(([id,name])=><option key={id} value={id}>{name}</option>)}</select>
-          <label><input type="checkbox" checked={speechEnabled} onChange={e=>{setSpeechEnabled(e.target.checked);if(!e.target.checked)window.speechSynthesis?.cancel();}}/> Spoken replies</label>
+  return <div className={"saksh-workspace"+(sidebarOpen?"":" saksh-sidebar-collapsed")+(home?" saksh-chat-only":" saksh-task-open")}>
+    <aside className="saksh-conversations no-print" aria-label="Conversations">
+      <div className="saksh-brand"><h1>SAKSH</h1><button type="button" className="saksh-icon" title="Collapse sidebar" aria-label="Collapse sidebar" onClick={()=>setSidebarOpen(false)}><PanelLeftClose size={18}/></button></div>
+      <button type="button" className="saksh-new-chat" onClick={newConversation} disabled={threads.length>=MAX_THREADS}><SquarePen size={17}/><span>+ New conversation</span></button>
+      <div className="saksh-thread-list">{threads.map(t=><button key={t.id} type="button" className={"saksh-thread"+(t.id===thread.id?" selected":"")} aria-pressed={t.id===thread.id} onClick={()=>select(t.id)}><span>{t.title}</span>{t.pending&&<span className="saksh-working-dot" aria-label="Working"/>}</button>)}</div>
+    </aside>
+    <main className="saksh-main">
+      <div className="saksh-toolbar no-print">
+        {!sidebarOpen&&<button type="button" className="saksh-icon" title="Expand sidebar" aria-label="Expand sidebar" onClick={()=>setSidebarOpen(true)}><PanelLeftOpen size={18}/></button>}
+        <span className="saksh-toolbar-title">{home?"":WORKSPACES[thread.view]||"Workspace"}</span>
+        <div className="saksh-toolbar-right" ref={menuRef}>
+          {counterHasWork&&thread.view!=="billing"&&<button className="saksh-resume" type="button" onClick={()=>openWorkspace("billing")}>Resume bill</button>}
+          {!home&&<button className="saksh-icon" type="button" title="Return to chat" aria-label="Return to chat" onClick={()=>openWorkspace("home")}><X size={18}/></button>}
+          <button className="saksh-icon" type="button" title="Workspaces" aria-label="Workspaces" aria-expanded={menu==="workspaces"} onClick={()=>{setMenu(menu==="workspaces"?null:"workspaces");setMenuSearch("");}}><LayoutGrid size={19}/></button>
+          <button className="saksh-icon" type="button" title="Settings" aria-label="SAKSH settings" aria-expanded={menu==="settings"} onClick={()=>setMenu(menu==="settings"?null:"settings")}><Settings2 size={19}/></button>
+          {menu==="workspaces"&&<div className="saksh-popover saksh-workspace-menu" aria-label="Shop workspaces">
+            <div className="saksh-menu-search"><Search size={16}/><input autoFocus aria-label="Search workspaces" value={menuSearch} onChange={e=>setMenuSearch(e.target.value)} placeholder="Find a workspace"/></div>
+            <div className="saksh-menu-items">{Object.entries(WORKSPACES).filter(([key,label])=>(key+" "+label).toLowerCase().includes(menuSearch.toLowerCase())).map(([key,label])=><button key={key} type="button" className={thread.view===key?"current":""} onClick={()=>openWorkspace(key)}>{label}</button>)}</div>
+          </div>}
+          {menu==="settings"&&<div className="saksh-popover saksh-settings" aria-label="SAKSH settings panel">
+            <h3>Settings</h3><small role="status">{connection}</small>
+            <label>Voice language<select aria-label="Voice language" value={language} disabled={listening||voiceMode==="checking"} onChange={e=>setLanguage(e.target.value)}>{Object.entries(LANGS).map(([id,name])=><option key={id} value={id}>{name}</option>)}</select></label>
+            <label className="saksh-check"><input type="checkbox" checked={speechEnabled} onChange={e=>{setSpeechEnabled(e.target.checked);if(!e.target.checked)window.speechSynthesis?.cancel();}}/> Spoken replies</label>
+            <button type="button" className="secondary-button" disabled={!supported} onClick={()=>startVoice(true)}>{voiceMode!=="off"?"Stop microphone":"Enable Hey Saksh (on-device preview)"}</button>
+            <button type="button" className="secondary-button" disabled={!supported} onClick={beginVoiceSession}>{voiceSession?"End voice conversation":"Start local voice conversation (5 min)"}</button>
+            <label className="saksh-check"><input type="checkbox" checked={retainHistory} onChange={e=>toggleHistory(e.target.checked)}/> Remember on this device (7 days)</label>
+            <button type="button" className="secondary-button" onClick={()=>{if(window.confirm("Delete saved device history and stop saving? Current conversation messages stay open.")){setRetainHistory(false);clearHistory(window.localStorage,archiveKey);setHistoryNotice("Saved device history removed.");}}}>Clear saved history</button>
+            {historyNotice&&<small role="status">{historyNotice}</small>}
+            <button type="button" className="secondary-button" disabled={thread.pending||!profile?.shop_id} onClick={()=>{setMenu(null);void smoke(thread.id);}}>Test AI (synthetic)</button>
+            <details><summary>Commands and privacy</summary><p>All conversations share one counter cart. Voice commands require review. Standby is on-device; push-to-talk may use the browser cloud service. To interpret a request with AI, type “AI: show today's sales” or “AI bill: 2 bottles of exact product name”. Submitted AI text goes to a configured provider; omit customer and payment details. Local examples: “prepare bill: 2 x Product A”, “show inventory”, “expense: Rent | 1000 | CASH | December rent”.</p></details>
+          </div>}
         </div>
-        <div className="saksh-log" role="log" aria-live="polite">
+      </div>
+      <section className={"saksh-console no-print"+(emptyHome?" saksh-empty":"")} aria-label="Saksh conversation">
+        {emptyHome&&<h2 className="saksh-welcome">How can I help?</h2>}
+        <div ref={logRef} className="saksh-log" role="log" aria-live="polite">
           {thread.turns.length?thread.turns.map(t=><article className={"saksh-turn "+(t.role==="You"?"saksh-user":"saksh-assistant")} key={t.id}>
             <div className="saksh-turn-label">{t.role}{t.kind==="correction"?" · Corrected reply":t.kind==="archived"?" · Saved transcript":""}</div>
             {t.role==="Saksh"?<button type="button" className="saksh-reply-edit" aria-label="Edit Saksh reply" onClick={()=>patch(thread.id,{edit:{id:t.id,text:t.message}})}>{t.message}<small>✎ Click to correct</small></button>:<div className="saksh-turn-text">{t.message}</div>}
@@ -545,30 +579,30 @@ function SakshWorkspace({active,onCounterState}){
               <label>Correct Saksh’s reply<textarea value={thread.edit.text} maxLength={4000} rows={4} onChange={e=>patch(thread.id,{edit:{id:t.id,text:e.target.value}})}/></label>
               <div className="saksh-controls"><button type="submit" className="primary-button" disabled={!thread.edit.text.trim()||thread.edit.text.trim()===t.message}>OK · Send as my reply</button><button type="button" className="secondary-button" onClick={()=>patch(thread.id,{edit:null})}>Cancel</button></div>
             </form>}
-          </article>):<p>Scan a product or start a separate task. Try “show dashboard”, “search Kingfisher”, “cash”, or “prepare bill: 2 x Product A; 1 x Product B”.</p>}
+          </article>):null}
           {thread.pending&&<p role="status">Saksh is working on this conversation. You can switch to another.</p>}
         </div>
         <form className="saksh-input" onSubmit={e=>{e.preventDefault();submit(thread.draft,thread.id);}}>
-          <input value={thread.draft} onChange={e=>patch(thread.id,{draft:e.target.value})} maxLength={500} aria-label="Saksh command" placeholder="Type a command…"/>
-          <button type="submit" className="primary-button" disabled={!thread.draft.trim()}>Send</button>
-          <button type="button" className="secondary-button" disabled={!supported} onClick={()=>startVoice(false)}>{listening||voiceMode==="checking"?"Stop listening":"🎙 Speak"}</button>
+          <input ref={composerRef} value={thread.draft} onChange={e=>patch(thread.id,{draft:e.target.value})} maxLength={500} aria-label="Saksh command" placeholder="Ask SAKSH anything"/>
+          <div className="saksh-composer-actions">
+            <button type="button" className="saksh-icon" title={listening||voiceMode==="checking"?"Stop listening":"Speak"} aria-label={listening||voiceMode==="checking"?"Stop listening":"Speak"} disabled={!supported} onClick={()=>startVoice(false)}>{listening||voiceMode==="checking"?<MicOff size={20}/>:<Mic size={20}/>}</button>
+            <button type="submit" className="saksh-send" aria-label="Send" title="Send" disabled={!thread.draft.trim()}><ArrowUp size={20}/></button>
+          </div>
         </form>
-        <div className="saksh-controls">
-          <button type="button" className="secondary-button" disabled={!supported} onClick={()=>startVoice(true)}>{voiceMode!=="off"?"Stop microphone":"Enable Hey Saksh (on-device preview)"}</button>
-          <button type="button" className="secondary-button" disabled={!supported} onClick={beginVoiceSession}>{voiceSession?"End voice conversation":"Start local voice conversation (5 min)"}</button>
-          {voiceSession&&<button type="button" className="secondary-button" onClick={()=>window.speechSynthesis?.cancel()}>Interrupt spoken reply</button>}
-          <span role="status">{({off:voiceSession?"Paused for review or reply":"Microphone off",checking:"Checking local language support…",standby:"Standby · waiting for Hey Saksh",awake:"Listening for command",push:"Listening"})[voiceMode]}</span>
-        </div>
-        {voiceNotice&&<small role="status">{voiceNotice}</small>}
+        {(voiceMode!=="off"||voiceSession)&&<div className="saksh-voice-status">
+          <span role="status">{({off:"Paused for review or reply",checking:"Checking local language support…",standby:"Waiting for Hey Saksh",awake:"Listening for command",push:"Listening"})[voiceMode]}</span>
+          {voiceSession&&<button type="button" className="saksh-icon" onClick={()=>window.speechSynthesis?.cancel()} title="Interrupt spoken reply" aria-label="Interrupt spoken reply">Ⅱ</button>}
+          <button type="button" className="saksh-icon" onClick={()=>stopVoice()} title="Stop microphone" aria-label="Stop microphone"><MicOff size={17}/></button>
+        </div>}
+        {voiceNotice&&(listening||voiceSession||menu==="settings"||voiceMode!=="off")&&<small role="status">{voiceNotice}</small>}
         {interim&&<div aria-live="off" className="saksh-turn">Live transcript: {interim}</div>}
         {typeof thread.voiceDraft==="string"&&<div className="saksh-edit">
           <label>Review voice transcript<textarea rows={2} value={thread.voiceDraft} maxLength={500} onChange={e=>patch(thread.id,{voiceDraft:e.target.value})}/></label>
           <div className="saksh-controls"><button type="button" className="primary-button" disabled={!thread.voiceDraft.trim()} onClick={()=>{const text=thread.voiceDraft;patch(thread.id,{voiceDraft:null});submit(text,thread.id);}}>Send voice command</button><button type="button" className="secondary-button" onClick={()=>patch(thread.id,{voiceDraft:null})}>Discard</button></div>
         </div>}
-        <small>All conversations share one counter cart. Standby requires on-device recognition; push-to-talk may use the browser cloud service. Microphone stops on mode or tab switches. No automatic payments. To use Groq for a natural-language bill draft, type “AI bill: 2 bottles of exact product name”. Only the submitted text is sent; do not include customer or payment details. Review every draft before adding. Financial drafts: expense: Rent | 1000 | CASH | December rent; absent: Employee name | YYYY-MM-DD; advance: Employee name | 500 | UPI; salary: Employee name | YYYY-MM | CASH. These stay within the shop app.</small>
       </section>
-    </div>
-    {active&&<div hidden={thread.view!=="billing"}><POS sakshCommand={command} onSakshResult={onCounterResult} onSakshCounterState={onCounterState} sakshScannerEnabled={["billing","dashboard"].includes(thread.view)} sakshCameraEnabled={thread.view==="billing"}/></div>}
+      <div className="saksh-operation-area" hidden={home}>
+    {active&&<div hidden={thread.view!=="billing"}><POS sakshCommand={command} onSakshResult={onCounterResult} onSakshCounterState={counterStateHandler} sakshScannerEnabled={["home","billing","dashboard"].includes(thread.view)} sakshCameraEnabled={thread.view==="billing"}/></div>}
     {active&&thread.view==="billing"&&<section className="panel no-print">
       <button type="button" className="secondary-button" onClick={()=>setVisionOpen(v=>!v)}>{visionOpen?"Close local camera suggestions":"Open camera product suggestions"}</button>
       {visionOpen&&<Suspense fallback={<p>Loading camera suggestion panel…</p>}><LocalCounterVision key={thread.id} shopId={profile.shop_id} products={products} onDraft={rows=>draftReply(thread.id,rows)}/></Suspense>}
@@ -590,5 +624,7 @@ function SakshWorkspace({active,onCounterState}){
     {active&&thread.view==="cameraSetup"&&<VisionCameras/>}
     {active&&thread.view==="productPhotos"&&<Suspense fallback={<p>Loading product photos…</p>}><ProductPhotos/></Suspense>}
     {active&&ExtraComponent&&<Suspense fallback={<p role="status">Loading existing shop workspace…</p>}><ExtraComponent key={thread.id+":"+thread.view}/></Suspense>}
+    </div>
+    </main>
   </div>;
 }

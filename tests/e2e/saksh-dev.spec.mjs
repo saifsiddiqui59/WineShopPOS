@@ -64,6 +64,13 @@ async function send(page,value){await page.getByLabel('Saksh command',{exact:tru
 test('synthetic browser: reviewed drafts, isolated conversations, stock scan and mode switch',async({page})=>{
  const {mutations,errors}=await setup(page);
  const log=page.getByRole('log');
+ await expect(page.getByRole('heading',{name:'How can I help?',exact:true})).toBeVisible();
+ await expect(page.getByRole('heading',{name:'Fast POS Billing',exact:true})).not.toBeVisible();
+ await expect(page.getByRole('button',{name:'Test AI (synthetic)',exact:true})).not.toBeVisible();
+ await page.getByRole('button',{name:'Workspaces',exact:true}).click();
+ await page.getByLabel('Search workspaces',{exact:true}).fill('inventory');
+ await expect(page.getByRole('button',{name:'Inventory',exact:true})).toBeVisible();
+ await page.keyboard.press('Escape');
  await send(page,'prepare bill: 2 x Synthetic Bottle A');
  await expect(log.getByRole('button',{name:'Review & add to cart'})).toBeVisible();
  await log.getByRole('button',{name:'Edit Saksh reply'}).click();
@@ -115,6 +122,7 @@ test('real DEV: one synthetic AI inference using dedicated test credentials',asy
  await page.goto(WEB+'/#/saksh');
  await expect(page.getByRole('heading',{name:'SAKSH',exact:true})).toBeVisible({timeout:20000});
  const result=page.waitForResponse(r=>r.url()===DB+'/functions/v1/saksh-dev'&&r.request().method()==='POST');
+ await page.getByRole('button',{name:'SAKSH settings',exact:true}).click();
  await page.getByRole('button',{name:'Test AI (synthetic)',exact:true}).click();
  const res=await result;expect(res.status()).toBe(200);
  const data=await res.json();expect(data.synthetic).toBe(true);expect(data.tools_called).toContain('get_sales_summary');expect(data.actions).toEqual([]);

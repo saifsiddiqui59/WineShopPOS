@@ -14,7 +14,7 @@ function clean(threads){
     turns:(Array.isArray(t.turns)?t.turns:[]).slice(-60).filter(x=>x.role==="You"||x.role==="Saksh").map(x=>({
       id:String(x.id).slice(0,80),role:x.role,message:String(x.message||"").slice(0,4000),kind:"archived"
     })),
-    draft:"",view:"billing",pending:false,edit:null
+    draft:"",view:"home",pending:false,edit:null
   }));
 }
 export function loadHistory(storage,key,now=Date.now()){

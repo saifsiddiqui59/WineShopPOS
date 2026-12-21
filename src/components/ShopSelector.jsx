@@ -24,7 +24,7 @@ function RoyalHero({ shopName, interactive = false, children }) {
   );
 }
 
-export default function ShopSelector() {
+export default function ShopSelector({compact=false}={}) {
   const { profile, refreshAccess } = useAuth();
   const [shops, setShops] = useState([]);
   const [busy, setBusy] = useState(false);
@@ -58,7 +58,7 @@ export default function ShopSelector() {
   }
 
   const shopName = profile?.shop_name || "Shop";
-  const premium = /royal\s*.*21/i.test(shopName);
+  const premium = !compact && /royal\s*.*21/i.test(shopName);
 
   if (premium) {
     if (profile?.role === "CASHIER" || shops.length <= 1) {

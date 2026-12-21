@@ -1,0 +1,13 @@
+# SAKSH unified design system (DEV)
+
+Principles: conversation first, progressive disclosure, original shop engine, visible safety/approval state. This is an original visual synthesis, not a copy of any brand's assets or design file.
+
+- Linear influence: neutral low-contrast sidebar, compact conversation list, quiet navigation and restrained violet accent.
+- Claude influence: generous reading width, flat assistant turns, subtle user bubbles, editable responses.
+- ChatGPT/Cursor influence: blank initial canvas with one greeting and one command composer. No feature cards, dashboards, help paragraphs or provider diagnostics on the home screen. Operations open on request or via the searchable workspace menu; return to chat without destroying the shared cart.
+- Stripe influence: financial surfaces, tabular numbers, restrained metric styling and semantic status colors.
+- Shopify influence: clear, high-contrast checkout action and existing cashier-safe catalog/cart workflow.
+- Light/dark uses the existing theme preference. No external font service or paid assets.
+- All SAKSH layouts scoped to the DEV owner workspace; normal DEV owner screens receive only token/surface polish. Existing normal POS layout, permissions, transaction logic, approval and data handling remain unchanged. Alerts and subscription warnings stay visible.
+
+Home and restored conversation default to chat, not billing. Scanner events in home open the billing workspace; inventory scans remain stock lookups. Bill drafts do not open the full POS until reviewed and applied. A retained active cart exposes a Resume bill control. Voice, AI tests and history options live in Settings.

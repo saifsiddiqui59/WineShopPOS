@@ -1,2 +1,99 @@
-.saksh-workspace{display:grid;gap:16px}.saksh-header{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:22px;border-radius:14px;background:#123c35;color:#f4fff9}.saksh-header h1{font-size:34px;letter-spacing:.12em;margin:4px 0}.saksh-header p{margin:0;opacity:.9}.saksh-kicker{font-size:11px;letter-spacing:.14em;color:#9ee1cb}.saksh-connection{font-size:12px;line-height:1.6;text-align:right}.saksh-console{border:1px solid #b6c6bf;border-radius:12px;padding:14px;display:grid;gap:12px}.saksh-controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.saksh-log{max-height:150px;overflow:auto;display:grid;gap:8px;line-height:1.5}.saksh-input{display:flex;gap:8px;flex-wrap:wrap}.saksh-input input{flex:1;min-width:180px}.saksh-workspace [hidden]{display:none!important}@media(max-width:600px){.saksh-header{align-items:flex-start;flex-direction:column}.saksh-connection{text-align:left}}@media print{.saksh-header,.saksh-console{display:none!important}}
-.app-shell.saksh-mode .main-area{width:100%!important;margin-left:0!important;min-width:0;flex:1}.saksh-conversation-shell{display:grid;grid-template-columns:minmax(160px,220px) minmax(0,1fr);gap:14px;align-items:start}.saksh-conversations{display:grid;gap:10px;border:1px solid #b6c6bf;border-radius:12px;padding:12px;min-width:0}.saksh-thread-list{display:grid;gap:5px;max-height:340px;overflow:auto}.saksh-thread{display:flex;flex-direction:column;align-items:flex-start;gap:5px;text-align:left;padding:10px;border:1px solid transparent;border-radius:8px;color:inherit;background:transparent;cursor:pointer;overflow-wrap:anywhere}.saksh-thread.selected{border-color:#448e79;background:rgba(67,147,121,.12)}.saksh-thread small{color:#248867}.saksh-log{max-height:320px}.saksh-turn{padding:10px;border-radius:9px;min-width:0}.saksh-user{background:rgba(120,130,130,.12)}.saksh-assistant{border:1px solid rgba(90,140,120,.3)}.saksh-turn-label{font-size:12px;font-weight:700;margin-bottom:5px}.saksh-turn-text,.saksh-reply-edit{white-space:pre-wrap;overflow-wrap:anywhere}.saksh-reply-edit{display:block;text-align:left;border:0;background:transparent;color:inherit;padding:0;width:100%;cursor:pointer;font:inherit}.saksh-reply-edit small{display:block;margin-top:5px;opacity:.7}.saksh-edit{display:grid;gap:8px;margin-top:10px}.saksh-edit textarea{width:100%;resize:vertical;box-sizing:border-box}.saksh-edit label{display:grid;gap:6px}@media(max-width:780px){.saksh-conversation-shell{grid-template-columns:minmax(0,1fr)}.saksh-thread-list{display:flex;overflow:auto;max-height:none}.saksh-thread{min-width:130px}.saksh-conversations{gap:6px}.saksh-log{max-height:280px}}@media print{.saksh-conversation-shell{display:none!important}}
+/* SAKSH unified DEV design. Original layout for normal POS; no business logic overrides.
+   Linear-inspired neutral navigation, conversational canvas, Stripe-style metric surfaces,
+   Shopify-inspired high contrast checkout. Existing user light/dark preference is respected. */
+.saksh-dev-design {
+  --ws-bg:#f8f9fb;--ws-surface:#fff;--ws-surface-muted:#f0f2f5;--ws-surface-raised:#fff;
+  --ws-text:#20232a;--ws-muted:#616675;--ws-border:#dfe2e8;
+  --ws-accent:#5145cd;--ws-accent-strong:#4338ae;--ws-accent-soft:#eeecff;
+  --ws-success:#167451;--ws-warning:#946200;--ws-danger:#bc3449;
+  --ws-focus-ring:#7365e8;--ws-shadow:0 5px 24px #20243c0a;--ws-shadow-soft:0 2px 8px #20243c08;--ws-button-glow:transparent;
+  --sk-canvas:#fff;--sk-sidebar:#f7f7f9;--sk-hover:#ebedf1;--sk-input:#fff;--sk-text:#25272e;--sk-muted:#656a77;--sk-border:#e1e3e9;--sk-accent:#5145cd;--sk-user:#f1f2f6;--sk-send:#25272e;--sk-send-text:#fff;
+}
+html[data-theme="dark"] .saksh-dev-design {
+  --ws-bg:#17181b;--ws-surface:#202126;--ws-surface-muted:#27282e;--ws-surface-raised:#282a30;
+  --ws-text:#f0f0f4;--ws-muted:#b0b3be;--ws-border:#363840;--ws-accent:#a69bff;--ws-accent-strong:#c2b9ff;--ws-accent-soft:#32304a;
+  --ws-success:#72d7a9;--ws-warning:#f1c375;--ws-danger:#ff96a5;--ws-focus-ring:#a69bff;--ws-shadow:none;--ws-shadow-soft:none;
+  --sk-canvas:#1d1e21;--sk-sidebar:#17181b;--sk-hover:#2b2c32;--sk-input:#26272b;--sk-text:#efeff3;--sk-muted:#b1b2bb;--sk-border:#383940;--sk-accent:#a69bff;--sk-user:#2c2e34;--sk-send:#efeff3;--sk-send-text:#22232a;
+}
+.saksh-dev-design .metric-card {border:1px solid var(--ws-border);border-radius:12px!important;box-shadow:var(--ws-shadow-soft)!important}
+.saksh-dev-design .metric-card::before {height:2px}
+.saksh-dev-design .metric-card strong,.saksh-dev-design .data-table td,.saksh-dev-design .pos-v5h-due strong {font-variant-numeric:tabular-nums}
+.saksh-dev-design .primary-button {box-shadow:none!important}
+.saksh-dev-design .pos-v5h-complete {background:#187650!important;border-color:#187650!important;color:white!important}
+.saksh-dev-design.saksh-mode .main-area {width:100%!important;margin-left:0!important;min-width:0;flex:1;background:var(--sk-canvas)}
+.saksh-dev-design.saksh-mode .page-area {padding:0!important;max-width:none!important;min-width:0}
+.saksh-dev-design.saksh-mode .topbar {min-height:48px!important;height:auto!important;max-height:none!important;padding:6px 16px!important;background:var(--sk-canvas)!important;border-bottom:1px solid var(--sk-border)!important;box-shadow:none!important}
+.saksh-dev-design.saksh-mode .topbar-shop-hero {min-height:0!important;flex:1!important;justify-content:flex-start!important;align-self:center}
+.saksh-dev-design.saksh-mode .topbar .shop-context-pill,.saksh-dev-design.saksh-mode .topbar .shop-selector {font-size:12px!important;box-shadow:none!important;background:transparent!important;color:var(--sk-muted)!important;border:0!important}
+.saksh-workspace{display:grid;grid-template-columns:224px minmax(0,1fr);min-height:calc(100dvh - 66px);background:var(--sk-canvas);color:var(--sk-text);font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;align-items:stretch;min-width:0}
+.saksh-workspace [hidden]{display:none!important}
+.saksh-workspace.saksh-sidebar-collapsed{grid-template-columns:minmax(0,1fr)}
+.saksh-sidebar-collapsed .saksh-conversations{display:none}
+.saksh-conversations{display:flex;flex-direction:column;gap:12px;padding:15px 10px;min-width:0;background:var(--sk-sidebar);border-right:1px solid var(--sk-border)}
+.saksh-brand{display:flex;align-items:center;justify-content:space-between;padding:0 5px}
+.saksh-brand h1{font-size:15px;letter-spacing:.12em;font-weight:680;margin:0;color:var(--sk-text)}
+.saksh-icon{display:inline-flex;align-items:center;justify-content:center;background:transparent!important;border:0!important;box-shadow:none!important;color:var(--sk-muted)!important;border-radius:8px!important;width:36px;height:36px;flex:none;cursor:pointer;padding:0}
+.saksh-icon:hover{background:var(--sk-hover)!important;color:var(--sk-text)!important}
+.saksh-icon:disabled{opacity:.4;cursor:not-allowed}
+.saksh-new-chat{display:flex;align-items:center;gap:9px;border:0;background:transparent;color:var(--sk-text);font:inherit;font-size:13px;font-weight:550;text-align:left;padding:11px 9px;border-radius:8px;cursor:pointer}
+.saksh-new-chat:hover,.saksh-thread:hover{background:var(--sk-hover)}
+.saksh-new-chat:disabled{opacity:.45}
+.saksh-thread-list{display:flex;flex-direction:column;gap:3px;overflow:auto;max-height:75dvh}
+.saksh-thread{display:flex;align-items:center;justify-content:space-between;gap:8px;text-align:left;min-width:0;max-width:100%;padding:10px 9px;border:0;border-radius:7px;color:var(--sk-muted);background:transparent;cursor:pointer;font:inherit;font-size:13px;line-height:1.4}
+.saksh-thread span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.saksh-thread.selected{color:var(--sk-text);background:var(--sk-hover);font-weight:600}
+.saksh-working-dot{height:7px;width:7px;border-radius:50%;background:var(--sk-accent);flex:none}
+.saksh-main{display:flex;flex-direction:column;min-width:0;position:relative}
+.saksh-toolbar{height:48px;flex:none;display:flex;gap:8px;align-items:center;padding:5px 17px;position:relative;z-index:8}
+.saksh-toolbar-title{font-size:13px;font-weight:650;color:var(--sk-text)}
+.saksh-toolbar-right{margin-left:auto;display:flex;align-items:center;gap:6px;position:relative}
+.saksh-resume{background:var(--ws-accent-soft);border:1px solid var(--ws-border);color:var(--ws-accent);padding:7px 10px;border-radius:7px;font:inherit;font-size:12px;font-weight:650;cursor:pointer}
+.saksh-popover{position:absolute;right:0;top:42px;background:var(--sk-input);color:var(--sk-text);border:1px solid var(--sk-border);border-radius:12px;box-shadow:0 12px 40px #0002;padding:10px;width:min(320px,calc(100vw - 32px));z-index:40;text-align:left}
+.saksh-menu-search{display:flex;gap:7px;align-items:center;padding:8px;color:var(--sk-muted)}
+.saksh-menu-search input{min-width:0;width:100%;background:transparent!important;border:0!important;box-shadow:none!important;color:var(--sk-text)!important}
+.saksh-menu-items{display:grid;gap:2px;max-height:min(58vh,440px);overflow:auto}
+.saksh-menu-items button{border:0;background:transparent;color:var(--sk-text);padding:9px 10px;border-radius:7px;font:inherit;font-size:13px;text-align:left;cursor:pointer}
+.saksh-menu-items button:hover,.saksh-menu-items button.current{background:var(--sk-hover)}
+.saksh-settings{display:grid;gap:9px;max-height:min(75vh,560px);overflow:auto;font-size:13px}
+.saksh-settings h3{font-size:15px;margin:3px 0}
+.saksh-settings label{display:grid;gap:4px;color:var(--sk-muted)}
+.saksh-settings label.saksh-check{display:flex;align-items:center;gap:8px}
+.saksh-settings small,.saksh-settings p{color:var(--sk-muted);font-size:12px;line-height:1.5}
+.saksh-settings details{font-size:12px}
+.saksh-console{display:flex;flex-direction:column;gap:12px;min-width:0;width:min(780px,100%);align-self:center;padding:12px 24px 24px;box-sizing:border-box}
+.saksh-chat-only .saksh-console{flex:1;justify-content:flex-end;min-height:calc(100dvh - 130px)}
+.saksh-chat-only .saksh-console.saksh-empty{justify-content:center;padding-bottom:clamp(60px,15vh,160px)}
+.saksh-welcome{text-align:center;font-size:clamp(25px,3vw,34px);font-weight:520;letter-spacing:-.045em;line-height:1.2;margin:0 0 13px;color:var(--sk-text)}
+.saksh-log{display:flex;flex-direction:column;align-items:stretch;gap:19px;overflow:auto;min-height:0;max-height:calc(100dvh - 245px);line-height:1.62;scrollbar-width:thin}
+.saksh-empty .saksh-log:empty{display:none}
+.saksh-task-open .saksh-console{width:100%;max-width:960px;padding-top:0}
+.saksh-task-open .saksh-log{max-height:260px}
+.saksh-turn{min-width:0;max-width:100%;padding:4px 0;border:0;background:transparent;color:var(--sk-text)}
+.saksh-user{align-self:flex-end;background:var(--sk-user);padding:11px 15px;border-radius:17px 17px 4px 17px;max-width:min(85%,650px)}
+.saksh-assistant{align-self:stretch;padding:5px 2px}
+.saksh-turn-label{font-size:11px;font-weight:600;color:var(--sk-muted);margin-bottom:5px}
+.saksh-user .saksh-turn-label{display:none}
+.saksh-turn-text,.saksh-reply-edit{white-space:pre-wrap;overflow-wrap:anywhere}
+.saksh-reply-edit{display:block;width:100%;text-align:left;border:0;background:transparent;color:var(--sk-text);padding:0;cursor:pointer;font:inherit;line-height:1.62}
+.saksh-reply-edit small{display:block;font-size:11px;margin-top:5px;color:var(--sk-muted);opacity:0;transition:opacity .12s}
+.saksh-reply-edit:hover small,.saksh-reply-edit:focus-visible small{opacity:1}
+.saksh-controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px}
+.saksh-controls small{color:var(--sk-muted);font-size:12px}
+.saksh-input{display:flex;align-items:center;gap:8px;min-height:70px;border:1px solid var(--sk-border);background:var(--sk-input);border-radius:24px;padding:12px 12px 12px 18px;box-shadow:0 5px 22px #0000000a}
+.saksh-input:focus-within{border-color:var(--sk-muted);box-shadow:0 5px 22px #00000012}
+.saksh-input input{flex:1;width:100%;min-width:0;padding:8px 0!important;border:0!important;background:transparent!important;box-shadow:none!important;outline:none!important;font:inherit;color:var(--sk-text)!important;font-size:15px}
+.saksh-input input::placeholder{color:var(--sk-muted)}
+.saksh-composer-actions{display:flex;align-items:center;gap:5px}
+.saksh-send{width:37px;height:37px;border:0;background:var(--sk-send);color:var(--sk-send-text);display:grid;place-items:center;border-radius:50%;cursor:pointer;flex:none}
+.saksh-send:disabled{opacity:.3;cursor:not-allowed}
+.saksh-voice-status{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--sk-muted)}
+.saksh-edit{display:grid;gap:8px;margin-top:9px;padding:10px;background:var(--sk-sidebar);border:1px solid var(--sk-border);border-radius:10px}
+.saksh-edit textarea{width:100%;resize:vertical;box-sizing:border-box}
+.saksh-edit label{display:grid;gap:6px}
+.saksh-operation-area{padding:16px 20px 24px;min-width:0;border-top:1px solid var(--sk-border);background:var(--ws-bg)}
+.saksh-operation-area .panel{border-radius:12px}
+.saksh-operation-area .pos-v5h-shell{min-width:0}
+@media(max-width:850px){.saksh-workspace{grid-template-columns:170px minmax(0,1fr)}.saksh-console{padding-left:16px;padding-right:16px}.saksh-operation-area{padding:12px}.saksh-toolbar{padding:5px 10px}}
+@media(max-width:620px){.saksh-workspace{display:flex;flex-direction:column}.saksh-conversations{border-right:0;border-bottom:1px solid var(--sk-border);padding:7px 12px;gap:4px}.saksh-brand h1{font-size:13px}.saksh-thread-list{flex-direction:row;max-height:none}.saksh-thread{flex:none;max-width:140px}.saksh-new-chat{padding:6px 7px}.saksh-console{padding:10px 14px 20px}.saksh-chat-only .saksh-console{min-height:calc(100dvh - 260px)}.saksh-chat-only .saksh-console.saksh-empty{padding-bottom:60px}.saksh-input{min-height:62px;padding-left:14px}.saksh-task-open .saksh-log{max-height:220px}}
+@media(prefers-reduced-motion:reduce){.saksh-reply-edit small{transition:none}}
+@media print{.saksh-workspace{display:block!important;min-height:0}.saksh-conversations,.saksh-toolbar,.saksh-console{display:none!important}.saksh-operation-area{padding:0;border:0;background:white}}

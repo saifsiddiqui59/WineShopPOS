@@ -15,6 +15,7 @@ import PurchaseAlertCenter from "./PurchaseAlertCenter";
 import ShopAlertCenter from "./ShopAlertCenter";
 import { sakshAvailable,setWorkspaceMode } from "../lib/sakshMode";
 import { lazyPage } from "../lib/lazyPage";
+import "../pages/saksh.css";
 const Saksh = lazyPage(() => import("../pages/Saksh"));
 
 const COLLAPSE_KEY = "wineshop_sidebar_collapsed_v1";
@@ -88,6 +89,7 @@ export default function Layout() {
   const shellClass = [
     "app-shell",
     sakshMode ? "saksh-mode" : "",
+    canSwitch ? "saksh-dev-design" : "",
     collapsed ? "sidebar-collapsed" : "",
     mobileOpen ? "mobile-sidebar-open" : "",
   ].filter(Boolean).join(" ");
@@ -147,7 +149,7 @@ export default function Layout() {
             <PanelLeftOpen size={19}/>
           </button>}
         </div>
-        <div className="topbar-shop-hero"><ShopSelector/></div>
+        <div className="topbar-shop-hero"><ShopSelector compact={sakshMode}/></div>
         <div className="topbar-actions">{canSwitch&&<button type="button" className="secondary-button" onClick={switchWorkspace} disabled={sakshMode&&counterLocked} title={sakshMode&&counterLocked?"Finish or clear the active bill first":undefined}>{sakshMode?"Normal app":"SAKSH mode"}</button>}<ShopAlertCenter/><PurchaseAlertCenter/><OfflineStatus/><UserMenu/></div>
       </header>
       <SaaSBanner/>
