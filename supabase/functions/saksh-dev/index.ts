@@ -1060,25 +1060,60 @@ function completion(groq){
     return (await jsonResult(r))?.choices?.[0]?.message;
   };
 }
+
+export function validateDraftReply(message){
+  if(typeof message!=="string"||message.length>5000)return null;
+  let parsed;
+  try{parsed=JSON.parse(message.trim());}catch{return null;}
+  if(parsed?.kind==="clarify"&&typeof parsed.question==="string"&&parsed.question.trim()&&parsed.question.length<=500)return {kind:"clarify",question:parsed.question.trim()};
+  if(parsed?.kind!=="draft"||!Array.isArray(parsed.rows)||!parsed.rows.length||parsed.rows.length>20)return null;
+  let total=0;const rows=[];
+  for(const row of parsed.rows){
+    if(typeof row?.query!=="string"||!row.query.trim()||row.query.length>120||/[\r\n;]/.test(row.query)||!Number.isSafeInteger(row.quantity)||row.quantity<1||row.quantity>100||(total+=row.quantity)>200)return null;
+    rows.push({query:row.query.trim(),quantity:row.quantity});
+  }
+  return {kind:"draft",rows};
+}
+async function generateBillDraft(groq,question){
+  if(!groq)throw err(503,"Groq is not configured.");
+  const r=await safeFetch("https://api.groq.com/openai/v1/chat/completions",{method:"POST",headers:{Authorization:"Bearer "+groq,"Content-Type":"application/json"},body:JSON.stringify({model:MODEL,max_completion_tokens:1200,reasoning_effort:"low",temperature:0.2,response_format:{type:"json_object"},messages:[
+    {role:"system",content:"You prepare an uncommitted billing draft from user supplied text only. Understand English, Hindi, Marathi and transliteration. Preserve product names and pack sizes exactly as provided. Never invent product, quantity, price, ID or payment. Ask clarification if name or quantity is unclear. Return a JSON object with kind draft and rows array of query (exact name) and quantity (integer), OR kind clarify and question string. No tools, database access or external action."},
+    {role:"user",content:question}
+  ]})},18000);
+  if(r.status===429)throw err(429,"Free Groq quota reached. No paid fallback is enabled.");
+  if(!r.ok)throw err(503,"Groq request failed.");
+  const message=(await jsonResult(r))?.choices?.[0]?.message;
+  if(message?.role!=="assistant"||message.tool_calls?.length)throw err(503,"Invalid draft response.");
+  const draft=validateDraftReply(message.content);
+  if(!draft)throw err(503,"Invalid AI draft.");
+  return draft;
+}
+
 Deno.serve(async req=>{
   if(req.method==="OPTIONS")return new Response(null,{status:204,headers:cors});
   try{
     const config=getConfig();
-    if(req.method==="GET")return response(200,{ok:true,service:"saksh-dev",provider:"groq",model:MODEL,configured:Boolean(config.groq),business_chat_enabled:Deno.env.get("SAKSH_DEV_ALLOW_BUSINESS_DATA")==="true",paid_fallback:false});
+    if(req.method==="GET")return response(200,{ok:true,service:"saksh-dev",provider:"groq",model:MODEL,configured:Boolean(config.groq),business_chat_enabled:Deno.env.get("SAKSH_DEV_ALLOW_BUSINESS_DATA")==="true",paid_fallback:false,ai_draft_enabled:true});
     if(req.method!=="POST")return response(405,{error:"Method not allowed."});
     const authorization=req.headers.get("Authorization")||"";
     if(!bearerToken(authorization))throw err(401,"Sign in again.");
     if(Number(req.headers.get("Content-Length")||0)>16000)throw err(413,"Request too large.");
     const raw=await req.text();if(raw.length>16000)throw err(413,"Request too large.");
     let input;try{input=JSON.parse(raw);}catch{throw err(400,"Invalid request.");}
-    const smoke=input.mode==="smoke";
-    if(!smoke&&Deno.env.get("SAKSH_DEV_ALLOW_BUSINESS_DATA")!=="true")throw err(503,"DEV business chat is disabled pending data review.");
+    const smoke=input?.mode==="smoke",draft=input?.mode==="draft";
+    if(!smoke&&!draft&&Deno.env.get("SAKSH_DEV_ALLOW_BUSINESS_DATA")!=="true")throw err(503,"DEV business chat is disabled pending data review.");
     const body=normalizeChatBody(smoke?{...input,message:"What are today's synthetic sales?",scope:"SHOP",history:[]}:input);
     const caller=await callerContext(config,authorization,body);
     const requestId=crypto.randomUUID();
-    const log=(status,tools=[])=>caller.rpc("ai_log_activity",{p_request_id:requestId,...caller.scope,p_question_category:smoke?"SAKSH_SMOKE":classifyQuestion(tools),p_tools_called:tools,p_status:status,p_latency_ms:null});
+    const log=(status,tools=[])=>caller.rpc("ai_log_activity",{p_request_id:requestId,...caller.scope,p_question_category:smoke?"SAKSH_SMOKE":draft?"SAKSH_DRAFT":classifyQuestion(tools),p_tools_called:tools,p_status:status,p_latency_ms:null});
     await log("STARTED");
     try{
+      if(draft){
+        if(body.scope!=="SHOP")throw err(400,"Drafts require one shop.");
+        const proposal=await generateBillDraft(config.groq,body.message);
+        await log("SUCCEEDED").catch(()=>{});
+        return response(200,{...proposal,provider:"groq",answered_by:MODEL,request_id:requestId,actions:[]});
+      }
       const result=await runModel({
         complete:completion(config.groq),
         tools:smoke?READ_TOOLS.filter(t=>t.name==="get_sales_summary"):READ_TOOLS,
