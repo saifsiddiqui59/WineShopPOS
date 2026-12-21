@@ -1,0 +1,22 @@
+import test from 'node:test';import assert from 'node:assert/strict';
+import {localNaturalCommand,isAutomaticReadOnly,requiresLocalFinancialReview,summarizeInventory} from '../src/lib/sakshNatural.mjs';
+test('ordinary language and reported examples route locally',()=>{
+ for(const s of ['show me the dashboards','Could you show me my dashboard please?','open dashboard'])assert.equal(localNaturalCommand(s),'show dashboard');
+ for(const s of ['tell me all the inventory I have','show me my stock','what inventory do I have','list all products in stock'])assert.equal(localNaturalCommand(s),'show inventory');
+ assert.equal(localNaturalCommand('show me today’s sales'),"today's sales");
+ assert.equal(localNaturalCommand('how much did I sell today?'),"today's sales");
+ assert.equal(localNaturalCommand('delete all inventory'),null);
+ assert.equal(localNaturalCommand('prepare bill: 2 x Product A'),null);
+});
+test('AI fallback may navigate and read but cannot apply mutations',()=>{
+ for(const s of ['show dashboard','show inventory',"today's sales",'stock of Product A'])assert.equal(isAutomaticReadOnly(s),true);
+ for(const s of ['prepare bill: 1 x Product A','prepare purchase: 1 x Product A','complete sale','send telegram: test'])assert.equal(isAutomaticReadOnly(s),false);
+ assert.equal(requiresLocalFinancialReview('record salary for A'),true);
+ assert.equal(requiresLocalFinancialReview('my password is example'),true);
+ assert.equal(requiresLocalFinancialReview('What is in stock?'),false);
+});
+test('inventory totals distinguish missing stock data from zero',()=>{
+ const products=[{id:'a',name:'A',active:true,minimumStock:2},{id:'b',name:'B',active:true},{id:'c',name:'C',active:true},{id:'d',name:'D',active:false}];
+ const stock={a:1,b:0,d:9};
+ const r=summarizeInventory(products,stock,id=>stock[id]);assert.equal(r.active,3);assert.equal(r.known,2);assert.equal(r.unknown,1);assert.equal(r.units,1);assert.equal(r.rows.length,2);
+});
