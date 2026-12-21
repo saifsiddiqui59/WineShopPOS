@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {emptyLiveBill,reviseLiveBill,resolveLiveBill,chooseLiveBillProduct,isLiveBillInstruction,renewLiveVoiceDeadline} from '../src/lib/sakshLiveBill.mjs';
+import {emptyLiveBill,reviseLiveBill,resolveLiveBill,chooseLiveBillProduct,isLiveBillInstruction,renewLiveVoiceDeadline,pendingVoiceCorrection} from '../src/lib/sakshLiveBill.mjs';
 const bill=()=>reviseLiveBill(emptyLiveBill(),'bill for 2 Tuborg cans');
 const catalog=[{active:true,name:'Tuborg Can'},{active:true,name:'Budweiser'},{active:true,name:'Kingfisher'}];
 test('correction overwrites quantity, not adds; same utterance also works',()=>{
@@ -81,4 +81,17 @@ test('listening deadline renews after commands but never exceeds the hard limit'
  assert.equal(renewLiveVoiceDeadline(s,0),300000);
  assert.equal(renewLiveVoiceDeadline(s,250000),550000);
  assert.equal(renewLiveVoiceDeadline(s,1750000),1800000);
+});
+
+test('explicit spoken corrections supersede pending work without guessing or automatic inference',()=>{
+ assert.deepEqual(pendingVoiceCorrection('no, show inventory'),{kind:'review',text:'show inventory'});
+ assert.deepEqual(pendingVoiceCorrection('cancel that'),{kind:'cancel'});
+ assert.deepEqual(pendingVoiceCorrection('नहीं show dashboard'),{kind:'review',text:'show dashboard'});
+ for(const q of ['show inventory','hello','three cans','cash','complete sale'])assert.equal(pendingVoiceCorrection(q),null);
+ const bill=pendingVoiceCorrection('no 3 cans','2 Tuborg cans');
+ assert.equal(bill.kind,'bill');assert.equal(bill.state.rows[0].quantity,3);
+ const unknown=pendingVoiceCorrection('no 3 cans','two of the usual product');
+ assert.equal(unknown.kind,'review');
+ assert.equal(unknown.text,'AI bill: two of the usual product; correction: no 3 cans');
+ assert.deepEqual(pendingVoiceCorrection('no 3 cans','x'.repeat(500)),{kind:'clarify'});
 });

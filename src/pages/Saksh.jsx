@@ -29,7 +29,7 @@ import SakshUsage from "../components/SakshUsage";
 import {mergeGroqUsage} from "../../supabase/functions/saksh-dev/usage.mjs";
 import {quotaCacheKey,loadQuota,saveQuota} from "../lib/sakshQuotaCache.mjs";
 import {parseBillDraft,formatBillDraft} from "../lib/sakshBillDraft.mjs";
-import {emptyLiveBill,reviseLiveBill,resolveLiveBill,matchingLiveProducts,chooseLiveBillProduct,isLiveBillInstruction,renewLiveVoiceDeadline} from "../lib/sakshLiveBill.mjs";
+import {emptyLiveBill,reviseLiveBill,resolveLiveBill,matchingLiveProducts,chooseLiveBillProduct,isLiveBillInstruction,renewLiveVoiceDeadline,pendingVoiceCorrection} from "../lib/sakshLiveBill.mjs";
 import {extractWakePhrase,voiceFinal,canAutoSubmitVoice,joinVoiceSegments,isVoiceInterrupt,voiceHelpQuery,canMonitorInterruption,detectVoiceLanguage,isBareVoiceStop,prepareRecognitionAudio,releaseAudioStream} from "../lib/sakshVoice.mjs";
 import {readLines,splitSpeakable} from "../../supabase/functions/saksh-dev/voiceStream.mjs";
 import {canContinueVoice} from "../lib/sakshCounterVision.mjs";
@@ -156,9 +156,25 @@ function SakshWorkspace({active,onCounterState}){
     }else text=raw;
     const state=liveBillsRef.current[id]||emptyLiveBill();
     const hasDraft=state.rows.length>0||state.status==="clarify";
-    if(!spoken&&!isLiveBillInstruction(text,hasDraft))return false;
+    if(!spoken&&!isLiveBillInstruction(text,hasDraft)&&!(requests.current.has(id)&&pendingVoiceCorrection(text,pendingBillSource.current.get(id)?.text)))return false;
     sessionState.until=renewLiveVoiceDeadline(sessionState,Date.now());
+    if(!hasDraft&&requests.current.has(id)){
+      const correction=pendingVoiceCorrection(text,pendingBillSource.current.get(id)?.text);
+      if(correction){
+        cancelPendingRequest(id);
+        if(correction.kind==="bill"){
+          saveLiveBill(id,{...correction.state,revision:state.revision+1});patch(id,{view:"billing",voiceDraft:null});
+          setVoiceNotice("Previous request stopped. Latest billing draft ready.");
+        }else if(correction.kind==="review"){
+          patch(id,{voiceDraft:correction.text});setVoiceNotice("Previous request stopped. Review the corrected instruction before sending.");
+        }else{
+          patch(id,{voiceDraft:null});setVoiceNotice(correction.kind==="cancel"?"Previous request cancelled.":"Previous request stopped. Repeat the full corrected instruction.");
+        }
+        return true;
+      }
+    }
     if(isLiveBillInstruction(text,hasDraft)){
+      if(!hasDraft&&requests.current.has(id))cancelPendingRequest(id);
       const next=reviseLiveBill(state,text);
       saveLiveBill(id,next);
       if(next.rows.length)patch(id,{view:"billing"});
@@ -210,6 +226,7 @@ function SakshWorkspace({active,onCounterState}){
   function observeQuota(data){if(data?.groq_usage)setGroqQuota(old=>mergeGroqUsage(old,data.groq_usage));}
   const recognition=useRef(null);
   const requests=useRef(new Map());
+  const pendingBillSource=useRef(new Map());
   const streams=useRef(new Map());
   const cartPending=useRef(null);
   const lastScanId=useRef(lastScan?.id);
@@ -263,6 +280,12 @@ function SakshWorkspace({active,onCounterState}){
     const r=bargeRecognition.current;bargeRecognition.current=null;
     try{r?.abort();}catch{}releaseRecognitionAudio(r);
   }
+  function cancelPendingRequest(id){
+    const controller=requests.current.get(id);
+    if(!controller)return false;
+    controller.abort();requests.current.delete(id);pendingBillSource.current.delete(id);
+    interruptSpeech(id);patch(id,{pending:false});return true;
+  }
   function cancelVoiceReply(id=activeRef.current){
     interruptSpeech(id);streams.current.get(id)?.controller.abort();
   }
@@ -309,7 +332,7 @@ function SakshWorkspace({active,onCounterState}){
   async function aiDraft(id,text){
     if(requests.current.has(id)||!session?.access_token||!profile?.shop_id){say(id,"An AI request is already running or sign-in is required.");return;}
     if(requests.current.size>=2){say(id,"Two AI requests are active. Local billing remains available.");return;}
-    const controller=new AbortController();requests.current.set(id,controller);patch(id,{pending:true});
+    const controller=new AbortController();requests.current.set(id,controller);pendingBillSource.current.set(id,{controller,text});patch(id,{pending:true});
     try{
       const r=await fetch(DEV+"/functions/v1/saksh-dev",{method:"POST",signal:controller.signal,headers:{"Content-Type":"application/json",Authorization:"Bearer "+session.access_token},body:JSON.stringify({mode:"draft",message:text.slice(0,2000),selected_shop_id:profile.shop_id,scope:"SHOP",...aiContext(id,"draft")})});
       const data=await r.json();observeQuota(data);if(!r.ok)throw Error(data.error||"AI draft unavailable");
@@ -320,7 +343,7 @@ function SakshWorkspace({active,onCounterState}){
       rememberExchange(id,"draft",text,formatBillDraft(rows));
       draftReply(id,rows);
     }catch(e){if(!controller.signal.aborted)say(id,"AI draft failed: "+e.message+". You can use prepare bill: 2 x exact product name.");}
-    finally{if(requests.current.get(id)===controller)requests.current.delete(id);if(!controller.signal.aborted)patch(id,{pending:false});}
+    finally{if(pendingBillSource.current.get(id)?.controller===controller)pendingBillSource.current.delete(id);if(requests.current.get(id)===controller){requests.current.delete(id);if(!controller.signal.aborted)patch(id,{pending:false});}}
   }
   function draftReply(id,rows){
     append(id,"Saksh",formatBillDraft(rows),{kind:"billDraft",rows,draftStatus:"ready"});
@@ -938,7 +961,7 @@ function SakshWorkspace({active,onCounterState}){
               <div className="saksh-controls"><button type="submit" className="primary-button" disabled={!thread.edit.text.trim()||thread.edit.text.trim()===t.message}>OK · Send as my reply</button><button type="button" className="secondary-button" onClick={()=>patch(thread.id,{edit:null})}>Cancel</button></div>
             </form>}
           </article>):null}
-          {thread.pending&&<p role="status">Saksh is working on this conversation. You can switch to another.</p>}
+          {thread.pending&&<div><p role="status">Saksh is working on this conversation. You can switch to another or correct your request.</p><button type="button" className="secondary-button" onClick={()=>{if(cancelPendingRequest(thread.id))setVoiceNotice("Previous request cancelled.");}}>Cancel active request</button></div>}
         </div>
         <form className="saksh-input" onSubmit={e=>{e.preventDefault();submit(thread.draft,thread.id);}}>
           <input ref={composerRef} value={thread.draft} onChange={e=>patch(thread.id,{draft:e.target.value})} maxLength={500} aria-label="Saksh command" placeholder="Ask SAKSH anything"/>
