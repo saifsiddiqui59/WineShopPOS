@@ -181,6 +181,46 @@ test('synthetic browser: streamed app guidance queues spoken phrases and preserv
  expect(errors).toEqual([]);
  expect(mutations.filter(x=>/sale|adjust|expense|payroll_pay|telegram_send|purchase_order/i.test(x))).toEqual([]);
 });
+test('synthetic browser: silent live billing retains microphone and accepts corrections before review',async({page})=>{
+ await page.addInitScript(()=>{
+   window.__liveRecognizers=[];
+   class RecognitionFixture{
+     constructor(){this.processLocally=false;this.results=[];window.__liveRecognizers.push(this);}
+     static async available(){return 'available';}
+     start(){this.started=true;this.onstart?.();}
+     abort(){this.started=false;this.onend?.();}
+     emit(text,final=true){
+       const index=this.results.length;
+       const item=[{transcript:text}];item.isFinal=final;
+       this.results.push(item);this.onresult?.({resultIndex:index,results:this.results});
+     }
+   }
+   Object.defineProperty(window,'SpeechRecognition',{configurable:true,value:RecognitionFixture});
+ });
+ const {mutations,errors}=await setup(page);
+ await page.getByRole('button',{name:'SAKSH settings',exact:true}).click();
+ await page.getByRole('button',{name:'Start silent live billing (5 min)',exact:true}).click();
+ await page.keyboard.press('Escape');
+ await expect(page.getByText('Silent live billing · listening for corrections',{exact:true})).toBeVisible();
+ const draft=page.getByLabel('Live billing draft',{exact:true});
+ await page.evaluate(()=>window.__liveRecognizers.at(-1).emit('bill for 2 Synthetic Bottle A'));
+ await expect(draft).toContainText('2 × Synthetic Bottle A');
+ await page.evaluate(()=>window.__liveRecognizers.at(-1).emit('no, make it three'));
+ await expect(draft).toContainText('3 × Synthetic Bottle A');
+ await expect(draft).not.toContainText('2 × Synthetic Bottle A');
+ expect(await page.evaluate(()=>window.__liveRecognizers.filter(r=>r.started).length)).toBe(1);
+ expect(await page.evaluate(()=>window.__liveRecognizers.length)).toBe(1);
+ await page.evaluate(()=>window.__liveRecognizers.at(-1).emit('no 4 bottles',false));
+ await expect(draft.getByRole('button',{name:'Review latest voice draft'})).toBeDisabled();
+ await page.evaluate(()=>window.__liveRecognizers.at(-1).emit('no 4 bottles'));
+ await expect(draft).toContainText('4 × Synthetic Bottle A');
+ await draft.getByRole('button',{name:'Review latest voice draft'}).click();
+ await expect(page.getByRole('log')).toContainText('4 × Synthetic Bottle A');
+ await expect(page.getByRole('log').getByRole('button',{name:'Review & add to cart'})).toBeVisible();
+ expect(await page.evaluate(()=>window.__liveRecognizers.filter(r=>r.started).length)).toBe(0);
+ expect(errors).toEqual([]);
+ expect(mutations.filter(x=>/sale|adjust|expense|payroll_pay|telegram_send|purchase_order/i.test(x))).toEqual([]);
+});
 test('real DEV: one synthetic AI inference using dedicated test credentials',async({page})=>{
  const email=process.env.DEV_E2E_EMAIL,password=process.env.DEV_E2E_PASSWORD;
  test.skip(!email||!password,'Dedicated DEV test account secrets are missing.');
