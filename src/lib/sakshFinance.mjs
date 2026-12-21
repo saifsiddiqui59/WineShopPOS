@@ -13,7 +13,7 @@ export function parseFinanceDraft(text,today){
  m=raw.match(/^(?:record |draft )?advance\s*:\s*([^|]+)\|\s*([^|]+)\|\s*([^|]+?)(?:\|\s*(\d{4}-\d{2}-\d{2}))?$/iu);
  if(m){const employee=m[1].trim(),value=amount(m[2]),method=m[3].trim().toUpperCase().replace(/ /g,"_"),date=m[4]||today;
   if(employee&&employee.length<=120&&value!==null&&methods.includes(method)&&validDate(date)&&date<=today)return {kind:"advance",employee,amount:value,method,date};}
- m=raw.match(/^(?:review |record )?salary\s*:\s*([^|]+)\|\s*(\d{4}-\d{2})\|\s*([^|]+)$/iu);
+ m=raw.match(/^(?:review |record )?salary\s*:\s*([^|]+)\|\s*(\d{4}-\d{2})\s*\|\s*([^|]+)$/iu);
  if(m){const employee=m[1].trim(),month=m[2],method=m[3].trim().toUpperCase().replace(/ /g,"_");
   if(employee&&employee.length<=120&&validDate(month+"-01")&&month<=today.slice(0,7)&&methods.includes(method))return {kind:"salary",employee,month,method};}
  return null;
