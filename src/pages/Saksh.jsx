@@ -8,6 +8,8 @@ import POS from "./POS";
 import OwnerCenter from "./OwnerCenter";
 import PurchasePlanner from "./PurchasePlanner";
 import SakshPurchaseWorkspace from "../components/SakshPurchaseWorkspace";
+import {newProductWorkspace,isProductStart,updateProductRows,applyProductText,flagProductInstruction,acknowledgeProductInstruction} from "../lib/sakshProductWorkspace.mjs";
+import {undoWorkspace} from "../lib/sakshWorkspace.mjs";
 import {purchaseRecoveryKey,tabRecoveryId,recoverySnapshot,restoreRecovery,reviewRecoveryKey,validReviewBackup} from "../lib/sakshPurchaseRecovery.mjs";
 import {saveOfflinePurchaseDraft,loadOfflinePurchaseDraft,removeOfflinePurchaseDraft} from "../lib/offlinePurchaseDraft";
 import {newWorkspace,isPurchaseStart,applyPurchaseText,addRows,newPurchaseRow,selectProduct,matchProduct,flagPurchaseInstruction} from "../lib/sakshWorkspace.mjs";
@@ -53,7 +55,8 @@ const EXTRA_COMPONENTS={
  "stock health":lazyPage(()=>import("./InventoryIntelligence")),"excise register":lazyPage(()=>import("./ExciseRegister")),
  "saved invoices":lazyPage(()=>import("./InvoiceInbox")),"users":lazyPage(()=>import("./Users")),"audit history":lazyPage(()=>import("./Audit"))
 };
-const WORKSPACES={purchaseSheet:"New purchase",purchaseReview:"Purchase review",billing:"Billing",dashboard:"Dashboard",inventory:"Inventory",purchasing:"Purchase planner",telegram:"Telegram",staff:"Staff",payroll:"Payroll",expenses:"Expenses",profit:"Profit",cameras:"Cameras",cameraSetup:"Camera setup",productPhotos:"Product photos",...EXTRA_VIEWS};
+const ProductEntry=lazyPage(()=>import("./BulkProductImport"));
+const WORKSPACES={productSheet:"Add products",purchaseSheet:"New purchase",purchaseReview:"Purchase review",billing:"Billing",dashboard:"Dashboard",inventory:"Inventory",purchasing:"Purchase planner",telegram:"Telegram",staff:"Staff",payroll:"Payroll",expenses:"Expenses",profit:"Profit",cameras:"Cameras",cameraSetup:"Camera setup",productPhotos:"Product photos",...EXTRA_VIEWS};
 const DEV = "https://juhcypzoacauzmtzqnwd.supabase.co";
 const LANGS = {"en-IN":"English (India)","en-US":"English (US)","hi-IN":"हिन्दी","mr-IN":"मराठी"};
 const tidy = value => String(value||"").trim().replace(/[।.!?]+$/u,"").trim();
@@ -79,7 +82,7 @@ export default function Saksh({active=true,onCounterState=null}){
 function SakshWorkspace({active,onCounterState}){
   const {session,profile,access}=useAuth();
   const {lastScan}=useScanner();
-  const {products,suppliers,inventory,getStock,loadingData,dataError,stockSyncStatus,adjustStock}=useShop();
+  const {products,suppliers,categories,inventory,getStock,loadingData,dataError,stockSyncStatus,adjustStock}=useShop();
   const lossPending=useRef(null);
   const archiveKey=historyKey(session?.user?.id,profile?.shop_id);
   const [initialArchive]=useState(()=>{try{return loadHistory(window.localStorage,archiveKey);}catch{return null;}});
@@ -165,7 +168,7 @@ function SakshWorkspace({active,onCounterState}){
   const menuRef=useRef(null);
   const home=thread.view==="home";
   const emptyHome=home&&!thread.turns.length&&!thread.pending;
-  const openWorkspace=view=>{if(view==="purchaseSheet"||view==="receive stock"){openPurchase(thread.id);if(liveSession.current?.id===thread.id)liveSession.current.purchaseTarget=true;}else{if(liveSession.current?.id===thread.id)liveSession.current.purchaseTarget=false;patch(thread.id,{view,lowOnly:false,stockFilter:""});}setMenu(null);setMenuSearch("");};
+  const openWorkspace=view=>{if(liveSession.current?.id===thread.id)liveSession.current.productTarget=false;if(view==="productSheet"){openProducts(thread.id);if(liveSession.current?.id===thread.id)liveSession.current.productTarget=true;}else if(view==="purchaseSheet"||view==="receive stock"){openPurchase(thread.id);if(liveSession.current?.id===thread.id)liveSession.current.purchaseTarget=true;}else{if(liveSession.current?.id===thread.id)liveSession.current.purchaseTarget=false;patch(thread.id,{view,lowOnly:false,stockFilter:""});}setMenu(null);setMenuSearch("");};
   const reportCounterState=useRef(onCounterState);reportCounterState.current=onCounterState;
   const counterStateHandler=useRef(value=>{setCounterHasWork(value);reportCounterState.current?.(value);}).current;
   useEffect(()=>{const el=logRef.current;if(el)el.scrollTop=el.scrollHeight;},[thread.id,thread.turns.length,thread.turns.at(-1)?.message,thread.pending]);
@@ -215,7 +218,8 @@ function SakshWorkspace({active,onCounterState}){
       if(!wake.command){setVoiceNotice("Listening. Say your command.");return true;}
       text=wake.command;
     }else text=raw;
-    if(capturePurchase(id,text)){sessionState.until=renewLiveVoiceDeadline(sessionState,Date.now());setVoiceNotice("Purchase draft updated locally. Continue speaking or edit the sheet.");return true;}
+    if(captureProducts(id,text)){sessionState.until=renewLiveVoiceDeadline(sessionState,Date.now());setVoiceNotice("Product draft updated locally. Continue speaking or edit the sheet.");return true;}
+    if(capturePurchase(id,text)){sessionState.productTarget=false;sessionState.until=renewLiveVoiceDeadline(sessionState,Date.now());setVoiceNotice("Purchase draft updated locally. Continue speaking or edit the sheet.");return true;}
     const state=liveBillsRef.current[id]||emptyLiveBill();
     const hasDraft=state.rows.length>0||state.status==="clarify";
     if(!spoken&&!isLiveBillInstruction(text,hasDraft))return false;
@@ -279,7 +283,11 @@ function SakshWorkspace({active,onCounterState}){
   voiceSettings.current={language,speechEnabled};
   const supported=Boolean(window.SpeechRecognition||window.webkitSpeechRecognition);
   const patch=(id,value)=>setThreads(old=>patchThread(old,id,value));
-  function openPurchase(id){if(!recoveryReady){setRecoveryNotice("Checking saved purchase drafts. Try again when ready.");return;}const draftId=crypto.randomUUID();patch(id,t=>({view:t.receivingPayload?"purchaseReview":"purchaseSheet",purchaseSheet:!t.purchaseSheet||t.purchaseSheet.status==="complete"?newWorkspace("receiveStock",draftId):t.purchaseSheet}));}
+  function openProducts(id,reset=false){const draft=newProductWorkspace(crypto.randomUUID(),crypto.randomUUID());if(liveSession.current?.id===id){liveSession.current.productTarget=true;liveSession.current.purchaseTarget=false;}patch(id,t=>({view:"productSheet",productSheet:reset||!t.productSheet?draft:t.productSheet}));}
+  function changeProducts(id,fn,action){patch(id,t=>{const d=t.productSheet;if(!d||d.status!=="editing")return {};if(action==="undo")return {productSheet:undoWorkspace(d)};if(action==="acknowledge")return {productSheet:acknowledgeProductInstruction(d)};if(action==="select")return {productSheet:{...d,selected:fn}};return {productSheet:updateProductRows(d,fn)};});}
+  function flagProductSpeech(id,message){patch(id,t=>t.productSheet?.status==="editing"?{productSheet:flagProductInstruction(t.productSheet,message)}:{});}
+  function captureProducts(id,raw){const t=threadsRef.current.find(t=>t.id===id),live=liveSession.current?.id===id?liveSession.current:null;if(isProductStart(raw)){openProducts(id);append(id,"You",String(raw).slice(0,500));say(id,"Product entry sheet ready. Tell me the name, size, barcode, category and prices. You can continue speaking or edit the cells. Stock is received separately.");return true;}if(isPurchaseStart(raw)){if(live)live.productTarget=false;return false;}if(!live?.productTarget&&t?.view!=="productSheet")return false;if(t?.productSheet&&t.productSheet.status!=="editing"){say(id,"This product draft is no longer editable. Check Product Master and start a new draft.");return true;}const ids=Array.from({length:201},()=>crypto.randomUUID());patch(id,current=>{let i=0;return current.productSheet?.status==="editing"?{productSheet:applyProductText(current.productSheet,raw,categories||[],()=>ids[i++])}:{};});return true;}
+  function openPurchase(id){if(liveSession.current?.id===id)liveSession.current.productTarget=false;if(!recoveryReady){setRecoveryNotice("Checking saved purchase drafts. Try again when ready.");return;}const draftId=crypto.randomUUID();patch(id,t=>({view:t.receivingPayload?"purchaseReview":"purchaseSheet",purchaseSheet:!t.purchaseSheet||t.purchaseSheet.status==="complete"?newWorkspace("receiveStock",draftId):t.purchaseSheet}));}
   function changePurchase(id,fn){patch(id,t=>t.purchaseSheet?.status==="editing"?{purchaseSheet:fn(t.purchaseSheet)}:{});}
   function capturePurchase(id,raw){if(!recoveryReady&&isPurchaseStart(raw)){say(id,"Checking saved purchase drafts. Please repeat the purchase request when recovery is ready.");return true;}const t=threadsRef.current.find(t=>t.id===id);const live=liveSession.current?.id===id?liveSession.current:null;if(isPurchaseStart(raw)){if(live)live.purchaseTarget=true;openPurchase(id);append(id,"You",String(raw).slice(0,500));say(id,t?.receivingPayload?"Your existing purchase review is open.":"Purchase sheet ready. Tell me the supplier, invoice number, date and products. You can keep speaking or edit any cell.");return true;}if(t?.view==="purchaseReview"&&t.receivingPayload){if(!/^(?:show|open)\s+/i.test(String(raw)))say(id,"Your purchase is in final review. Edit the receiving form directly or open another conversation.");else return false;return true;}if(!live?.purchaseTarget&&(t?.view!=="purchaseSheet"||t.purchaseSheet?.status!=="editing"))return false;const ids=Array.from({length:201},()=>crypto.randomUUID());changePurchase(id,d=>{let i=0;return applyPurchaseText(d,raw,products,()=>ids[i++]);});return true;}
   function discardPurchase(id){if(!window.confirm("Discard this unfinished purchase sheet? No stock has been received."))return;stopVoice();patch(id,t=>t.purchaseSheet?.status==="editing"?{purchaseSheet:null,view:"home"}:{});}
@@ -578,6 +586,7 @@ function SakshWorkspace({active,onCounterState}){
   function submit(raw,id=activeRef.current,{internal=false}={}){
     if(!visibleRef.current)return;
     if(!internal&&liveSession.current?.id===id&&acceptLiveBillInput(id,raw,{spoken:false})){patch(id,{draft:""});return;}
+    if(captureProducts(id,raw)){patch(id,{draft:""});return;}
     if(capturePurchase(id,raw)){patch(id,{draft:""});return;}
     const original=tidy(raw).replace(/^hey\s+saksh[,! ]*/i,"").trim();if(!original)return;
     if(!internal){patch(id,{draft:""});append(id,"You",original);}
@@ -700,6 +709,7 @@ function SakshWorkspace({active,onCounterState}){
       else void aiDraft(id,text);
       return;
     }
+    if(threadsRef.current.find(t=>t.id===id)?.view==="productSheet"){captureProducts(id,text);return;}
     if(threadsRef.current.find(t=>t.id===id)?.view==="purchaseSheet"){capturePurchase(id,text);return;}
     say(id,"Correction received as a new user message. No stock, payment or completed transaction has been changed.");
   }
@@ -708,7 +718,8 @@ function SakshWorkspace({active,onCounterState}){
     if(!keepSession){
       if(liveSession.current&&liveSpeechBusy.current){
         const id=liveSession.current.id;
-        if(liveSession.current.purchaseTarget||threadsRef.current.find(t=>t.id===id)?.view==="purchaseSheet")changePurchase(id,d=>flagPurchaseInstruction(d,"Listening stopped during speech. Repeat your correction or verify the sheet."));
+        if(liveSession.current.productTarget||threadsRef.current.find(t=>t.id===id)?.view==="productSheet")flagProductSpeech(id,"Listening stopped during speech. Repeat or verify the product correction.");
+        else if(liveSession.current.purchaseTarget||threadsRef.current.find(t=>t.id===id)?.view==="purchaseSheet")changePurchase(id,d=>flagPurchaseInstruction(d,"Listening stopped during speech. Repeat your correction or verify the sheet."));
         else{const old=liveBillsRef.current[id]||emptyLiveBill();saveLiveBill(id,{...old,revision:old.revision+1,status:"clarify",notice:"Listening stopped during speech. Repeat your correction before review."});}
       }
       liveSession.current=null;liveSpeechBusy.current=false;setLiveBilling(false);voiceSessionUntil.current=0;wakeRequired.current=true;setVoiceSession(false);interruptSpeech();}
@@ -758,7 +769,7 @@ function SakshWorkspace({active,onCounterState}){
       if(!current())return;
       const wasIncomplete=liveSpeechBusy.current;
       recognition.current=null;releaseRecognitionAudio(r);setListening(false);liveSpeechBusy.current=false;setInterim("");
-      if(wasIncomplete){if(sessionState.purchaseTarget||threadsRef.current.find(t=>t.id===sessionState.id)?.view==="purchaseSheet")changePurchase(sessionState.id,d=>flagPurchaseInstruction(d,"Incomplete speech. Repeat your correction or verify the sheet."));else{const old=liveBillsRef.current[sessionState.id]||emptyLiveBill();saveLiveBill(sessionState.id,{...old,revision:old.revision+1,status:"clarify",notice:"Incomplete speech. Repeat your correction."});}}
+      if(wasIncomplete){if(sessionState.productTarget||threadsRef.current.find(t=>t.id===sessionState.id)?.view==="productSheet")flagProductSpeech(sessionState.id,"Incomplete speech. Repeat or verify the product correction.");else if(sessionState.purchaseTarget||threadsRef.current.find(t=>t.id===sessionState.id)?.view==="purchaseSheet")changePurchase(sessionState.id,d=>flagPurchaseInstruction(d,"Incomplete speech. Repeat your correction or verify the sheet."));else{const old=liveBillsRef.current[sessionState.id]||emptyLiveBill();saveLiveBill(sessionState.id,{...old,revision:old.revision+1,status:"clarify",notice:"Incomplete speech. Repeat your correction."});}}
       setVoiceMode("checking");
       clearTimeout(voiceTimer.current);voiceTimer.current=setTimeout(()=>{if(valid())void startLiveRecognition(sessionState);},400);
     };
@@ -769,7 +780,7 @@ function SakshWorkspace({active,onCounterState}){
     if(packInstalling||!visibleRef.current||document.hidden)return;
     stopVoice();setSpeechEnabled(false);window.speechSynthesis?.cancel();
     const id=activeRef.current,now=Date.now();
-    const sessionState={id,language:voiceSettings.current.language,awaitWake,until:now+300000,hardUntil:now+1800000,purchaseTarget:threadsRef.current.find(t=>t.id===id)?.view==="purchaseSheet"};
+    const sessionState={id,language:voiceSettings.current.language,awaitWake,until:now+300000,hardUntil:now+1800000,purchaseTarget:threadsRef.current.find(t=>t.id===id)?.view==="purchaseSheet",productTarget:threadsRef.current.find(t=>t.id===id)?.view==="productSheet"};
     liveSession.current=sessionState;setLiveBilling(true);
     if(!liveBillsRef.current[id])saveLiveBill(id,emptyLiveBill());
     setVoiceNotice(awaitWake?"Waiting locally for Hey Saksh.":"Listening silently. Say a bill and correct it naturally.");
@@ -1087,6 +1098,7 @@ function SakshWorkspace({active,onCounterState}){
       <p>For stock loss, type “broken: 2 x exact product name”. Supplier arrivals must use Receive Stock in the normal app.</p>
     </section>}
     {active&&recoveryNotice&&["purchaseSheet","purchaseReview"].includes(thread.view)&&<small role="status" className="saksh-privacy-note">{recoveryNotice}</small>}
+    {threads.filter(t=>t.productSheet).map(t=><div key={t.productSheet.id} hidden={!active||thread.id!==t.id||thread.view!=="productSheet"}><Suspense fallback={<p>Loading product entry…</p>}><ProductEntry sakshDraft={t.productSheet} sakshActive={active&&thread.id===t.id&&thread.view==="productSheet"} sakshVoiceBusy={Boolean(interim)||liveSpeechBusy.current} onSakshChange={(fn,action)=>changeProducts(t.id,fn,action)} onSakshStatus={status=>{stopVoice();patch(t.id,x=>({productSheet:{...x.productSheet,status}}));}} onSakshNew={()=>openProducts(t.id,true)} onSakshReceive={()=>{stopVoice();openPurchase(t.id);}}/></Suspense></div>)}
     {active&&thread.view==="purchaseSheet"&&thread.purchaseSheet&&<SakshPurchaseWorkspace key={thread.id} draft={thread.purchaseSheet} products={products} suppliers={suppliers||[]} voiceBusy={liveSpeechBusy.current} catalogueUnavailable={loadingData||Boolean(dataError)} onChange={fn=>changePurchase(thread.id,fn)} onDiscard={()=>discardPurchase(thread.id)} onReview={(payload,rev)=>reviewPurchase(thread.id,payload,rev)}/>}
     {threads.filter(t=>t.receivingPayload).map(t=><div key={t.receivingPayload.receiveKey} hidden={!active||thread.id!==t.id||thread.view!=="purchaseReview"}><Suspense fallback={<p>Loading purchase review…</p>}><PurchaseReceiving sakshDraft={t.receivingPayload} sakshRecoveryKey={reviewRecoveryKey(recoveryKey,t.purchaseSheet?.id)} sakshRestored={Boolean(t.receivingRestored)} sakshActive={active&&thread.id===t.id&&thread.view==="purchaseReview"} onSakshReceived={receipt=>purchaseFinished(t.id,receipt)}/></Suspense></div>)}
     {active&&thread.view==="purchasing"&&<PurchasePlanner key={thread.id} sakshDraft={thread.purchaseImport||null}/> }

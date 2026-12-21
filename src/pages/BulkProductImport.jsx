@@ -4,6 +4,8 @@ import { supabase } from "../lib/supabase";
 import { useShop } from "../context/ShopContext";
 import { useScanner } from "../context/ScannerContext";
 import { inferBrandFromProductName, inferCategoryId } from "../lib/productInference";
+import {newProductRow,productDraftIssues,pasteProductRows,acknowledgeProductInstruction} from "../lib/sakshProductWorkspace.mjs";
+import {undoWorkspace} from "../lib/sakshWorkspace.mjs";
 import { OPTIONAL_COLUMNS, COLUMN_KEY, readColumns, inspectBulkRows } from "../lib/bulkProductEntry.js";
 
 const OCR_REVIEW_KEY = "wineshop_ocr_review_state";
@@ -80,25 +82,31 @@ function rowsFromOcrReview(categories = []) {
     .filter((row) => row && row.productName);
 }
 
-export default function BulkProductImport() {
+export default function BulkProductImport({sakshDraft=null,sakshActive=true,sakshVoiceBusy=false,onSakshChange=null,onSakshStatus=null,onSakshNew=null,onSakshReceive=null}={}) {
   const { categories, products, refreshAll } = useShop();
   const { lastScan, successBeep } = useScanner();
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const barcodeTargetRow = useRef(null);
 
-  const [rows, setRows] = useState([blankRow()]);
+  const [localRows, setLocalRows] = useState([blankRow()]);
+  const rows=sakshDraft?sakshDraft.rows:localRows;
+  const setRows=updater=>sakshDraft?onSakshChange?.(updater):setLocalRows(updater);
+  const [paste,setPaste]=useState("");
+  const [pasteOpen,setPasteOpen]=useState(false);
+  const submitLock=useRef(false);
+  const editable=!sakshDraft||(sakshActive&&sakshDraft.status==="editing");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [results, setResults] = useState([]);
-  const [visibleColumns, setVisibleColumns] = useState(() => readColumns(window.localStorage));
+  const [visibleColumns, setVisibleColumns] = useState(() => sakshDraft?OPTIONAL_COLUMNS.map(([key])=>key):readColumns(window.localStorage));
   const [freshProducts, setFreshProducts] = useState(null);
   const rowChecks = useMemo(() => inspectBulkRows(rows, freshProducts ?? (Array.isArray(products) ? products : [])), [rows, freshProducts, products]);
   const checkByIndex = new Map(rowChecks.map(check => [check.index, check]));
   const show = key => visibleColumns.includes(key);
   useEffect(() => { try { window.localStorage.setItem(COLUMN_KEY, JSON.stringify(visibleColumns)); } catch { /* optional */ } }, [visibleColumns]);
 
-  const fromOcr = params.get("ocr") === "1";
+  const fromOcr = !sakshDraft&&params.get("ocr") === "1";
 
   const activeCategories = useMemo(
     () => (categories || []).filter((item) => item.active !== false),
@@ -106,7 +114,7 @@ export default function BulkProductImport() {
   );
 
   useEffect(() => {
-    if (!lastScan?.barcode || barcodeTargetRow.current == null) return;
+    if (!editable || !lastScan?.barcode || barcodeTargetRow.current == null) return;
     const rowIndex = Number(barcodeTargetRow.current);
     setRows((current) =>
       current.map((row, index) =>
@@ -143,7 +151,7 @@ export default function BulkProductImport() {
     setRows((current) =>
       current.map((row, rowIndex) => {
         if (rowIndex !== index) return row;
-        if (field === "mrp") {
+        if (!sakshDraft && field === "mrp") {
           const previousMrp = Number(row.mrp || 0);
           const previousDefault = previousMrp > 0 ? Number((previousMrp + 15).toFixed(2)) : 0;
           const currentSelling = Number(row.sellingPrice || 0);
@@ -166,14 +174,19 @@ export default function BulkProductImport() {
   }
 
   function addRow() {
-    setRows((current) => [...current, blankRow()]);
+    setRows((current) => current.length>=200&&sakshDraft?current:[...current, sakshDraft?newProductRow(crypto.randomUUID()):blankRow()]);
   }
 
   function removeRow(index) {
     setRows((current) => current.filter((_, rowIndex) => rowIndex !== index));
   }
 
+  const issues=sakshDraft?productDraftIssues(sakshDraft,freshProducts??products??[],activeCategories):[];
   async function createProducts() {
+    if(submitLock.current||!editable||sakshDraft&&(sakshVoiceBusy||issues.length))return;
+    if(sakshDraft&&!window.confirm("Create the reviewed new catalogue products? No inventory will be increased."))return;
+    submitLock.current=true;let attempted=false;
+    if(sakshDraft)onSakshStatus?.("saving");
     setBusy(true);
     setMessage("");
     setResults([]);
@@ -218,6 +231,8 @@ export default function BulkProductImport() {
         );
       }
 
+      if(sakshDraft){const freshIssues=productDraftIssues(sakshDraft,latest,activeCategories);if(freshIssues.length)throw new Error(freshIssues.join(" "));}
+      attempted=true;
       const { data, error } = await supabase.rpc("bulk_create_products", {
         p_items: payload,
       });
@@ -288,15 +303,17 @@ export default function BulkProductImport() {
     } catch (error) {
       setMessage(error?.message || String(error));
     } finally {
+      submitLock.current=false;
+      if(sakshDraft)onSakshStatus?.(attempted?"submitted":"editing");
       setBusy(false);
     }
   }
 
   return (
-    <div>
+    <div aria-label={sakshDraft?"Product entry sheet":undefined}>
       <div className="page-heading">
         <div>
-          <h2>Bulk Product Import</h2>
+          <h2>{sakshDraft?"Add products":"Bulk Product Import"}</h2>
           <p>
             Manual / Invoice OCR catalogue onboarding. Barcode is optional here
             only; SKU is generated automatically.
@@ -312,15 +329,18 @@ export default function BulkProductImport() {
               Back to Invoice OCR
             </button>
           ) : null}
-          <button type="button" className="secondary-button" onClick={addRow}>
+          <button type="button" className="secondary-button" onClick={addRow} disabled={!editable||busy||Boolean(sakshDraft&&rows.length>=200)}>
             + Add Row
           </button>
+          {sakshDraft&&<><button type="button" className="secondary-button" disabled={!editable||!sakshDraft.undo.length||busy} onClick={()=>onSakshChange?.(null,"undo")}>Undo</button><button type="button" className="secondary-button" disabled={!editable||busy} onClick={()=>setPasteOpen(v=>!v)}>Paste Excel rows</button>{sakshDraft.status==="submitted"&&<button type="button" className="secondary-button" onClick={onSakshNew}>New product draft</button>}</>}
         </div>
       </div>
+      {sakshDraft&&<><p role="status">{sakshDraft.notice} · Revision {sakshDraft.revision}</p>{sakshDraft.unresolved&&editable&&<button type="button" className="secondary-button" disabled={sakshVoiceBusy} onClick={()=>onSakshChange?.(null,"acknowledge")}>I checked the unclear instruction</button>}{sakshDraft.status==="submitted"&&<p>Submission attempted. Review Product Master and results before creating any further rows. Do not repeat uncertain submissions.</p>}{pasteOpen&&editable&&<div className="panel"><label>Paste tab-separated columns: Name, Size ml, Units/case, Purchase price, MRP, Selling price, Barcode, Brand, Category, ABV (last four optional)<textarea aria-label="Paste product rows" rows={4} value={paste} onChange={e=>setPaste(e.target.value)}/></label><button type="button" className="secondary-button" disabled={busy} onClick={()=>{const imported=pasteProductRows(paste,activeCategories,()=>crypto.randomUUID());if(!imported||rows.filter(r=>r.productName||r.barcode||r.sizeMl).length+imported.length>200){setMessage("Invalid paste or row limit exceeded. No changes made.");return;}setRows(old=>[...old.filter(r=>inspectBulkRows([r],[]).length),...imported]);setPaste("");setPasteOpen(false);}}>Import rows</button></div>}</>}
 
       {message ? <div className="purchase-message">{message}</div> : null}
 
       <section className="panel">
+        <fieldset disabled={!editable||busy} style={{border:0,padding:0,minWidth:0,margin:0}}>
         <p className="muted-text">
           Product creation does not receive stock. Physical quantity is posted
           only through Receive Stock after invoice review. OCR rows also suggest Brand from the first product-name word, MRP from the invoice MRP column when detected, and Category when a matching active category can be inferred. Review suggestions before creating.
@@ -337,7 +357,7 @@ export default function BulkProductImport() {
               <button type="button" className="secondary-button" onClick={()=>setVisibleColumns(OPTIONAL_COLUMNS.map(([key])=>key))}>Show all</button>
             </div>
           </details>
-          <Link className="secondary-button" to="/purchasing/receive">Receive Stock (existing products)</Link>
+          {sakshDraft?<button type="button" className="secondary-button" onClick={onSakshReceive}>Receive Stock (existing products)</button>:<Link className="secondary-button" to="/purchasing/receive">Receive Stock (existing products)</Link>}
         </div>
         <p className="muted-text">Barcode and product identity are checked against Product Master before creation. Existing products are never recreated or stocked from this page. Blank rows are ignored.</p>
         <div className="data-table-wrapper">
@@ -363,12 +383,12 @@ export default function BulkProductImport() {
             </thead>
             <tbody>
               {rows.map((row, index) => (
-                <tr key={`${row.source}-${row.ocrLineIndex ?? index}-${index}`}>
-                  <td>{index + 1}</td>
+                <tr key={row.id||`${row.source}-${row.ocrLineIndex ?? index}-${index}`}>
+                  <td>{sakshDraft?<button type="button" className="secondary-button" aria-label={"Select product row "+(index+1)} aria-pressed={sakshDraft.selected===row.id} onClick={()=>onSakshChange?.(row.id,"select")}>{index+1}</button>:index+1}</td>
                   {show("source") ? <td>{row.source}</td> : null}
                   <td>
                     <input
-                      value={row.barcode}
+                      aria-label={"Product row "+(index+1)+" Barcode"} value={row.barcode}
                       placeholder="Scan or type"
                       data-scanner-capture="barcode"
                       onFocus={() => {
@@ -386,7 +406,7 @@ export default function BulkProductImport() {
                   </td>
                   <td>
                     <input
-                      value={row.productName}
+                      aria-label={"Product row "+(index+1)+" Product name"} value={row.productName}
                       onChange={(event) =>
                         updateRow(index, "productName", event.target.value)
                       }
@@ -394,7 +414,7 @@ export default function BulkProductImport() {
                   </td>
                   {show("brand") ? <td>
                     <input
-                      value={row.brand}
+                      aria-label={"Product row "+(index+1)+" Brand"} value={row.brand}
                       onChange={(event) =>
                         updateRow(index, "brand", event.target.value)
                       }
@@ -402,7 +422,7 @@ export default function BulkProductImport() {
                   </td> : null}
                   {show("category") ? <td>
                     <select
-                      value={row.categoryId}
+                      aria-label={"Product row "+(index+1)+" Category"} value={row.categoryId}
                       onChange={(event) =>
                         updateRow(index, "categoryId", event.target.value)
                       }
@@ -420,7 +440,7 @@ export default function BulkProductImport() {
                       type="number"
                       min="1"
                       step="1"
-                      value={row.sizeMl}
+                      aria-label={"Product row "+(index+1)+" Size ml"} value={row.sizeMl}
                       onChange={(event) =>
                         updateRow(index, "sizeMl", event.target.value)
                       }
@@ -431,7 +451,7 @@ export default function BulkProductImport() {
                       type="number"
                       min="0"
                       step="0.1"
-                      value={row.alcoholPercentage}
+                      aria-label={"Product row "+(index+1)+" ABV"} value={row.alcoholPercentage}
                       onChange={(event) =>
                         updateRow(index, "alcoholPercentage", event.target.value)
                       }
@@ -442,7 +462,7 @@ export default function BulkProductImport() {
                       type="number"
                       min="0"
                       step="0.000001"
-                      value={row.purchasePrice}
+                      aria-label={"Product row "+(index+1)+" Purchase price"} value={row.purchasePrice}
                       onChange={(event) =>
                         updateRow(index, "purchasePrice", event.target.value)
                       }
@@ -453,7 +473,7 @@ export default function BulkProductImport() {
                       type="number"
                       min="0"
                       step="0.01"
-                      value={row.mrp}
+                      aria-label={"Product row "+(index+1)+" MRP"} value={row.mrp}
                       onChange={(event) =>
                         updateRow(index, "mrp", event.target.value)
                       }
@@ -464,7 +484,7 @@ export default function BulkProductImport() {
                       type="number"
                       min="0"
                       step="0.01"
-                      value={row.sellingPrice}
+                      aria-label={"Product row "+(index+1)+" Selling price"} value={row.sellingPrice}
                       onChange={(event) =>
                         updateRow(index, "sellingPrice", event.target.value)
                       }
@@ -475,7 +495,7 @@ export default function BulkProductImport() {
                       type="number"
                       min="0"
                       step="1"
-                      value={row.minimumStock}
+                      aria-label={"Product row "+(index+1)+" Minimum stock"} value={row.minimumStock}
                       onChange={(event) =>
                         updateRow(index, "minimumStock", event.target.value)
                       }
@@ -486,7 +506,7 @@ export default function BulkProductImport() {
                       type="number"
                       min="1"
                       step="1"
-                      value={row.unitsPerCase}
+                      aria-label={"Product row "+(index+1)+" Units per case"} value={row.unitsPerCase}
                       onChange={(event) =>
                         updateRow(index, "unitsPerCase", event.target.value)
                       }
@@ -519,7 +539,7 @@ export default function BulkProductImport() {
             type="button"
             className="primary-button"
             onClick={createProducts}
-            disabled={busy || !rowChecks.length}
+            disabled={busy || !rowChecks.length || Boolean(sakshDraft&&(issues.length||sakshVoiceBusy||!editable))}
           >
             {busy
               ? "Creating..."
@@ -527,6 +547,8 @@ export default function BulkProductImport() {
           </button>
         </div>
 
+        </fieldset>
+        {sakshDraft&&issues.length>0&&editable&&<details open><summary>{issues.length} required checks</summary><p>{issues.slice(0,10).join(" · ")}{issues.length>10?" · and "+(issues.length-10)+" more":""}</p></details>}
         {results.length ? (
           <div style={{ marginTop: 16 }}>
             <h3>Bulk Import Result</h3>

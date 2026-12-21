@@ -401,6 +401,26 @@ test('synthetic browser: reviewed purchase draft restores safely after refresh',
  expect(aiRequests).toHaveLength(0);expect(errors).toEqual([]);
  expect(mutations.filter(x=>/receive_stock|purchase_receive|complete_sale|adjust_stock/i.test(x))).toEqual([]);
 });
+test('synthetic browser: add products opens editable Product Master sheet without AI or writes',async({page})=>{
+ const {mutations,errors,aiRequests}=await setup(page);
+ await send(page,'lets add products');
+ const sheet=page.getByLabel('Product entry sheet',{exact:true});
+ await expect(sheet.getByRole('heading',{name:'Add products',exact:true})).toBeVisible();
+ await send(page,'add product: Synthetic New; size: 650; purchase price: 100; MRP: 150; selling price: 145');
+ await expect(sheet.getByLabel('Product row 1 Product name',{exact:true})).toHaveValue('Synthetic New');
+ await expect(sheet.getByLabel('Product row 1 Size ml',{exact:true})).toHaveValue('650');
+ await send(page,'no, selling price is 146');
+ await expect(sheet.getByLabel('Product row 1 Selling price',{exact:true})).toHaveValue('146');
+ await send(page,'add product: Synthetic Bottle A; size: 650; purchase price: 100; MRP: 150; selling price: 145');
+ await expect(sheet.getByText('Existing product',{exact:true})).toBeVisible();
+ await expect(sheet.getByRole('button',{name:'Check & Create 2 Products',exact:true})).toBeDisabled();
+ await page.getByRole('button',{name:'+ New conversation',exact:true}).click();
+ await expect(sheet).not.toBeVisible();
+ await page.getByRole('button',{name:'Counter',exact:true}).click();
+ await expect(sheet.getByLabel('Product row 1 Selling price',{exact:true})).toHaveValue('146');
+ expect(aiRequests).toHaveLength(0);expect(errors).toEqual([]);
+ expect(mutations.filter(x=>/bulk_create_products|create_new_product|receive_stock|adjust_stock/i.test(x))).toEqual([]);
+});
 test('real DEV: one synthetic AI inference using dedicated test credentials',async({page})=>{
  const email=process.env.DEV_E2E_EMAIL,password=process.env.DEV_E2E_PASSWORD;
  test.skip(!email||!password,'Dedicated DEV test account secrets are missing.');
