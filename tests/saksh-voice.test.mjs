@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {extractWakePhrase,voiceFinal} from '../src/lib/sakshVoice.mjs';
+import {extractWakePhrase,voiceFinal,canAutoSubmitVoice,joinVoiceSegments,isVoiceInterrupt,voiceHelpQuery,canMonitorInterruption} from '../src/lib/sakshVoice.mjs';
 test('wake detection recognizes bounded English and Devanagari phrases',()=>{
   assert.deepEqual(extractWakePhrase('Hey Saksh, show dashboard'),{detected:true,command:'show dashboard'});
   assert.deepEqual(extractWakePhrase('हे साक्ष डॅशबोर्ड दाखवा'),{detected:true,command:'डॅशबोर्ड दाखवा'});
@@ -16,4 +16,28 @@ test('standby ignores unrelated conversation, wake opens command review',()=>{
 test('combined wake and command and push-to-talk require review',()=>{
   assert.deepEqual(voiceFinal('standby','Hey Saksh start billing'),{state:'review',command:'start billing'});
   assert.deepEqual(voiceFinal('push','confirm payment'),{state:'review',command:'confirm payment'});
+});
+
+test('hands-free allowlist never submits mutations, AI or compound commands',()=>{
+  for(const value of ['show dashboard','show inventory','open profit','show low stock','डॅशबोर्ड दाखवा'])assert.equal(canAutoSubmitVoice(value),true,value);
+  for(const value of ['show inventory and add a bottle','cash','add bottle','confirm payment','AI: show inventory','broken: 2 x Product','send telegram','prepare bill: 2 x Product','show billing','open receive stock'])assert.equal(canAutoSubmitVoice(value),false,value);
+});
+test('final and interim voice segments are joined and bounded',()=>{
+  assert.equal(joinVoiceSegments([' show','inventory ',' today']),'show inventory today');
+  assert.equal(joinVoiceSegments(['x'.repeat(600)]).length,500);
+});
+
+test('spoken interruption requires an explicit wake phrase and never matches transaction instructions',()=>{
+  for(const value of ['Hey Saksh, stop','Hey Saksh stop speaking','हे साक्ष थांबा','हे साक्ष रुको'])assert.equal(isVoiceInterrupt(value),true,value);
+  for(const value of ['stop','stop billing','hey saksh stop payment','hey saksh add a bottle','hey saksh stop and send message','stop speaking hey saksh'])assert.equal(isVoiceInterrupt(value),false,value);
+});
+test('spoken help routing is explicit, bounded and not a transaction command',()=>{
+  for(const value of ['how do I receive stock','how to print a receipt','AI help: inventory','help me with billing'])assert.ok(voiceHelpQuery(value),value);
+  for(const value of ['add two bottles','confirm payment','send telegram','show inventory','how to '+'x'.repeat(501)])assert.equal(voiceHelpQuery(value),null,value);
+});
+test('interruption monitor requires local opt-in and exclusive microphone ownership',()=>{
+  const ready={enabled:true,visible:true,expired:false,speaking:true,recognizing:false,checking:false,localAvailable:true,blocked:false};
+  assert.equal(canMonitorInterruption(ready),true);
+  for(const key of ['enabled','visible','speaking','localAvailable'])assert.equal(canMonitorInterruption({...ready,[key]:false}),false,key);
+  for(const key of ['expired','recognizing','checking','blocked'])assert.equal(canMonitorInterruption({...ready,[key]:true}),false,key);
 });

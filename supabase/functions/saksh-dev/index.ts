@@ -1,3 +1,4 @@
+import {providerTextDeltas} from "./voiceStream.mjs";
 import {validateIntentReply} from "./intent.mjs";
 // DEV-only SAKSH read-only milestone. Production modules copied from main unchanged.
 // No service-role credentials, no production access, no paid fallback.
@@ -1142,6 +1143,69 @@ async function interpretCommand(router,question){
   if(!intent)throw err(503,"Unapproved command proposal.");
   return intent;
 }
+
+// Streaming help is limited to verified static app documentation. Raw user
+// questions, identifiers, financial data and database tools never go upstream.
+async function openHelpStream(configs,messages,signal){
+  let limited=false;
+  for(const config of configs.filter(c=>c.name==="groq"||c.name==="cloudflare")){
+    if(signal.aborted)throw err(503,"Request cancelled.");
+    if((providerCooldown.get(config.name)||0)>Date.now()){limited=true;continue;}
+    const payload={model:config.model,messages,stream:true,max_completion_tokens:900,temperature:0.2,...(config.name==="groq"?{reasoning_effort:"low"}:{})};
+    let upstream;
+    try{upstream=await fetch(config.url,{method:"POST",headers:{Authorization:"Bearer "+config.key,"Content-Type":"application/json"},body:JSON.stringify(payload),redirect:"error",signal:AbortSignal.any([signal,AbortSignal.timeout(25000)])});}
+    catch{if(signal.aborted)throw err(503,"Request cancelled.");continue;}
+    if(upstream.status===429||upstream.status===402){
+      const retry=upstream.headers.get("Retry-After");
+      const ms=retry&&Number.isFinite(Number(retry))?Number(retry)*1000:retry?Date.parse(retry)-Date.now():60000;
+      providerCooldown.set(config.name,Date.now()+Math.max(1000,Number.isFinite(ms)?ms:60000));limited=true;
+      await upstream.body?.cancel().catch(()=>{});continue;
+    }
+    if(upstream.status>=500){await upstream.body?.cancel().catch(()=>{});continue;}
+    if(!upstream.ok){await upstream.body?.cancel().catch(()=>{});throw err(503,"Streaming provider rejected request.");}
+    if(!upstream.body||!upstream.headers.get("Content-Type")?.includes("text/event-stream")){
+      await upstream.body?.cancel().catch(()=>{});throw err(503,"Streaming provider unavailable.");
+    }
+    return {body:upstream.body,provider:config.name};
+  }
+  throw err(limited?429:503,limited?"Available streaming provider quota exhausted.":"No streaming provider available.");
+}
+async function voiceHelpResponse(req,body,input,log){
+  if(body.scope!=="SHOP")throw err(400,"Voice help requires one shop.");
+  const knowledge=searchAppKnowledge(body.message);
+  const language=({"en-IN":"English","hi-IN":"Hindi","mr-IN":"Marathi"})[input.language]||"English";
+  const cancel=new AbortController();
+  const signal=AbortSignal.any([req.signal,cancel.signal]);
+  const encoder=new TextEncoder();
+  const upstream=knowledge.found?await openHelpStream(providerConfigs(k=>Deno.env.get(k)),[
+    {role:"system",content:"Summarize the supplied static WineShopPOS app guidance in "+language+". Use short natural spoken sentences. Only describe documented app steps; never claim that you executed anything or know actual shop data. No tools, no fabricated facts, no financial or transaction instructions beyond the supplied guidance."},
+    {role:"user",content:JSON.stringify(knowledge.matches.slice(0,2).map(({title,area,summary,steps,cautions})=>({title,area,summary,steps,cautions})))}
+  ],signal):null;
+  const output=new ReadableStream({
+    async start(controller){
+      let length=0;
+      const emit=value=>controller.enqueue(encoder.encode(JSON.stringify(value)+"\n"));
+      try{
+        if(!upstream){emit({type:"delta",text:"I do not have verified app guidance for that request. Please name the screen or feature in English."});}
+        else for await(const text of providerTextDeltas(upstream.body)){
+          if(signal.aborted)throw Error("Cancelled");
+          length+=text.length;if(length>4000)throw Error("Reply limit exceeded");
+          emit({type:"delta",text});
+        }
+        if(upstream&&!length)throw Error("Empty response");
+        await log("SUCCEEDED").catch(()=>{});
+        emit({type:"done",provider:upstream?.provider||"local"});
+        controller.close();
+      }catch{
+        await log("FAILED").catch(()=>{});
+        if(!signal.aborted)try{emit({type:"error",message:"Voice help stream interrupted."});controller.close();}catch{}
+      }
+    },
+    cancel(){cancel.abort();}
+  });
+  return new Response(output,{headers:{...cors,"Content-Type":"application/x-ndjson; charset=utf-8","X-Content-Type-Options":"nosniff"}});
+}
+
 Deno.serve(async req=>{
   if(req.method==="OPTIONS")return new Response(null,{status:204,headers:cors});
   try{
@@ -1153,14 +1217,15 @@ Deno.serve(async req=>{
     if(Number(req.headers.get("Content-Length")||0)>16000)throw err(413,"Request too large.");
     const raw=await req.text();if(raw.length>16000)throw err(413,"Request too large.");
     let input;try{input=JSON.parse(raw);}catch{throw err(400,"Invalid request.");}
-    const smoke=input?.mode==="smoke",draft=input?.mode==="draft",intent=input?.mode==="intent";
-    if(!smoke&&!draft&&!intent&&Deno.env.get("SAKSH_DEV_ALLOW_BUSINESS_DATA")!=="true")throw err(503,"DEV business chat is disabled pending data review.");
+    const smoke=input?.mode==="smoke",draft=input?.mode==="draft",intent=input?.mode==="intent",voiceHelp=input?.mode==="voice_help";
+    if(!smoke&&!draft&&!intent&&!voiceHelp&&Deno.env.get("SAKSH_DEV_ALLOW_BUSINESS_DATA")!=="true")throw err(503,"DEV business chat is disabled pending data review.");
     const body=normalizeChatBody(smoke?{...input,message:"What are today's synthetic sales?",scope:"SHOP",history:[]}:input);
     const caller=await callerContext(config,authorization,body);
     const requestId=crypto.randomUUID();
-    const log=(status,tools=[])=>caller.rpc("ai_log_activity",{p_request_id:requestId,...caller.scope,p_question_category:smoke?"SAKSH_SMOKE":draft?"SAKSH_DRAFT":intent?"SAKSH_INTENT":classifyQuestion(tools),p_tools_called:tools,p_status:status,p_latency_ms:null});
+    const log=(status,tools=[])=>caller.rpc("ai_log_activity",{p_request_id:requestId,...caller.scope,p_question_category:smoke?"SAKSH_SMOKE":draft?"SAKSH_DRAFT":intent?"SAKSH_INTENT":voiceHelp?"SAKSH_VOICE_HELP":classifyQuestion(tools),p_tools_called:tools,p_status:status,p_latency_ms:null});
     await log("STARTED");
     try{
+      if(voiceHelp)return await voiceHelpResponse(req,body,input,log);
       const router=createProviderRouter(providerConfigs(k=>Deno.env.get(k),smoke));
       if(intent){
         if(body.scope!=="SHOP")throw err(400,"Interpretation requires one shop.");
