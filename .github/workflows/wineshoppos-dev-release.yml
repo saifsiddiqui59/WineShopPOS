@@ -22,7 +22,7 @@ jobs:
       VITE_SUPABASE_URL: https://juhcypzoacauzmtzqnwd.supabase.co
       SUPABASE_PROJECT_ID: juhcypzoacauzmtzqnwd
       VITE_SUPABASE_ANON_KEY: sb_publishable_DhG0QdJY7ffQHa8xJNia-g_0SxrFWgI
-      # DEV release includes conversation-first design and empty-chat acceptance coverage.
+      # DEV release fixes active chat alignment and natural-language local-first AI routing.
       VITE_SAKSH_ENABLED: 'true'
       VITE_AI_OWNER_ENABLED: 'false'
       VITE_AI_API_URL: ''
@@ -44,7 +44,7 @@ jobs:
           set -euo pipefail
           [[ "$GITHUB_REF" == refs/heads/dev ]]
           npm ci
-          node --test tests/saksh-threads.test.mjs tests/saksh-bill-draft.test.mjs tests/saksh-voice.test.mjs tests/saksh-operations.test.mjs tests/saksh-purchase.test.mjs tests/saksh-history.test.mjs tests/saksh-finance.test.mjs tests/saksh-intent.test.mjs tests/saksh-local-media.test.mjs
+          node --test tests/saksh-threads.test.mjs tests/saksh-bill-draft.test.mjs tests/saksh-voice.test.mjs tests/saksh-operations.test.mjs tests/saksh-purchase.test.mjs tests/saksh-history.test.mjs tests/saksh-finance.test.mjs tests/saksh-intent.test.mjs tests/saksh-local-media.test.mjs tests/saksh-natural.test.mjs
           npm run build
           test -f dist/index.html
           if grep -rFl 'uiurgplnsgmawvxhjzzp' dist/assets --include='*.js'; then

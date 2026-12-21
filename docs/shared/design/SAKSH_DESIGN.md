@@ -11,3 +11,5 @@ Principles: conversation first, progressive disclosure, original shop engine, vi
 - All SAKSH layouts scoped to the DEV owner workspace; normal DEV owner screens receive only token/surface polish. Existing normal POS layout, permissions, transaction logic, approval and data handling remain unchanged. Alerts and subscription warnings stay visible.
 
 Home and restored conversation default to chat, not billing. Scanner events in home open the billing workspace; inventory scans remain stock lookups. Bill drafts do not open the full POS until reviewed and applied. A retained active cart exposes a Resume bill control. Voice, AI tests and history options live in Settings.
+
+Active chats use a top-aligned scrollable transcript and bottom composer; only empty chats are centered. Ordinary phrasing is normalized locally first. Unmatched requests automatically use the configured intent model, with a compact privacy notice. Approved read-only commands can open the existing workspace; transaction proposals still require review. No new model endpoints or paid fallback.

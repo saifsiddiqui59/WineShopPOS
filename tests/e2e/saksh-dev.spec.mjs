@@ -73,6 +73,7 @@ test('synthetic browser: reviewed drafts, isolated conversations, stock scan and
  await page.keyboard.press('Escape');
  await send(page,'prepare bill: 2 x Synthetic Bottle A');
  await expect(log.getByRole('button',{name:'Review & add to cart'})).toBeVisible();
+ const first=await log.locator('.saksh-user').first().boundingBox();const canvas=await log.boundingBox();expect(first.y-canvas.y).toBeLessThan(65);
  await log.getByRole('button',{name:'Edit Saksh reply'}).click();
  await log.getByLabel('Correct Saksh’s reply').fill('3 x Synthetic Bottle A');
  await log.getByRole('button',{name:'OK · Send as my reply'}).click();
@@ -83,8 +84,9 @@ test('synthetic browser: reviewed drafts, isolated conversations, stock scan and
  await expect(page.getByRole('heading',{name:'How can I help?',exact:true})).toBeVisible();
  await expect(log).toHaveCount(0);
  await expect(page.locator('.saksh-log')).toBeEmpty();
- await send(page,'show inventory');
+ await send(page,'tell me all the inventory I have');
  await expect(page.getByRole('heading',{name:'Current stock',exact:true})).toBeVisible();
+ await expect(log).not.toContainText('Try a shop command');
  await expect(page.getByRole('cell',{name:'Synthetic Bottle A',exact:true})).toBeVisible();
  await page.getByLabel('Saksh command',{exact:true}).focus();
  await page.keyboard.type(product.barcode,{delay:5});await page.keyboard.press('Enter');
@@ -109,6 +111,19 @@ test('synthetic browser: AI interpretation requires review; finance and Telegram
  await expect(log.getByRole('button',{name:'Review in expenses'})).toBeVisible();
  await send(page,'telegram message: synthetic message');
  await expect(log.getByRole('button',{name:'Review message and recipients'})).toBeVisible();
+ expect(errors).toEqual([]);
+ expect(mutations.filter(x=>/record_expense|telegram_send|complete_sale|adjust_stock/i.test(x))).toEqual([]);
+});
+test('synthetic browser: natural language dashboard and automatic fallback',async({page})=>{
+ const {mutations,errors}=await setup(page);
+ const log=page.getByRole('log');
+ await send(page,'Ai');
+ await expect(log).toContainText("I'm here.");
+ await send(page,'show me the dashboards');
+ await expect(log).toContainText('Opening dashboard.');
+ await send(page,'Which items are sitting on the shelves right now?');
+ await expect(page.getByRole('heading',{name:'Current stock',exact:true})).toBeVisible();
+ await expect(log.getByRole('button',{name:'Use reviewed command'})).toHaveCount(0);
  expect(errors).toEqual([]);
  expect(mutations.filter(x=>/record_expense|telegram_send|complete_sale|adjust_stock/i.test(x))).toEqual([]);
 });

@@ -15,6 +15,7 @@ import OwnerProfit from "./OwnerProfit";
 import VisionCameraWall from "./VisionCameraWall";
 import VisionCameras from "./VisionCameras";
 import {parseFinanceDraft,formatFinanceDraft,reportIntent} from "../lib/sakshFinance.mjs";
+import {localNaturalCommand,isAutomaticReadOnly,requiresLocalFinancialReview,summarizeInventory} from "../lib/sakshNatural.mjs";
 import {indiaDateKey,indiaPeriodRange} from "../lib/businessDate";
 import {historyKey,loadHistory,saveHistory,clearHistory} from "../lib/sakshHistory.mjs";
 import {useShop} from "../context/ShopContext";
@@ -202,6 +203,17 @@ function SakshWorkspace({active,onCounterState}){
   function draftReply(id,rows){
     append(id,"Saksh",formatBillDraft(rows),{kind:"billDraft",rows,draftStatus:"ready"});
   }
+  function openInventory(id,lowOnly=false){
+    patch(id,{view:"inventory",stockFilter:"",lowOnly});
+    if(loadingData||dataError){say(id,"Opening inventory. The current stock snapshot is loading or unavailable; no quantities have been guessed.");return;}
+    const summary=summarizeInventory(products,inventory,getStock,{lowOnly});
+    const number=new Intl.NumberFormat("en-IN");
+    const lines=[lowOnly?"Low stock: "+number.format(summary.rows.length)+" products at or below minimum.":"Your inventory: "+number.format(summary.active)+" active products.",number.format(summary.units)+" units across "+number.format(summary.rows.length)+" products with known stock."];
+    if(summary.unknown)lines.push(number.format(summary.unknown)+" active products have unverified quantities.");
+    if(stockSyncStatus!=="LIVE")lines.push("These are the current loaded shop quantities; live sync is not confirmed.");
+    lines.push("The inventory panel below shows product names, barcodes and quantities. Use the filter to view any item.");
+    say(id,lines.join("\n"));
+  }
   function showStock(id,query){
     const p=findStockProduct(products,query);
     patch(id,{view:"inventory",stockFilter:String(query||"")});
@@ -288,7 +300,7 @@ function SakshWorkspace({active,onCounterState}){
     if(!approved){say(id,"AI proposed an unsupported command. Use an existing shop control.");return;}
     append(id,"Saksh",approved,{kind:"intentDraft",draftStatus:"ready",provider});
   }
-  async function interpret(id,text){
+  async function interpret(id,text,{automatic=false}={}){
     if(requests.current.has(id)||requests.current.size>=2||!session?.access_token||!profile?.shop_id){say(id,"AI request already running or sign-in required.");return;}
     const controller=new AbortController();requests.current.set(id,controller);patch(id,{pending:true});
     try{
@@ -297,20 +309,27 @@ function SakshWorkspace({active,onCounterState}){
       if(!r.ok)throw Error(data.error||"AI unavailable");
       if(data.kind==="clarify"){say(id,data.question);return;}
       if(data.kind!=="command")throw Error("Invalid command");
-      intentReply(id,data.command,data.provider);
+      const approved=approvedIntentCommand(data.command);
+      if(!approved)throw Error("Unsupported AI command");
+      if(automatic&&visibleRef.current&&activeRef.current===id&&isAutomaticReadOnly(approved)){
+        if(requests.current.get(id)===controller)requests.current.delete(id);
+        patch(id,{pending:false});
+        submit(approved,id,{internal:true});
+      }else intentReply(id,approved,data.provider);
     }catch(e){if(!controller.signal.aborted)say(id,"AI interpretation unavailable: "+e.message+". Existing controls remain available.");}
-    finally{if(requests.current.get(id)===controller)requests.current.delete(id);if(!controller.signal.aborted)patch(id,{pending:false});}
+    finally{if(requests.current.get(id)===controller){requests.current.delete(id);if(!controller.signal.aborted)patch(id,{pending:false});}}
   }
   function useIntent(id,turn){
     if(turn.draftStatus!=="ready"||!approvedIntentCommand(turn.message))return;
     patch(id,t=>({turns:t.turns.map(x=>x.id===turn.id?{...x,draftStatus:"applied"}:x)}));
     submit(turn.message,id);
   }
-  function submit(raw,id=activeRef.current){
+  function submit(raw,id=activeRef.current,{internal=false}={}){
     if(!visibleRef.current)return;
-    const text=tidy(raw).replace(/^hey\s+saksh[,! ]*/i,"").trim();if(!text)return;
-    patch(id,{draft:""});
-    append(id,"You",text);
+    const original=tidy(raw).replace(/^hey\s+saksh[,! ]*/i,"").trim();if(!original)return;
+    if(!internal){patch(id,{draft:""});append(id,"You",original);}
+    if(/^(?:ai|saksh|hello|hi|hey)$/iu.test(original)){say(id,"I'm here. What would you like to know about your shop?");return;}
+    const text=localNaturalCommand(original)||original;
     if(/^(?:prepare|draft)\s+(?:a\s+)?bill\s*:/i.test(text)){
       const rows=parseBillDraft(text);
       if(rows)draftReply(id,rows);
@@ -324,6 +343,7 @@ function SakshWorkspace({active,onCounterState}){
     const openView=text.match(/^(?:open|show)\s+(dashboard|billing|inventory|low stock|purchase planner|telegram|staff|payroll|expenses|profit|cameras|camera setup)$/iu);
     if(openView){
       const name=openView[1].toLowerCase();
+      if(name==="inventory"||name==="low stock"){openInventory(id,name==="low stock");return;}
       const view=({"low stock":"inventory","purchase planner":"purchasing","camera setup":"cameraSetup"})[name]||name;
       patch(id,{view,stockFilter:"",lowOnly:name==="low stock"});
       say(id,"Opening "+name+". Existing shop controls remain in place.");return;
@@ -354,7 +374,7 @@ function SakshWorkspace({active,onCounterState}){
     if(op){
       if(op.type==="stockQuery"){showStock(id,op.query);return;}
       if(op.type==="loss"){lossDraft(id,op);return;}
-      if(op.type==="lowStock"){patch(id,{view:"inventory",stockFilter:"",lowOnly:true});say(id,"Showing products at or below their configured minimum stock.");return;}
+      if(op.type==="lowStock"||op.type==="inventory"){openInventory(id,op.type==="lowStock");return;}
       patch(id,{view:op.type,stockFilter:"",lowOnly:false});
       say(id,op.type==="inventory"?"Opening current stock. Scans search inventory instead of adding to the bill.":op.type==="purchasing"?"Opening the existing purchase planner. Review orders before creating or sending them.":"Opening the existing Telegram settings and message workflow. Choose recipients before sending.");
       return;
@@ -369,7 +389,9 @@ function SakshWorkspace({active,onCounterState}){
       cartPending.current=event.id;
       patch(id,{view:"billing"});setCommand(event);return;
     }
-    say(id,"Try a shop command or type AI: followed by your request for a reviewed AI interpretation.");
+    if(internal){say(id,"I could not map that approved command to a shop operation. Use the workspace menu.");return;}
+    if(requiresLocalFinancialReview(original)){say(id,"For that request, open the relevant financial or transaction workspace. I will not send sensitive payment, employee or credential details to an AI provider.");return;}
+    void interpret(id,original,{automatic:true});
   }
   function applyDraft(id,turn){
     if(!visibleRef.current||cartPending.current||turn.draftStatus!=="ready")return;
@@ -545,7 +567,7 @@ function SakshWorkspace({active,onCounterState}){
             <button type="button" className="secondary-button" onClick={()=>{if(window.confirm("Delete saved device history and stop saving? Current conversation messages stay open.")){setRetainHistory(false);clearHistory(window.localStorage,archiveKey);setHistoryNotice("Saved device history removed.");}}}>Clear saved history</button>
             {historyNotice&&<small role="status">{historyNotice}</small>}
             <button type="button" className="secondary-button" disabled={thread.pending||!profile?.shop_id} onClick={()=>{setMenu(null);void smoke(thread.id);}}>Test AI (synthetic)</button>
-            <details><summary>Commands and privacy</summary><p>All conversations share one counter cart. Voice commands require review. Standby is on-device; push-to-talk may use the browser cloud service. To interpret a request with AI, type “AI: show today's sales” or “AI bill: 2 bottles of exact product name”. Submitted AI text goes to a configured provider; omit customer and payment details. Local examples: “prepare bill: 2 x Product A”, “show inventory”, “expense: Rent | 1000 | CASH | December rent”.</p></details>
+            <details><summary>Commands and privacy</summary><p>All conversations share one counter cart. Voice commands require review. Standby is on-device; push-to-talk may use the browser cloud service. Ordinary requests are handled locally first; other submitted requests use the configured AI automatically. AI can open read-only views, while transaction drafts require review. Use “AI bill: 2 bottles of exact product name” for a billing draft. Do not include customer, payroll, credential or payment details in AI requests. Local examples: “prepare bill: 2 x Product A”, “show inventory”, “expense: Rent | 1000 | CASH | December rent”.</p></details>
           </div>}
         </div>
       </div>
@@ -589,6 +611,7 @@ function SakshWorkspace({active,onCounterState}){
             <button type="submit" className="saksh-send" aria-label="Send" title="Send" disabled={!thread.draft.trim()}><ArrowUp size={20}/></button>
           </div>
         </form>
+        {!emptyHome&&<small className="saksh-privacy-note">Unrecognized requests use AI. Avoid sensitive details.</small>}
         {(voiceMode!=="off"||voiceSession)&&<div className="saksh-voice-status">
           <span role="status">{({off:"Paused for review or reply",checking:"Checking local language support…",standby:"Waiting for Hey Saksh",awake:"Listening for command",push:"Listening"})[voiceMode]}</span>
           {voiceSession&&<button type="button" className="saksh-icon" onClick={()=>window.speechSynthesis?.cancel()} title="Interrupt spoken reply" aria-label="Interrupt spoken reply">Ⅱ</button>}
