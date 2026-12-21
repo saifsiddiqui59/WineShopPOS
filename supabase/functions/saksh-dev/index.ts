@@ -1052,7 +1052,7 @@ export async function runModel({complete,tools,instructions,question,execute,max
   throw err(503,"Tool limit reached.");
 }
 // All provider settings are server-side. Free plan flags are operator attestations,
-// not proof of a provider's billing state. FreeLLMAPI is synthetic-only.
+// not proof of a provider's billing state. Internal business use is an explicit opt-in.
 export function providerConfigs(env,synthetic=false){
   const configs=[];
   const groq=env("GROQ_API_KEY");
@@ -1060,7 +1060,7 @@ export function providerConfigs(env,synthetic=false){
   const account=env("CLOUDFLARE_ACCOUNT_ID"),token=env("CLOUDFLARE_API_TOKEN");
   if(env("SAKSH_CLOUDFLARE_FREE_ONLY")==="true"&&/^[a-f0-9]{32}$/i.test(account||"")&&token)
     configs.push({name:"cloudflare",model:"@cf/openai/gpt-oss-120b",key:token,url:"https://api.cloudflare.com/client/v4/accounts/"+account+"/ai/v1/chat/completions"});
-  if(synthetic&&env("SAKSH_FREELLMAPI_INTERNAL_ONLY")==="true"){
+  if(env("SAKSH_FREELLMAPI_INTERNAL_ONLY")==="true"&&(synthetic||env("SAKSH_FREELLMAPI_BUSINESS_APPROVED")==="true")){
     const key=env("FREELLMAPI_API_KEY"),model=env("FREELLMAPI_MODEL");
     try{
       const u=new URL(env("FREELLMAPI_BASE_URL")||"");
@@ -1135,7 +1135,7 @@ Deno.serve(async req=>{
   if(req.method==="OPTIONS")return new Response(null,{status:204,headers:cors});
   try{
     const config=getConfig();
-    if(req.method==="GET")return response(200,{ok:true,service:"saksh-dev",provider:"groq",model:MODEL,configured:Boolean(config.groq),business_chat_enabled:Deno.env.get("SAKSH_DEV_ALLOW_BUSINESS_DATA")==="true",paid_fallback:false,ai_draft_enabled:true,providers:providerConfigs(k=>Deno.env.get(k),true).map(x=>({name:x.name,model:x.model,synthetic_only:x.name==="freellmapi"}))});
+    if(req.method==="GET")return response(200,{ok:true,service:"saksh-dev",provider:"groq",model:MODEL,configured:Boolean(config.groq),business_chat_enabled:Deno.env.get("SAKSH_DEV_ALLOW_BUSINESS_DATA")==="true",paid_fallback:false,ai_draft_enabled:true,providers:providerConfigs(k=>Deno.env.get(k),true).map(x=>({name:x.name,model:x.model,synthetic_only:x.name==="freellmapi"&&Deno.env.get("SAKSH_FREELLMAPI_BUSINESS_APPROVED")!=="true"}))});
     if(req.method!=="POST")return response(405,{error:"Method not allowed."});
     const authorization=req.headers.get("Authorization")||"";
     if(!bearerToken(authorization))throw err(401,"Sign in again.");
