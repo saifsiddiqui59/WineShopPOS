@@ -9,6 +9,8 @@ import OwnerCenter from "./OwnerCenter";
 import PurchasePlanner from "./PurchasePlanner";
 import SakshPurchaseWorkspace from "../components/SakshPurchaseWorkspace";
 import SakshWorkspaceSend from "../components/SakshWorkspaceSend";
+import SakshExtraSheet from "../components/SakshExtraSheet";
+import {extraKinds,extraStart,newExtraSheet,extraText,extraIssues,payrollData} from "../lib/sakshExtraSheets.mjs";
 import SakshCountWorkspace from "../components/SakshCountWorkspace";
 import {isCountStart,newCountWorkspace,applyCountText,scanCountDraft} from "../lib/sakshCountWorkspace.mjs";
 import SakshWorkspaceInputPreview from "../components/SakshWorkspaceInputPreview";
@@ -62,7 +64,7 @@ const EXTRA_COMPONENTS={
  "saved invoices":lazyPage(()=>import("./InvoiceInbox")),"users":lazyPage(()=>import("./Users")),"audit history":lazyPage(()=>import("./Audit"))
 };
 const ProductEntry=lazyPage(()=>import("./BulkProductImport"));
-const WORKSPACES={countSheet:"Physical count draft",productSheet:"Add products",purchaseSheet:"New purchase",purchaseReview:"Purchase review",billing:"Billing",dashboard:"Dashboard",inventory:"Inventory",purchasing:"Purchase planner",telegram:"Telegram",staff:"Staff",payroll:"Payroll",expenses:"Expenses",profit:"Profit",cameras:"Cameras",cameraSetup:"Camera setup",productPhotos:"Product photos",...EXTRA_VIEWS};
+const WORKSPACES={payrollSheet:"Payroll draft",orderSheet:"Purchase order draft",countSheet:"Physical count draft",productSheet:"Add products",purchaseSheet:"New purchase",purchaseReview:"Purchase review",billing:"Billing",dashboard:"Dashboard",inventory:"Inventory",purchasing:"Purchase planner",telegram:"Telegram",staff:"Staff",payroll:"Payroll",expenses:"Expenses",profit:"Profit",cameras:"Cameras",cameraSetup:"Camera setup",productPhotos:"Product photos",...EXTRA_VIEWS};
 const DEV = "https://juhcypzoacauzmtzqnwd.supabase.co";
 const LANGS = {"en-IN":"English (India)","en-US":"English (US)","hi-IN":"हिन्दी","mr-IN":"मराठी"};
 const tidy = value => String(value||"").trim().replace(/[।.!?]+$/u,"").trim();
@@ -174,7 +176,7 @@ function SakshWorkspace({active,onCounterState}){
   const menuRef=useRef(null);
   const home=thread.view==="home";
   const emptyHome=home&&!thread.turns.length&&!thread.pending;
-  const openWorkspace=view=>{if(liveSession.current?.id===thread.id)liveSession.current.productTarget=false;if(view==="countSheet"){openCountSheet(thread.id);}else if(view==="productSheet"){openProducts(thread.id);if(liveSession.current?.id===thread.id)liveSession.current.productTarget=true;}else if(view==="purchaseSheet"||view==="receive stock"){openPurchase(thread.id);if(liveSession.current?.id===thread.id)liveSession.current.purchaseTarget=true;}else{if(liveSession.current?.id===thread.id)liveSession.current.purchaseTarget=false;patch(thread.id,{view,lowOnly:false,stockFilter:""});}setMenu(null);setMenuSearch("");};
+  const openWorkspace=view=>{if(liveSession.current?.id===thread.id)liveSession.current.productTarget=false;if(Object.hasOwn(extraKinds,view)){openExtraSheet(thread.id,view);}else if(view==="countSheet"){openCountSheet(thread.id);}else if(view==="productSheet"){openProducts(thread.id);if(liveSession.current?.id===thread.id)liveSession.current.productTarget=true;}else if(view==="purchaseSheet"||view==="receive stock"){openPurchase(thread.id);if(liveSession.current?.id===thread.id)liveSession.current.purchaseTarget=true;}else{if(liveSession.current?.id===thread.id)liveSession.current.purchaseTarget=false;patch(thread.id,{view,lowOnly:false,stockFilter:""});}setMenu(null);setMenuSearch("");};
   const reportCounterState=useRef(onCounterState);reportCounterState.current=onCounterState;
   const counterStateHandler=useRef(value=>{setCounterHasWork(value);reportCounterState.current?.(value);}).current;
   useEffect(()=>{if(thread.view==="expenses"&&!thread.expenseOpened)patch(thread.id,{expenseOpened:true});},[thread.id,thread.view,thread.expenseOpened]);
@@ -226,6 +228,7 @@ function SakshWorkspace({active,onCounterState}){
       if(!wake.command){setVoiceNotice("Listening. Say your command.");return true;}
       text=wake.command;
     }else text=raw;
+    if(captureExtra(id,text))return true;
     if(captureCountSheet(id,text))return true;
     if(openExpenseFromText(id,text))return true;
     if(recallWorkspace(id,text)){sessionState.until=renewLiveVoiceDeadline(sessionState,Date.now());return true;}
@@ -315,8 +318,11 @@ function SakshWorkspace({active,onCounterState}){
     if(!visibleRef.current||activeRef.current!==id||document.hidden||liveSpeechBusy.current)return;
     const liveDraft=kind==="billing"?liveBillsRef.current[id]:null;
     const userTurnId=crypto.randomUUID(),replyTurnId=crypto.randomUUID();
-    setThreads(old=>submitWorkspaceInput(old,{threadId:id,kind,draftId,revision,userTurnId,replyTurnId,catalogue:{products,categories:categories||[]},liveDraft}));
+    setThreads(old=>submitWorkspaceInput(old,{threadId:id,kind,draftId,revision,userTurnId,replyTurnId,catalogue:{products,categories:categories||[],suppliers:suppliers||[],today:indiaDateKey()},liveDraft}));
   }
+  function openExtraSheet(id,view){stopVoice();const d=newExtraSheet(extraKinds[view],crypto.randomUUID(),crypto.randomUUID(),indiaDateKey());patch(id,t=>({view,[view]:t[view]||d,draft:""}));}
+  function captureExtra(id,raw){const view=extraStart(raw);if(view){openExtraSheet(id,view);append(id,"You",String(raw));say(id,"Editable draft ready. Send the sheet for validation before reviewing the operation.");return true;}const t=threadsRef.current.find(t=>t.id===id);if(!Object.hasOwn(extraKinds,t?.view)||!t[t.view])return false;patch(id,x=>({[t.view]:extraText(x[t.view],raw,products,suppliers||[])}));return true;}
+  function reviewExtra(id,view,d){if(activeRef.current!==id||liveSpeechBusy.current||extraIssues(d,{products,suppliers:suppliers||[],today:indiaDateKey()}).length)return;stopVoice();if(view==="payrollSheet"){const data=payrollData(d.rows[0],indiaDateKey());if(data)patch(id,{view:"payroll",financeImport:{id:d.id+":"+d.revision,data}});}else patch(id,{view:"purchase orders",orderImport:{id:d.id+":"+d.revision,header:{...d.header},rows:d.rows.map(r=>({...r}))}});}
   function openCountSheet(id){
     stopVoice();const draft=newCountWorkspace(crypto.randomUUID());patch(id,t=>({view:"countSheet",countSheet:t.countSheet||draft,draft:""}));
   }
@@ -651,6 +657,7 @@ function SakshWorkspace({active,onCounterState}){
   function submit(raw,id=activeRef.current,{internal=false}={}){
     if(!visibleRef.current)return;
     if(!internal&&liveSession.current?.id===id&&acceptLiveBillInput(id,raw,{spoken:false})){patch(id,{draft:""});return;}
+    if(captureExtra(id,raw)){patch(id,{draft:""});return;}
     if(captureCountSheet(id,raw)){patch(id,{draft:""});return;}
     if(openExpenseFromText(id,raw))return;
     if(recallWorkspace(id,raw)){patch(id,{draft:""});return;}
@@ -1191,6 +1198,7 @@ function SakshWorkspace({active,onCounterState}){
       <p>For stock loss, type “broken: 2 x exact product name”. Supplier arrivals must use Receive Stock in the normal app.</p>
     </section>}
     {active&&recoveryNotice&&["purchaseSheet","purchaseReview"].includes(thread.view)&&<small role="status" className="saksh-privacy-note">{recoveryNotice}</small>}
+    {active&&Object.hasOwn(extraKinds,thread.view)&&thread[thread.view]&&<SakshExtraSheet key={thread[thread.view].id} draft={thread[thread.view]} products={products} suppliers={suppliers||[]} today={indiaDateKey()} voiceBusy={Boolean(interim)||liveSpeechBusy.current} onChange={fn=>{const view=thread.view;patch(thread.id,t=>({[view]:fn(t[view])}));}} sendStatus={currentWorkspaceInput(thread,extraKinds[thread.view],thread[thread.view])} sent={lastWorkspaceInput(thread,extraKinds[thread.view],thread[thread.view].id)?.revision===thread[thread.view].revision} onSend={()=>sendWorkspace(thread.id,extraKinds[thread.view],thread[thread.view].id,thread[thread.view].revision)} onReview={()=>reviewExtra(thread.id,thread.view,thread[thread.view])}/>}
     {active&&thread.view==="countSheet"&&thread.countSheet&&<SakshCountWorkspace key={thread.countSheet.id} draft={thread.countSheet} products={products} voiceBusy={Boolean(interim)||liveSpeechBusy.current} catalogueUnavailable={loadingData||Boolean(dataError)} onChange={fn=>changeCountSheet(thread.id,fn)} sendStatus={currentWorkspaceInput(thread,"physicalCount",thread.countSheet)} sent={lastWorkspaceInput(thread,"physicalCount",thread.countSheet.id)?.revision===thread.countSheet.revision} onSend={()=>sendWorkspace(thread.id,"physicalCount",thread.countSheet.id,thread.countSheet.revision)} onOpenCount={payload=>{stopVoice();patch(thread.id,t=>t.countSheet?.id===payload.draftId&&t.countSheet.revision===payload.revision?{view:"physical count",countImport:payload}:{});}}/>}
     {threads.filter(t=>t.productSheet).map(t=><div key={t.productSheet.id} hidden={!active||thread.id!==t.id||thread.view!=="productSheet"}><Suspense fallback={<p>Loading product entry…</p>}><ProductEntry sakshDraft={t.productSheet} sakshSendStatus={currentWorkspaceInput(t,"productMaster",t.productSheet)} sakshSent={lastWorkspaceInput(t,"productMaster",t.productSheet.id)?.revision===t.productSheet.revision} onSakshSend={()=>sendWorkspace(t.id,"productMaster",t.productSheet.id,t.productSheet.revision)} sakshActive={active&&thread.id===t.id&&thread.view==="productSheet"} sakshVoiceBusy={Boolean(interim)||liveSpeechBusy.current} onSakshChange={(fn,action)=>changeProducts(t.id,fn,action)} onSakshStatus={status=>{if(status==="saving"&&activeRef.current===t.id)stopVoice();patch(t.id,x=>x.productSheet?.id===t.productSheet.id?{productSheet:{...x.productSheet,status}}:{});}} onSakshNew={()=>openProducts(t.id,true)} onSakshReceive={()=>{stopVoice();openPurchase(t.id);}}/></Suspense></div>)}
     {active&&thread.view==="purchaseSheet"&&thread.purchaseSheet&&<SakshPurchaseWorkspace key={thread.id} draft={thread.purchaseSheet} sendStatus={currentWorkspaceInput(thread,"receiveStock",thread.purchaseSheet)} sent={lastWorkspaceInput(thread,"receiveStock",thread.purchaseSheet.id)?.revision===thread.purchaseSheet.revision} onSend={()=>sendWorkspace(thread.id,"receiveStock",thread.purchaseSheet.id,thread.purchaseSheet.revision)} products={products} suppliers={suppliers||[]} voiceBusy={liveSpeechBusy.current} catalogueUnavailable={loadingData||Boolean(dataError)} onChange={fn=>changePurchase(thread.id,fn)} onDiscard={()=>discardPurchase(thread.id)} onReview={(payload,rev)=>reviewPurchase(thread.id,payload,rev)}/>}
@@ -1204,7 +1212,7 @@ function SakshWorkspace({active,onCounterState}){
     {active&&thread.view==="cameras"&&<VisionCameraWall/>}
     {active&&thread.view==="cameraSetup"&&<VisionCameras/>}
     {active&&thread.view==="productPhotos"&&<Suspense fallback={<p>Loading product photos…</p>}><ProductPhotos/></Suspense>}
-    {active&&ExtraComponent&&<Suspense fallback={<p role="status">Loading existing shop workspace…</p>}><ExtraComponent key={thread.id+":"+thread.view+(thread.view==="physical count"?":"+String(thread.countImport?.revision??"none"):"")} {...(thread.view==="physical count"?{sakshImport:thread.countImport||null}:{})}/></Suspense>}
+    {active&&ExtraComponent&&<Suspense fallback={<p role="status">Loading existing shop workspace…</p>}><ExtraComponent key={thread.id+":"+thread.view+(thread.view==="physical count"?":"+String(thread.countImport?.revision??"none"):"")} {...(thread.view==="physical count"?{sakshImport:thread.countImport||null}:thread.view==="purchase orders"?{sakshImport:thread.orderImport||null}:{})}/></Suspense>}
     </div>
     </main>
   </div>;

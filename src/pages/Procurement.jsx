@@ -1,5 +1,5 @@
 import SortableTable from "../components/ui/SortableTable";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "../lib/supabase";
 import { useShop } from "../context/ShopContext";
 import FeatureTierBadge from "../components/ui/FeatureTierBadge";
@@ -11,7 +11,7 @@ import SupplierEditor from "../components/SupplierEditor";
 const money = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 2 });
 const line = () => ({ productId: "", quantity: 12, purchasePrice: 0 });
 
-export default function Procurement() {
+export default function Procurement({sakshImport=null}={}) {
   const { products, suppliers, refreshAll } = useShop();
   const [orders, setOrders] = useState([]);
   const [balances, setBalances] = useState([]);
@@ -74,9 +74,15 @@ export default function Procurement() {
     setMessage(saved?.supplier_name ? `Supplier “${saved.supplier_name}” saved and selected.` : "Supplier saved.");
   }
 
+  const imported=useRef(null),submitLock=useRef(false);
+  function loadSaksh(){if(!sakshImport||submitLock.current||imported.current===sakshImport.id)return;setSupplierId(sakshImport.header.supplierId);setExpected(sakshImport.header.expected);setItems(sakshImport.rows.map(r=>({productId:r.productId,quantity:r.quantity,purchasePrice:r.price})));imported.current=sakshImport.id;setMessage("SAKSH draft loaded. Review before creating the purchase order.");}
   async function createPO(event) {
     event.preventDefault();
-    const payload = items
+    if(submitLock.current)return;
+    if(sakshImport&&(!supplierId||!suppliers.some(s=>s.id===supplierId&&s.active!==false)||!items.length||items.some(r=>!products.some(p=>p.id===r.productId&&p.active===true)||!Number.isInteger(Number(r.quantity))||Number(r.quantity)<1||!Number.isFinite(Number(r.purchasePrice))||Number(r.purchasePrice)<=0)||new Set(items.map(r=>r.productId)).size!==items.length)){setMessage("Review every supplier, product, quantity and price.");return;}
+    if(sakshImport&&!window.confirm("Create this reviewed draft purchase order? No goods will be received."))return;
+    submitLock.current=true;
+    try{const payload = items
       .filter((item) => item.productId && Number(item.quantity) > 0)
       .map((item) => ({ product_id: item.productId, quantity: Number(item.quantity), purchase_price: Number(item.purchasePrice) }));
     const { error } = await supabase.rpc("create_purchase_order", {
@@ -87,6 +93,7 @@ export default function Procurement() {
     });
     setMessage(error ? "Unable to create purchase order." : "Draft purchase order created.");
     if (!error) { setItems([line()]); await load(); }
+    }catch{setMessage("Purchase order outcome unknown. Check order history before retrying.");}finally{submitLock.current=false;}
   }
 
   async function rpc(fn, args, ok) {
@@ -193,7 +200,7 @@ export default function Procurement() {
 
     <div className="settings-grid">
       <form className="panel" onSubmit={createPO}>
-        <h3>Create Purchase Order <FeatureTierBadge tier="PLUS" /></h3>
+        <h3>Create Purchase Order <FeatureTierBadge tier="PLUS" /></h3>{sakshImport&&<button type="button" className="secondary-button" onClick={loadSaksh}>Load reviewed SAKSH order</button>}
         <div className="settings-fields">
           <label>Supplier
             <select value={supplierId} onChange={(e) => setSupplierId(e.target.value)} required>

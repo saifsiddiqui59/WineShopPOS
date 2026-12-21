@@ -88,3 +88,16 @@ test('scan draft increments locally and import refuses conflicting or missing co
  assert.equal(planCountImport(payload,[],[product]).ok,false);
  assert.equal(countImportPayload(newCountWorkspace(id()),[product]),null);
 });
+
+import {newExtraSheet,extraText,extraIssues,payrollData} from '../src/lib/sakshExtraSheets.mjs';
+test('payroll and purchase order sheets support corrections and separate review',()=>{
+ let d=newExtraSheet('payroll',id(),id(),'2026-12-22');
+ d=extraText(d,'employee: Synthetic Employee',[],[]);d=extraText(d,'amount: 500',[],[]);
+ assert.equal(payrollData(d.rows[0],'2026-12-22').amount,500);
+ assert.deepEqual(extraIssues(d,{today:'2026-12-22'}),[]);
+ const sent=submitWorkspaceInput([{...makeThread('a'),view:'payrollSheet',payrollSheet:d}],{threadId:'a',kind:'payroll',draftId:d.id,revision:d.revision,userTurnId:id(),replyTurnId:id(),catalogue:{today:'2026-12-22'}});
+ assert.match(sent[0].turns[1].message,/No transaction was executed/);
+ let o=newExtraSheet('purchaseOrder',id(),id(),'2026-12-22');const suppliers=[{id:'s',supplier_name:'Test Supplier',active:true}];
+ o=extraText(o,'supplier: Test Supplier',[p],suppliers);o=extraText(o,'product: Synthetic A',[p],suppliers);o=extraText(o,'quantity: 12',[p],suppliers);o=extraText(o,'price: 75',[p],suppliers);
+ assert.deepEqual(extraIssues(o,{products:[p],suppliers}),[]);
+});

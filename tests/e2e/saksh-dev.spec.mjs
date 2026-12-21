@@ -527,6 +527,7 @@ test('synthetic browser: add products opens editable Product Master sheet withou
 });
 test('synthetic browser: edit expense form and submit as local input without recording',async({page})=>{
  const {mutations,errors,aiRequests}=await setup(page);
+ await page.route('**/rest/v1/expense_categories?*',route=>route.fulfill({status:200,headers:cors,contentType:'application/json',body:JSON.stringify([{id:'10000000-0000-4000-8000-000000000009',name:'Rent',active:true}])}));
  await send(page,"let's add an expense");
  const form=page.locator('form.panel').filter({has:page.getByRole('heading',{name:'Record Expense',exact:true})});
  await expect(form).toBeVisible();
@@ -574,6 +575,26 @@ test('synthetic browser: editable physical count is a local input and zero is ex
  await expect(page.getByRole('button',{name:'Confirm transfer to count session',exact:true})).toBeDisabled();
  expect(aiRequests).toHaveLength(0);expect(errors).toEqual([]);
  expect(mutations.filter(x=>/stock_count|adjust_stock|complete_sale/i.test(x))).toEqual([]);
+});
+test('synthetic browser: payroll and purchase order draft opening and local input',async({page})=>{
+ const {mutations,errors,aiRequests}=await setup(page);
+ await send(page,'draft payroll');
+ const payroll=page.getByLabel('Payroll draft sheet',{exact:true});
+ await expect(payroll).toBeVisible();
+ await payroll.getByLabel('Employee name',{exact:true}).fill('Synthetic Employee');
+ await payroll.getByLabel('Advance amount',{exact:true}).fill('500');
+ await payroll.getByRole('button',{name:'Send to SAKSH',exact:true}).click();
+ await expect(page.getByRole('log')).toContainText('Received Payroll draft revision');
+ await send(page,'create purchase order');
+ const order=page.getByLabel('Purchase order draft sheet',{exact:true});
+ await expect(order).toBeVisible();
+ await order.getByLabel('Order row 1 product',{exact:true}).selectOption(pid);
+ await order.getByLabel('Order row 1 quantity',{exact:true}).fill('12');
+ await order.getByLabel('Order row 1 price',{exact:true}).fill('75');
+ await order.getByRole('button',{name:'Send to SAKSH',exact:true}).click();
+ await expect(page.getByRole('log')).toContainText('Received Purchase order draft revision');
+ expect(aiRequests).toHaveLength(0);expect(errors).toEqual([]);
+ expect(mutations.filter(x=>/payroll_pay|payroll_add_advance|create_purchase_order|record_expense/i.test(x))).toEqual([]);
 });
 test('real DEV: one synthetic AI inference using dedicated test credentials',async({page})=>{
  const email=process.env.DEV_E2E_EMAIL,password=process.env.DEV_E2E_PASSWORD;
