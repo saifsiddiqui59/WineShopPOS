@@ -45,7 +45,7 @@ function inviteText(inv, shopName) {
 
 const EMPTY_FORM = { type: "PERSON", label: "", phone: "", supplierId: "" };
 
-export default function OwnerTelegram() {
+export default function OwnerTelegram({sakshDraft=null}={}) {
   const { profile } = useAuth();
   const shopName = String(profile?.shop_name || "").replace(/\s+/g, " ").trim();
   const [status, setStatus] = useState(null);
@@ -59,6 +59,9 @@ export default function OwnerTelegram() {
   const [picked, setPicked] = useState(null); // null = default selection (all team chats)
 
   const selfRef = useRef(null);
+  const importedDraft=useRef(null);
+  const sendLock=useRef(false);
+  useEffect(()=>{if(sakshDraft?.id&&importedDraft.current!==sakshDraft.id){importedDraft.current=sakshDraft.id;setText(String(sakshDraft.text||"").slice(0,4000));setPicked(new Set());}},[sakshDraft?.id]);
 
   const load = useCallback(async () => {
     const { data, error } = await supabase.rpc("telegram_status_v1");
@@ -163,13 +166,16 @@ export default function OwnerTelegram() {
     const ids = [...selected].filter((id) => chats.some((c) => c.id === id && c.enabled));
     if (!text.trim()) { setMsg("Type a message first."); return; }
     if (!ids.length) { setMsg("Tick at least one recipient."); return; }
-    setBusy(true);
-    const { data, error } = await supabase.rpc("telegram_send_message_v1", { p_chat_ids: ids, p_text: text });
-    setBusy(false);
-    if (error) { setMsg(error.message); return; }
-    setMsg(`Message sent to ${data} chat${Number(data) === 1 ? "" : "s"} on Telegram.`);
-    setText("");
-    setTimeout(load, 2500);
+    if(sendLock.current||busy)return;
+    if(sakshDraft&&!window.confirm("Send this message to the "+ids.length+" selected Telegram recipient(s)?"))return;
+    sendLock.current=true;setBusy(true);
+    try{
+      const { data, error } = await supabase.rpc("telegram_send_message_v1", { p_chat_ids: ids, p_text: text });
+      if(error){setMsg(error.message+" Check recent messages before retrying.");return;}
+      setMsg("Message queued for "+Number(data||0)+" chat(s). Check recent messages for delivery status.");
+      setText("");setTimeout(load,2500);
+    }catch{setMsg("Message outcome unknown. Check recent messages before retrying.");}
+    finally{sendLock.current=false;setBusy(false);}
   }
 
   function toggle(id, on) {
