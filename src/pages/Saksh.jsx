@@ -39,7 +39,7 @@ import SakshUsage from "../components/SakshUsage";
 import {mergeGroqUsage} from "../../supabase/functions/saksh-dev/usage.mjs";
 import {quotaCacheKey,loadQuota,saveQuota} from "../lib/sakshQuotaCache.mjs";
 import {parseBillDraft,formatBillDraft} from "../lib/sakshBillDraft.mjs";
-import {emptyLiveBill,reviseLiveBill,resolveLiveBill,matchingLiveProducts,chooseLiveBillProduct,isLiveBillInstruction,renewLiveVoiceDeadline,pendingVoiceCorrection} from "../lib/sakshLiveBill.mjs";
+import {emptyLiveBill,reviseLiveBill,resolveLiveBill,matchingLiveProducts,chooseLiveBillProduct,editLiveBillQuantity,isLiveBillInstruction,renewLiveVoiceDeadline,pendingVoiceCorrection} from "../lib/sakshLiveBill.mjs";
 import {extractWakePhrase,voiceFinal,canAutoSubmitVoice,joinVoiceSegments,isVoiceInterrupt,voiceHelpQuery,canMonitorInterruption,detectVoiceLanguage,isBareVoiceStop,prepareRecognitionAudio,releaseAudioStream} from "../lib/sakshVoice.mjs";
 import {readLines,splitSpeakable} from "../../supabase/functions/saksh-dev/voiceStream.mjs";
 import {canContinueVoice} from "../lib/sakshCounterVision.mjs";
@@ -313,7 +313,7 @@ function SakshWorkspace({active,onCounterState}){
   }
   function recallWorkspace(id,raw){
     if(!isWorkspaceRecall(raw))return false;
-    append(id,"You",String(raw));say(id,lastWorkspaceReceipt(threadsRef.current.find(t=>t.id===id)));return true;
+    append(id,"You",String(raw));append(id,"Saksh",lastWorkspaceReceipt(threadsRef.current.find(t=>t.id===id)),{kind:"workspaceReceipt"});return true;
   }
   function openProducts(id,reset=false){const draft=newProductWorkspace(crypto.randomUUID(),crypto.randomUUID());if(liveSession.current?.id===id){liveSession.current.productTarget=true;liveSession.current.purchaseTarget=false;}patch(id,t=>({view:"productSheet",productSheet:reset||!t.productSheet?draft:t.productSheet}));}
   function changeProducts(id,fn,action){patch(id,t=>{const d=t.productSheet;if(!d||d.status!=="editing")return {};if(action==="undo")return {productSheet:undoWorkspace(d)};if(action==="acknowledge")return {productSheet:acknowledgeProductInstruction(d)};if(action==="select")return {productSheet:{...d,selected:fn}};return {productSheet:updateProductRows(d,fn)};});}
@@ -1124,7 +1124,7 @@ function SakshWorkspace({active,onCounterState}){
           <strong>Live billing draft</strong>
           <small role="status">{liveBill?.notice||"Listening for a bill instruction."}</small>
           {liveBill?.rows.map((row,i)=><div key={i}>
-            <div>{row.quantity} × {row.query}</div>
+            <div>{row.quantity} × {row.query}</div><label className="saksh-bill-quantity">Quantity <input aria-label={"Bill row "+(i+1)+" quantity"} type="number" min={1} max={100} step={1} value={row.quantity} disabled={liveBill.status!=="ready"||Boolean(interim)||liveSpeechBusy.current} onChange={e=>{if(liveSpeechBusy.current)return;const next=editLiveBillQuantity(liveBillsRef.current[thread.id],i,e.target.value,liveBill.revision);if(next)saveLiveBill(thread.id,next);}}/></label>
             {liveBill.status==="ready"&&matchingLiveProducts(row.query,products).length!==1&&<label>Choose exact catalogue product
               <select aria-label={"Choose catalogue product for row "+(i+1)} value="" disabled={Boolean(interim)||loadingData||Boolean(dataError)} onChange={e=>{
                 if(liveSpeechBusy.current)return;

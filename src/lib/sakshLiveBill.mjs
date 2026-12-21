@@ -175,3 +175,11 @@ export function pendingVoiceCorrection(raw,draftSource=null){
  }
  return replacement.length<=500?{kind:"review",text:replacement}:{kind:"clarify"};
 }
+
+// Manual quantity edits use the same bounded draft reducer as voice corrections.
+export function editLiveBillQuantity(state,index,raw,expectedRevision){
+ if(state?.revision!==expectedRevision||state.status!=="ready"||!Number.isInteger(index)||index<0||index>=state.rows.length||!/^\\d{1,3}$/.test(String(raw)))return null;
+ const quantity=Number(raw);if(!Number.isInteger(quantity)||quantity<1||quantity>100)return null;
+ const next=result(state,state.rows.map((row,i)=>i===index?{...row,quantity}:row),"Quantity edited. Review the latest draft.");
+ return next.status==="ready"?next:null;
+}

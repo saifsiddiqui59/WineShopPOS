@@ -257,6 +257,11 @@ test('synthetic browser: silent live billing retains microphone and accepts corr
  await draft.getByRole('button',{name:'Send to SAKSH',exact:true}).click();
  await expect(page.getByRole('log')).toContainText('Received Billing draft revision');
  await expect(draft.getByRole('button',{name:'Send to SAKSH',exact:true})).toBeDisabled();
+ await draft.getByLabel('Bill row 1 quantity',{exact:true}).fill('5');
+ await expect(draft).toContainText('5 × Synthetic Bottle A');
+ await draft.getByRole('button',{name:'Send to SAKSH',exact:true}).click();
+ await expect(page.getByRole('log')).toContainText('5 units');
+ await draft.getByLabel('Bill row 1 quantity',{exact:true}).fill('4');
  await draft.getByRole('button',{name:'Add to cart',exact:true}).click();
  await expect(page.getByRole('log')).toContainText('4 × Synthetic Bottle A');
  await expect(page.getByRole('log')).toContainText(/Added to cart|Draft added to the existing cart/);

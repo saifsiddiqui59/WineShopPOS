@@ -34,3 +34,14 @@ test('billing send is a reviewed local snapshot only',()=>{
  const threads=send([{...makeThread('a'),view:'billing'}],'billing',d);
  assert.equal(threads[0].turns[0].workspace.rows[0].values.quantity,'2');assert.match(threads[0].turns[1].message,/2 units/);assert.ok(!threads[0].turns[0].actions);
 });
+
+import {editLiveBillQuantity} from '../src/lib/sakshLiveBill.mjs';
+test('manual billing edits keep revision safety and valid bounded quantities',()=>{
+ const original=reviseLiveBill(emptyLiveBill(),'bill for 2 Synthetic A');
+ const edited=editLiveBillQuantity(original,0,'5',original.revision);
+ assert.equal(edited.rows[0].quantity,5);assert.equal(original.rows[0].quantity,2);
+ assert.equal(editLiveBillQuantity(edited,0,'6',original.revision),null);
+ assert.equal(editLiveBillQuantity(edited,0,'0',edited.revision),null);
+ assert.equal(editLiveBillQuantity(edited,0,'101',edited.revision),null);
+ assert.equal(reviseLiveBill(edited,'no, make it three').rows[0].quantity,3);
+});
