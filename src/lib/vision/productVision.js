@@ -4,6 +4,7 @@ import { supabase } from "../supabase";
 import { packVector, unpackVector } from "./productMatch.js";
 
 const BUCKET = "product-vision";
+const LOCAL_DEV = import.meta.env.VITE_SAKSH_ENABLED === "true";
 export const SAMPLES_CHANGED_EVENT = "wineshop:vision-samples-changed";
 /** Photos from other shops (shared library) score a little below the shop's own photos. */
 export const SHARED_WEIGHT = 0.97;
@@ -24,7 +25,7 @@ export async function loadSamples(model) {
 /** Saves one photo + vector. source TEACH (owner/manager) or CONFIRMED (cashier tap at billing). */
 export async function addSample({ shopId, productId, model, vector, blob, source = "TEACH" }) {
   let path = null;
-  if (blob && shopId) {
+  if (blob && shopId && !LOCAL_DEV) {
     path = `${shopId}/${productId}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.jpg`;
     const { error: upErr } = await supabase.storage.from(BUCKET).upload(path, blob, { contentType: "image/jpeg", upsert: false, cacheControl: "86400" });
     if (upErr) path = null; // the vector alone still teaches; the photo is only for re-teaching later
@@ -67,6 +68,7 @@ function blobToBase64(blob) {
 
 /** Asks the cloud label reader. Returns { configured, label?, error? }; never throws. */
 export async function readLabel(blob) {
+  if(LOCAL_DEV)return {configured:false};
   try {
     const { data, error } = await supabase.functions.invoke("vision-label-read", { body: { image: await blobToBase64(blob) } });
     if (error) return { configured: true, error: error.message || "Label reader unavailable" };
@@ -77,6 +79,7 @@ export async function readLabel(blob) {
 }
 
 export async function labelReaderStatus() {
+  if(LOCAL_DEV)return {configured:false};
   try {
     const { data, error } = await supabase.functions.invoke("vision-label-read", { body: { action: "status" } });
     if (error) return { configured: false };
@@ -94,8 +97,8 @@ export async function labelUsage() {
 /** Shared photo library across shops: { share_photos, use_shared }. Defaults on. */
 export async function shareSettings() {
   const { data, error } = await supabase.rpc("vision_share_settings_v1");
-  if (error) return { share_photos: true, use_shared: true, error: error.message };
-  return data || { share_photos: true, use_shared: true };
+  if (error) return { share_photos: !LOCAL_DEV, use_shared: !LOCAL_DEV, error: error.message };
+  return data || { share_photos: !LOCAL_DEV, use_shared: !LOCAL_DEV };
 }
 
 export async function setShareSettings({ sharePhotos, useShared }) {

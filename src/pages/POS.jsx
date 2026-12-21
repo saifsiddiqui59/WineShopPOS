@@ -29,7 +29,7 @@ import {
 
 const money=new Intl.NumberFormat("en-IN",{style:"currency",currency:"INR",maximumFractionDigits:2});
 
-export default function POS({sakshCommand=null,onSakshResult=null,onSakshCounterState=null,sakshScannerEnabled=true}={}){
+export default function POS({sakshCommand=null,onSakshResult=null,onSakshCounterState=null,sakshScannerEnabled=true,sakshCameraEnabled=true}={}){
   const{products:regularProducts,quickSnackProducts,getStock,completeSale,stockSyncStatus}=useShop();
   const products=useMemo(()=>[...regularProducts,...(quickSnackProducts||[])],[regularProducts,quickSnackProducts]);
   const{lastScan,successBeep,errorBeep,settings:scannerSettings}=useScanner();
@@ -1331,6 +1331,6 @@ export default function POS({sakshCommand=null,onSakshResult=null,onSakshCounter
       </aside>
     </div>
     {counterFloat.portal}
-    <CounterCameraSlot shopId={profile?.shop_id} products={active}/>
+    {sakshCameraEnabled&&<CounterCameraSlot shopId={profile?.shop_id} products={active}/>}
   </div>
 }
