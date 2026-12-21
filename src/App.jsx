@@ -58,7 +58,6 @@ const Recommendations = lazyPage(() => import("./pages/Recommendations"));
 const OwnerWhatsApp = lazyPage(() => import("./pages/OwnerWhatsApp"));
 const OwnerTelegram = lazyPage(() => import("./pages/OwnerTelegram"));
 const OwnerAI = lazyPage(() => import("./pages/OwnerAI"));
-const Saksh = lazyPage(() => import("./pages/Saksh"));
 const sakshEnabled = import.meta.env.VITE_SAKSH_ENABLED === "true";
 const ReportsConsolidated = lazyPage(() => import("./pages/ReportsConsolidated"));
 const BusinessDayClose = lazyPage(() => import("./pages/BusinessDayClose"));
@@ -98,7 +97,7 @@ export default function App() {
         <Route element={<Layout/>}>
         <Route index element={<HomeRedirect/>}/>
         <Route path="account" element={<Account/>}/>
-        {sakshEnabled&&<Route element={<RequireRole roles={["ADMIN"]}/>}><Route path="saksh" element={<Saksh/>}/></Route>}
+        {sakshEnabled&&<Route element={<RequireRole roles={["ADMIN"]}/>}><Route path="saksh" element={null}/></Route>}
         <Route path="help" element={<Navigate to="/account?tab=about" replace/>}/>
 
         <Route path="pos" element={module("Sell", "Everything at the counter: bills, returns, cashier shift, customer credit and counter devices.", MODULE_TABS.pos)}>
