@@ -979,7 +979,8 @@ const RPCS = {
 const READ_TOOLS = TOOL_DEFINITIONS.filter(t=>Object.hasOwn(RPCS,t.name)||t.name==="get_app_help");
 const cors = {"Access-Control-Allow-Origin":DEV_ORIGIN,"Access-Control-Allow-Headers":"authorization, apikey, content-type, x-client-info","Access-Control-Allow-Methods":"GET, POST, OPTIONS","Cache-Control":"no-store"};
 function response(status,data){return new Response(JSON.stringify(data),{status,headers:{...cors,"Content-Type":"application/json"}});}
-function err(status,message){return Object.assign(new Error(message),{statusCode:status});}
+function err(status,message,code=null){return Object.assign(new Error(message),{statusCode:status,safeCode:code});}
+const SAFE_AI_ERRORS={PROVIDER_AUTH:"AI provider credentials were rejected. Check DEV configuration.",PROVIDER_REQUEST:"AI provider rejected the request format.",PROVIDER_RESPONSE:"AI provider returned an unusable response.",PROVIDER_UNAVAILABLE:"Configured AI provider is temporarily unavailable.",NO_PROVIDER:"No permitted AI provider is available."};
 function getConfig(){
   const url=(Deno.env.get("SUPABASE_URL")||"").replace(/\/$/,"");
   if(url!==DEV_URL) throw err(503,"DEV isolation check failed.");
@@ -1103,14 +1104,14 @@ export function createProviderRouter(configs,send=safeFetch,now=Date.now,cooldow
       }
       if(r.status>=500){if(selected)throw err(503,"Selected provider unavailable.");continue;}
       // Credentials, invalid requests and policy failures are not retryable.
-      if(!r.ok)throw err(503,"AI provider rejected the request.");
+      if(!r.ok)throw err(503,"AI provider rejected the request.",[401,403].includes(r.status)?"PROVIDER_AUTH":"PROVIDER_REQUEST");
       const data=await jsonResult(r);
       const message=data?.choices?.[0]?.message||data?.result?.choices?.[0]?.message;
-      if(message?.role!=="assistant")throw err(503,"Invalid AI provider response.");
+      if(message?.role!=="assistant")throw err(503,"Invalid AI provider response.","PROVIDER_RESPONSE");
       selected=config;
       return message;
     }
-    throw err(limited?429:503,limited?"Available free provider quota exhausted. Manual operations remain available.":"No configured AI provider available.");
+    throw err(limited?429:503,limited?"Available free provider quota exhausted. Manual operations remain available.":"No configured AI provider available.",limited?null:configs.length?"PROVIDER_UNAVAILABLE":"NO_PROVIDER");
   }
   return {complete,provider:()=>selected?.name||null,model:()=>selected?.model||null};
 }
@@ -1146,9 +1147,9 @@ async function interpretCommand(router,question,history=[]){
     ...sanitizeModelHistory(history),
     {role:"user",content:question}
   ]});
-  if(response.tool_calls?.length)throw err(503,"Invalid interpretation response.");
+  if(response.tool_calls?.length) return {kind:"clarify",question:"I could not safely interpret that request. Please name the workspace or action you want."};
   const intent=validateIntentReply(response.content);
-  if(!intent)throw err(503,"Unapproved command proposal.");
+  if(!intent)return {kind:"clarify",question:"I did not understand that request. Could you rephrase it or name the workspace you want?"};
   return intent;
 }
 
@@ -1275,6 +1276,8 @@ Deno.serve(async req=>{
     }catch(e){await log("FAILED").catch(()=>{});throw e;}
   }catch(e){
     const status=[400,401,403,413,429,503].includes(e?.statusCode)?e.statusCode:503;
-    return response(status,{groq_usage:usageState.snapshot,error:status===503?"SAKSH temporarily unavailable or not enabled.":String(e?.message||"Request failed.")});
+    const safeCode=Object.hasOwn(SAFE_AI_ERRORS,e?.safeCode)?e.safeCode:null;
+    if(status===503)console.warn(JSON.stringify({event:"saksh_request_failed",category:safeCode||"INTERNAL_OR_BUSINESS_TOOL"}));
+    return response(status,{groq_usage:usageState.snapshot,error_code:safeCode,error:status===503?(safeCode?SAFE_AI_ERRORS[safeCode]:"SAKSH service or a required business tool is unavailable."):String(e?.message||"Request failed.")});
   }
 });

@@ -17,7 +17,7 @@ import OwnerStaff from "./OwnerStaff";
 import OwnerPayroll from "./OwnerPayroll";
 import Expenses from "./Expenses";
 import OwnerProfit from "./OwnerProfit";
-import {localNaturalCommand,isAutomaticReadOnly,requiresLocalFinancialReview,summarizeInventory} from "../lib/sakshNatural.mjs";
+import {localNaturalCommand,correctedReadRequest,isAutomaticReadOnly,requiresLocalFinancialReview,summarizeInventory} from "../lib/sakshNatural.mjs";
 import VisionCameraWall from "./VisionCameraWall";
 import VisionCameras from "./VisionCameras";
 import {parseFinanceDraft,formatFinanceDraft,reportIntent} from "../lib/sakshFinance.mjs";
@@ -55,7 +55,7 @@ const EXTRA_COMPONENTS={
 };
 const WORKSPACES={purchaseSheet:"New purchase",purchaseReview:"Purchase review",billing:"Billing",dashboard:"Dashboard",inventory:"Inventory",purchasing:"Purchase planner",telegram:"Telegram",staff:"Staff",payroll:"Payroll",expenses:"Expenses",profit:"Profit",cameras:"Cameras",cameraSetup:"Camera setup",productPhotos:"Product photos",...EXTRA_VIEWS};
 const DEV = "https://juhcypzoacauzmtzqnwd.supabase.co";
-const LANGS = {"en-IN":"English","hi-IN":"हिन्दी","mr-IN":"मराठी"};
+const LANGS = {"en-IN":"English (India)","en-US":"English (US)","hi-IN":"हिन्दी","mr-IN":"मराठी"};
 const tidy = value => String(value||"").trim().replace(/[।.!?]+$/u,"").trim();
 export function parseSakshCommand(raw) {
   const text=tidy(raw).replace(/^hey\s+saksh[,! ]*/i,"").trim();
@@ -178,6 +178,15 @@ function SakshWorkspace({active,onCounterState}){
     return()=>{document.removeEventListener("keydown",escape);document.removeEventListener("pointerdown",outside);};
   },[menu]);
   const [language,setLanguage]=useState("en-IN");
+  const [smartSpelling,setSmartSpelling]=useState(()=>{try{return localStorage.getItem("saksh-smart-spelling")!=="off";}catch{return true;}});
+  const [packInstalling,setPackInstalling]=useState(false);
+  const [packStatus,setPackStatus]=useState("");
+  async function installLocalPack(){
+    const Speech=window.SpeechRecognition||window.webkitSpeechRecognition;
+    if(typeof Speech?.install!=="function"||typeof Speech?.available!=="function"){setPackStatus("This browser does not support local pack installation. Try an updated Chrome or Edge.");return;}
+    setPackInstalling(true);setPackStatus("Checking "+LANGS[language]+"…");
+    try{const options={langs:[language],processLocally:true};const state=await Speech.available(options);if(state==="available"){setPackStatus("Language pack ready.");return;}if(state==="unavailable"){setPackStatus("Local recognition is unavailable for this language on this browser. Try English (US) or another supported language.");return;}setPackStatus("Downloading language pack…");const installed=await Speech.install(options);setPackStatus(installed?"Language pack installed. Press Speak again.":"Language pack installation failed. Check browser support and permissions.");if(installed)setVoiceNotice("");}catch{setPackStatus("Could not install local language pack. Check browser permissions and try again.");}finally{setPackInstalling(false);}
+  }
   const [listening,setListening]=useState(false);
   const [voiceMode,setVoiceMode]=useState("off");
   const [voiceSession,setVoiceSession]=useState(false);
@@ -519,7 +528,7 @@ function SakshWorkspace({active,onCounterState}){
         patch(id,{pending:false});
         submit(approved,id,{internal:true});
       }else intentReply(id,approved,data.provider);
-    }catch(e){if(!controller.signal.aborted)say(id,"AI interpretation unavailable: "+e.message+". Existing controls remain available.");}
+    }catch(e){if(!controller.signal.aborted)say(id,"I could not interpret that request. "+String(e.message||"AI unavailable").replace(/[.]+$/,"")+". Try “show dashboard”, “show inventory”, or open a workspace from the menu. No transaction was executed.");}
     finally{if(requests.current.get(id)===controller){requests.current.delete(id);if(!controller.signal.aborted)patch(id,{pending:false});}}
   }
   function useIntent(id,turn){
@@ -573,7 +582,9 @@ function SakshWorkspace({active,onCounterState}){
     const original=tidy(raw).replace(/^hey\s+saksh[,! ]*/i,"").trim();if(!original)return;
     if(!internal){patch(id,{draft:""});append(id,"You",original);}
     if(/^(?:ai|saksh|hello|hi|hey)$/iu.test(original)){say(id,"I'm here. What would you like to know about your shop?");return;}
-    const text=localNaturalCommand(original)||original;
+    const corrected=smartSpelling?correctedReadRequest(original):null;
+    const text=localNaturalCommand(original,{spelling:smartSpelling})||original;
+    if(corrected&&text!==original&&!internal)append(id,"Saksh","Understood as: "+corrected+".");
     if(/^(?:prepare|draft)\s+(?:a\s+)?bill\s*:/i.test(text)){
       const rows=parseBillDraft(text);
       if(rows)draftReply(id,rows);
@@ -719,7 +730,7 @@ function SakshWorkspace({active,onCounterState}){
     if(!("processLocally" in r)||typeof Speech.available!=="function"){stopVoice();setVoiceNotice("Continuous listening requires on-device speech recognition. Use text if unavailable; no cloud fallback.");return;}
     setVoiceMode("checking");
     try{
-      if(await Speech.available({langs:[sessionState.language],processLocally:true})!=="available"){if(valid()){stopVoice();setVoiceNotice("Install the selected on-device language pack to use continuous listening.");}return;}
+      if(await Speech.available({langs:[sessionState.language],processLocally:true})!=="available"){if(valid()){stopVoice();setVoiceNotice("Local language pack missing. Open SAKSH settings → Install local language pack, or try English (US).");}return;}
     }catch{if(valid()){stopVoice();setVoiceNotice("Could not verify the local language pack.");}return;}
     if(!valid())return;
     recognition.current=r;r.processLocally=true;r.lang=sessionState.language;r.continuous=true;r.interimResults=true;r.maxAlternatives=1;
@@ -962,8 +973,10 @@ function SakshWorkspace({active,onCounterState}){
           {menu==="settings"&&<div className="saksh-popover saksh-settings" aria-label="SAKSH settings panel">
             <h3>Settings</h3><small role="status">{connection}</small>
             <label className="saksh-check"><input type="checkbox" checked={inkEnabled} onChange={e=>toggleInk(e.target.checked)}/> Ink background</label>
-            <label>Voice language<select aria-label="Voice language" value={language} disabled={liveBilling||voiceSession||listening||voiceMode==="checking"} onChange={e=>setLanguage(e.target.value)}>{Object.entries(LANGS).map(([id,name])=><option key={id} value={id}>{name}</option>)}</select></label>
+            <label className="saksh-check"><input type="checkbox" checked={smartSpelling} onChange={e=>{setSmartSpelling(e.target.checked);try{localStorage.setItem("saksh-smart-spelling",e.target.checked?"on":"off");}catch{}}}/> Smart spelling correction (read-only commands)</label>
+            <label>Voice language<select aria-label="Voice language" value={language} disabled={liveBilling||voiceSession||listening||voiceMode==="checking"} onChange={e=>{setLanguage(e.target.value);setPackStatus("");}}>{Object.entries(LANGS).map(([id,name])=><option key={id} value={id}>{name}</option>)}</select></label>
             <label className="saksh-check"><input type="checkbox" disabled={liveBilling} checked={speechEnabled} onChange={e=>{setSpeechEnabled(e.target.checked);if(!e.target.checked)interruptSpeech();}}/> Spoken replies</label>
+            <button type="button" className="secondary-button" disabled={packInstalling||liveBilling||listening||voiceMode==="checking"} onClick={installLocalPack}>{packInstalling?"Installing language pack…":"Install local language pack"}</button>{packStatus&&<small role="status">{packStatus}</small>}
             <button type="button" className="secondary-button" disabled={!supported} onClick={()=>beginLiveBilling(true)}>{voiceMode!=="off"?"Stop microphone":"Enable Hey Saksh (optional local wake word)"}</button>
             <label className="saksh-check"><input type="checkbox" checked={bargeEnabled} disabled={!supported} onChange={e=>{setBargeEnabled(e.target.checked);if(!e.target.checked){stopBarge();setBargeStatus("");}}}/> Interrupt with Hey Saksh, stop (local preview)</label>
             <label className="saksh-check"><input type="checkbox" checked={bareStop} disabled={!bargeEnabled} onChange={e=>setBareStop(e.target.checked)}/> Also interrupt with just “stop” (headphones recommended)</label>

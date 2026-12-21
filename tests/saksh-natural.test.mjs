@@ -20,3 +20,12 @@ test('inventory totals distinguish missing stock data from zero',()=>{
  const stock={a:1,b:0,d:9};
  const r=summarizeInventory(products,stock,id=>stock[id]);assert.equal(r.active,3);assert.equal(r.known,2);assert.equal(r.unknown,1);assert.equal(r.units,1);assert.equal(r.rows.length,2);
 });
+
+test('reported typos are locally understood without guessing mutations or names',()=>{
+ for(const q of ['show me dashboprd','hi can you show me any dashobard','show me dashbaord','show me the dashbord'])assert.equal(localNaturalCommand(q),'show dashboard');
+ assert.equal(localNaturalCommand('show inventroy'),'show inventory');
+ assert.equal(localNaturalCommand('show me dashboprd',{spelling:false}),null);
+ assert.equal(localNaturalCommand('delete dashboprd'),null);
+ assert.equal(localNaturalCommand('show stock of Tuborg'),null);
+ assert.equal(localNaturalCommand('prepare bill: 2 x dashboprd'),null);
+});

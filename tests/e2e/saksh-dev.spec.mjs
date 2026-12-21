@@ -134,12 +134,18 @@ test('synthetic browser: AI interpretation requires review; finance and Telegram
  expect(mutations.filter(x=>/record_expense|telegram_send|complete_sale|adjust_stock/i.test(x))).toEqual([]);
 });
 test('synthetic browser: natural language dashboard and automatic fallback',async({page})=>{
- const {mutations,errors}=await setup(page);
+ const {mutations,errors,aiRequests}=await setup(page);
  const log=page.getByRole('log');
  await send(page,'Ai');
  await expect(log).toContainText("I'm here.");
  await send(page,'show me the dashboards');
  await expect(log).toContainText('Opening dashboard.');
+ await send(page,'show me dashboprd');
+ await expect(log).toContainText('Understood as: show me dashboard.');
+ expect(aiRequests).toHaveLength(0);
+ await send(page,'hi can you show me any dashobard');
+ await expect(log).toContainText('Understood as: can you show me any dashboard.');
+ expect(aiRequests).toHaveLength(0);
  await send(page,'Which items are sitting on the shelves right now?');
  await expect(page.getByRole('heading',{name:'Current stock',exact:true})).toBeVisible();
  await expect(log.getByRole('button',{name:'Use reviewed command'})).toHaveCount(0);
