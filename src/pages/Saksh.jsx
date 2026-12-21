@@ -5,6 +5,11 @@ import POS from "./POS";
 import OwnerCenter from "./OwnerCenter";
 import PurchasePlanner from "./PurchasePlanner";
 import OwnerTelegram from "./OwnerTelegram";
+import OwnerStaff from "./OwnerStaff";
+import OwnerPayroll from "./OwnerPayroll";
+import Expenses from "./Expenses";
+import OwnerProfit from "./OwnerProfit";
+import {historyKey,loadHistory,saveHistory,clearHistory} from "../lib/sakshHistory.mjs";
 import {useShop} from "../context/ShopContext";
 import {operationIntent,findStockProduct,validateLoss} from "../lib/sakshOperations.mjs";
 import {supabase} from "../lib/supabase";
@@ -42,8 +47,22 @@ function SakshWorkspace({active,onCounterState}){
   const {lastScan}=useScanner();
   const {products,inventory,getStock,loadingData,dataError,stockSyncStatus,adjustStock}=useShop();
   const lossPending=useRef(null);
-  const [threads,setThreads]=useState(()=>[makeThread(crypto.randomUUID(),"Counter")]);
-  const [activeId,setActiveId]=useState(()=>threads[0].id);
+  const archiveKey=historyKey(session?.user?.id,profile?.shop_id);
+  const [initialArchive]=useState(()=>loadHistory(window.localStorage,archiveKey));
+  const [retainHistory,setRetainHistory]=useState(Boolean(initialArchive));
+  const [historyNotice,setHistoryNotice]=useState("");
+  const [threads,setThreads]=useState(()=>initialArchive?.threads||[makeThread(crypto.randomUUID(),"Counter")]);
+  const [activeId,setActiveId]=useState(()=>initialArchive?.activeId||threads[0].id);
+  useEffect(()=>{
+    if(!retainHistory)return;
+    if(!saveHistory(window.localStorage,archiveKey,threads,activeId))setHistoryNotice("Device history could not be saved.");
+  },[retainHistory,archiveKey,threads,activeId]);
+  function toggleHistory(on){
+    if(on&&!window.confirm("Save conversation text on this device for up to 7 days? It is not encrypted; do not use on a shared counter or include customer, payroll or payment information. Restored messages cannot execute old drafts."))return;
+    setRetainHistory(on);
+    if(!on){clearHistory(window.localStorage,archiveKey);setHistoryNotice("Saved device history removed.");}
+    else setHistoryNotice("Device history enabled. Only conversation text is retained.");
+  }
   const activeRef=useRef(activeId);
   const visibleRef=useRef(active);
   visibleRef.current=active;
@@ -209,6 +228,13 @@ function SakshWorkspace({active,onCounterState}){
     if(/^(?:what should i order|what to order|reorder recommendations|prepare purchase order|purchase recommendations)$/iu.test(text)){void forecast(id);return;}
     const purchase=text.match(/^(?:prepare purchase|draft purchase)\s*:\s*([\s\S]+)$/iu);
     if(purchase){const rows=parsePurchaseDraft(purchase[1]);if(rows)purchaseReply(id,rows);else say(id,"Use case quantity x exact product name, separated by semicolons.");return;}
+    const adminView=[
+      [/^(?:show |open )?(?:staff|employees|staff performance|employee performance)$/iu,"staff","Opening the existing staff performance screen."],
+      [/^(?:show |open )?(?:payroll|salary|salaries)$/iu,"payroll","Opening payroll. Salary and advance payments require the existing payroll workflow."],
+      [/^(?:show |open )?(?:expenses|expense management)$/iu,"expenses","Opening the existing expense management screen."],
+      [/^(?:show |open )?(?:profit|profit report|business profit)$/iu,"profit","Opening the existing profit report."]
+    ].find(([pattern])=>pattern.test(text));
+    if(adminView){patch(id,{view:adminView[1]});say(id,adminView[2]);return;}
     const op=operationIntent(text);
     if(op){
       if(op.type==="stockQuery"){showStock(id,op.query);return;}
@@ -349,19 +375,22 @@ function SakshWorkspace({active,onCounterState}){
         <button type="button" className="primary-button" onClick={newConversation} disabled={threads.length>=MAX_THREADS}>+ New conversation</button>
         <div className="saksh-thread-list">{threads.map(t=><button key={t.id} type="button" className={"saksh-thread"+(t.id===thread.id?" selected":"")} aria-pressed={t.id===thread.id} onClick={()=>select(t.id)}><span>{t.title}</span>{t.pending&&<small role="status">Working…</small>}</button>)}</div>
         <small>{threads.length}/{MAX_THREADS} conversations · Retained during mode switches</small>
+        <label><input type="checkbox" checked={retainHistory} onChange={e=>toggleHistory(e.target.checked)}/> Remember on this device (7 days)</label>
+        <button type="button" className="secondary-button" onClick={()=>{if(window.confirm("Delete saved device history and stop saving? Current conversation messages stay open.")){setRetainHistory(false);clearHistory(window.localStorage,archiveKey);setHistoryNotice("Saved device history removed.");}}}>Clear saved history</button>
+        {historyNotice&&<small role="status">{historyNotice}</small>}
       </aside>
       <section className="saksh-console no-print" aria-label="Saksh commands">
         <div className="saksh-controls">
           <button type="button" className={thread.view==="billing"?"primary-button":"secondary-button"} onClick={()=>patch(thread.id,{view:"billing"})}>Billing</button>
           <button type="button" className={thread.view==="dashboard"?"primary-button":"secondary-button"} onClick={()=>patch(thread.id,{view:"dashboard"})}>Dashboard</button>
-          {["inventory","purchasing","telegram"].map(view=><button key={view} type="button" className={thread.view===view?"primary-button":"secondary-button"} onClick={()=>patch(thread.id,{view,lowOnly:false,stockFilter:""})}>{({inventory:"Inventory",purchasing:"Purchase planner",telegram:"Telegram"})[view]}</button>)}
+          {["inventory","purchasing","telegram","staff","payroll","expenses","profit"].map(view=><button key={view} type="button" className={thread.view===view?"primary-button":"secondary-button"} onClick={()=>patch(thread.id,{view,lowOnly:false,stockFilter:""})}>{({inventory:"Inventory",purchasing:"Purchase planner",telegram:"Telegram",staff:"Staff",payroll:"Payroll",expenses:"Expenses",profit:"Profit"})[view]}</button>)}
           <button type="button" className="secondary-button" disabled={thread.pending||!profile?.shop_id} onClick={()=>smoke(thread.id)}>{thread.pending?"AI working…":"Test AI (synthetic)"}</button>
           <select aria-label="Voice language" value={language} disabled={listening||voiceMode==="checking"} onChange={e=>setLanguage(e.target.value)}>{Object.entries(LANGS).map(([id,name])=><option key={id} value={id}>{name}</option>)}</select>
           <label><input type="checkbox" checked={speechEnabled} onChange={e=>{setSpeechEnabled(e.target.checked);if(!e.target.checked)window.speechSynthesis?.cancel();}}/> Spoken replies</label>
         </div>
         <div className="saksh-log" role="log" aria-live="polite">
           {thread.turns.length?thread.turns.map(t=><article className={"saksh-turn "+(t.role==="You"?"saksh-user":"saksh-assistant")} key={t.id}>
-            <div className="saksh-turn-label">{t.role}{t.kind==="correction"?" · Corrected reply":""}</div>
+            <div className="saksh-turn-label">{t.role}{t.kind==="correction"?" · Corrected reply":t.kind==="archived"?" · Saved transcript":""}</div>
             {t.role==="Saksh"?<button type="button" className="saksh-reply-edit" aria-label="Edit Saksh reply" onClick={()=>patch(thread.id,{edit:{id:t.id,text:t.message}})}>{t.message}<small>✎ Click to correct</small></button>:<div className="saksh-turn-text">{t.message}</div>}
             {t.kind==="billDraft"&&<div className="saksh-controls">
               <small>{({ready:"Draft · catalogue validation on apply",applying:"Checking cart…",applied:"Added to cart",superseded:"Replaced by correction",needs_review:"Interrupted · review the existing cart before creating another draft"})[t.draftStatus]}</small>
@@ -410,5 +439,9 @@ function SakshWorkspace({active,onCounterState}){
     </section>}
     {active&&thread.view==="purchasing"&&<PurchasePlanner key={thread.id} sakshDraft={thread.purchaseImport||null}/> }
     {active&&thread.view==="telegram"&&<OwnerTelegram key={thread.id} sakshDraft={thread.telegramImport||null}/> }
+    {active&&thread.view==="staff"&&<OwnerStaff key={thread.id}/>}
+    {active&&thread.view==="payroll"&&<OwnerPayroll key={thread.id}/>}
+    {active&&thread.view==="expenses"&&<Expenses key={thread.id}/>}
+    {active&&thread.view==="profit"&&<OwnerProfit key={thread.id}/>}
   </div>;
 }
