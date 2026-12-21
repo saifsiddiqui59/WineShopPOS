@@ -27,7 +27,7 @@ jobs:
           import assert from 'node:assert/strict';
           let handler;
           globalThis.Deno={serve:h=>{handler=h;},env:{get:k=>({SUPABASE_URL:'https://juhcypzoacauzmtzqnwd.supabase.co',SUPABASE_ANON_KEY:'test-key',GROQ_API_KEY:'fake-test-key'}[k])}};
-          const {runModel,toolParams,TOOL_DEFINITIONS}=await import('./supabase/functions/saksh-dev/index.ts');
+          const {runModel,toolParams,TOOL_DEFINITIONS,validateDraftReply}=await import('./supabase/functions/saksh-dev/index.ts');
           const tools=TOOL_DEFINITIONS.filter(t=>t.name==='get_sales_summary');
           const fixture={role:'assistant',tool_calls:[{id:'one',type:'function',function:{name:'get_sales_summary',arguments:'{"period":"TODAY"}'}}]};
           let turn=0;
@@ -44,6 +44,12 @@ jobs:
           await assert.rejects(()=>runModel({tools,instructions:'Synthetic',question:'Loop',complete:async()=>fixture,execute:async()=>({result:{}})}),/Unapproved/);
           assert.throws(()=>toolParams('get_sales_summary',{shop_id:'other'}, {anchor_shop_id:'trusted',scope:'SHOP'}),/Forbidden/);
           assert.deepEqual(toolParams('get_sales_summary',{period:'TODAY'},{anchor_shop_id:'trusted',scope:'SHOP'}),{p_anchor_shop_id:'trusted',p_scope:'SHOP',p_period:'TODAY'});
+          assert.deepEqual(validateDraftReply('{"kind":"draft","rows":[{"query":"Product A","quantity":2}]}'),{kind:"draft",rows:[{query:"Product A",quantity:2}]});
+          assert.equal(validateDraftReply('{"kind":"draft","rows":[{"query":"Product A","quantity":0}]}'),null);
+          assert.equal(validateDraftReply('{"kind":"draft","rows":[{"query":"Product A","quantity":101}]}'),null);
+          assert.equal(validateDraftReply('{"kind":"draft","rows":[{"query":"Product A","quantity":1.5}]}'),null);
+          assert.equal(validateDraftReply('{"kind":"execute","rows":[]}'),null);
+          assert.equal(validateDraftReply('invalid'),null);
           const unauthorized=await handler(new Request('https://example.test',{method:'POST',body:'{}'}));
           assert.equal(unauthorized.status,401);
           const health=await handler(new Request('https://example.test'));
@@ -59,7 +65,7 @@ jobs:
           set -euo pipefail
           endpoint='https://juhcypzoacauzmtzqnwd.supabase.co/functions/v1/saksh-dev'
           curl -fsS --retry 3 --max-time 20 "$endpoint" -o "$RUNNER_TEMP/saksh-health.json"
-          jq -e '.ok == true and .service == "saksh-dev" and .configured == true and .paid_fallback == false and .business_chat_enabled == false' "$RUNNER_TEMP/saksh-health.json" >/dev/null
+          jq -e '.ok == true and .service == "saksh-dev" and .configured == true and .ai_draft_enabled == true and .paid_fallback == false and .business_chat_enabled == false' "$RUNNER_TEMP/saksh-health.json" >/dev/null
           code=$(curl -sS --max-time 20 -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' -d '{}' "$endpoint")
           test "$code" = 401
           echo 'SAKSH_DEV_SECRET_PRESENT_AND_UNAUTHENTICATED_POST_REJECTED' >> "$GITHUB_STEP_SUMMARY"
