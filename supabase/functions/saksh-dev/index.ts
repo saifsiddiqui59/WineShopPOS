@@ -1051,14 +1051,60 @@ export async function runModel({complete,tools,instructions,question,execute,max
   }
   throw err(503,"Tool limit reached.");
 }
-function completion(groq){
-  return async ({messages,tools})=>{
-    if(!groq)throw err(503,"Groq is not configured.");
-    const r=await safeFetch("https://api.groq.com/openai/v1/chat/completions",{method:"POST",headers:{Authorization:"Bearer "+groq,"Content-Type":"application/json"},body:JSON.stringify({model:MODEL,messages,tools,tool_choice:"auto",max_completion_tokens:1600,reasoning_effort:"low",temperature:0.2})},18000);
-    if(r.status===429)throw err(429,"Free Groq quota reached. No paid fallback is enabled.");
-    if(!r.ok)throw err(503,"Groq request failed.");
-    return (await jsonResult(r))?.choices?.[0]?.message;
-  };
+// All provider settings are server-side. Free plan flags are operator attestations,
+// not proof of a provider's billing state. FreeLLMAPI is synthetic-only.
+export function providerConfigs(env,synthetic=false){
+  const configs=[];
+  const groq=env("GROQ_API_KEY");
+  if(groq)configs.push({name:"groq",model:MODEL,key:groq,url:"https://api.groq.com/openai/v1/chat/completions"});
+  const account=env("CLOUDFLARE_ACCOUNT_ID"),token=env("CLOUDFLARE_API_TOKEN");
+  if(env("SAKSH_CLOUDFLARE_FREE_ONLY")==="true"&&/^[a-f0-9]{32}$/i.test(account||"")&&token)
+    configs.push({name:"cloudflare",model:"@cf/openai/gpt-oss-120b",key:token,url:"https://api.cloudflare.com/client/v4/accounts/"+account+"/ai/v1/chat/completions"});
+  if(synthetic&&env("SAKSH_FREELLMAPI_INTERNAL_ONLY")==="true"){
+    const key=env("FREELLMAPI_API_KEY"),model=env("FREELLMAPI_MODEL");
+    try{
+      const u=new URL(env("FREELLMAPI_BASE_URL")||"");
+      if(u.protocol==="https:"&&!u.username&&!u.password&&!u.search&&!u.hash&&u.pathname.replace(/\/+$/,"").endsWith("/v1")&&u.hostname!=="freellmapi.co"&&key&&model&&!/^(auto|default|router|smart)$/i.test(model))
+        configs.push({name:"freellmapi",model,key,url:u.href.replace(/\/+$/,"")+"/chat/completions"});
+    }catch{}
+  }
+  return configs;
+}
+const providerCooldown=new Map();
+export function createProviderRouter(configs,send=safeFetch,now=Date.now,cooldowns=providerCooldown){
+  let selected=null;
+  async function complete({messages,tools=[],json=false}){
+    const candidates=selected?[selected]:configs;
+    let limited=false;
+    for(const config of candidates){
+      if(!selected&&(cooldowns.get(config.name)||0)>now()){limited=true;continue;}
+      const payload={model:config.model,messages,max_completion_tokens:json?1200:1600,temperature:0.2};
+      if(config.name==="groq")payload.reasoning_effort="low";
+      if(tools.length)Object.assign(payload,{tools,tool_choice:"auto"});
+      if(json&&config.name==="groq")payload.response_format={type:"json_object"};
+      let r;
+      try{r=await send(config.url,{method:"POST",headers:{Authorization:"Bearer "+config.key,"Content-Type":"application/json"},body:JSON.stringify(payload)},18000);}
+      catch{if(selected)throw err(503,"Selected provider unavailable.");continue;}
+      if(r.status===429||r.status===402){
+        const retry=r.headers.get("Retry-After");
+        const seconds=retry&&Number.isFinite(Number(retry))?Number(retry)*1000:retry?Date.parse(retry)-now():60000;
+        cooldowns.set(config.name,now()+Math.max(1000,Number.isFinite(seconds)?seconds:60000));
+        limited=true;
+        if(selected)throw err(429,"Selected provider quota exhausted. Start a new request.");
+        continue;
+      }
+      if(r.status>=500){if(selected)throw err(503,"Selected provider unavailable.");continue;}
+      // Credentials, invalid requests and policy failures are not retryable.
+      if(!r.ok)throw err(503,"AI provider rejected the request.");
+      const data=await jsonResult(r);
+      const message=data?.choices?.[0]?.message||data?.result?.choices?.[0]?.message;
+      if(message?.role!=="assistant")throw err(503,"Invalid AI provider response.");
+      selected=config;
+      return message;
+    }
+    throw err(limited?429:503,limited?"Available free provider quota exhausted. Manual operations remain available.":"No configured AI provider available.");
+  }
+  return {complete,provider:()=>selected?.name||null,model:()=>selected?.model||null};
 }
 
 export function validateDraftReply(message){
@@ -1074,16 +1120,12 @@ export function validateDraftReply(message){
   }
   return {kind:"draft",rows};
 }
-async function generateBillDraft(groq,question){
-  if(!groq)throw err(503,"Groq is not configured.");
-  const r=await safeFetch("https://api.groq.com/openai/v1/chat/completions",{method:"POST",headers:{Authorization:"Bearer "+groq,"Content-Type":"application/json"},body:JSON.stringify({model:MODEL,max_completion_tokens:1200,reasoning_effort:"low",temperature:0.2,response_format:{type:"json_object"},messages:[
-    {role:"system",content:"You prepare an uncommitted billing draft from user supplied text only. Understand English, Hindi, Marathi and transliteration. Preserve product names and pack sizes exactly as provided. Never invent product, quantity, price, ID or payment. Ask clarification if name or quantity is unclear. Return a JSON object with kind draft and rows array of query (exact name) and quantity (integer), OR kind clarify and question string. No tools, database access or external action."},
+async function generateBillDraft(router,question){
+  const message=await router.complete({json:true,messages:[
+    {role:"system",content:"You prepare an uncommitted billing draft from user supplied text only. Understand English, Hindi, Marathi and transliteration. Preserve product names and pack sizes exactly as provided. Never invent product, quantity, price, ID or payment. Ask clarification if name or quantity is unclear. Return only a valid JSON object with kind draft and rows array of query (exact name) and quantity (integer), OR kind clarify and question string. No tools, database access or external action."},
     {role:"user",content:question}
-  ]})},18000);
-  if(r.status===429)throw err(429,"Free Groq quota reached. No paid fallback is enabled.");
-  if(!r.ok)throw err(503,"Groq request failed.");
-  const message=(await jsonResult(r))?.choices?.[0]?.message;
-  if(message?.role!=="assistant"||message.tool_calls?.length)throw err(503,"Invalid draft response.");
+  ]});
+  if(message.tool_calls?.length)throw err(503,"Invalid draft response.");
   const draft=validateDraftReply(message.content);
   if(!draft)throw err(503,"Invalid AI draft.");
   return draft;
@@ -1093,7 +1135,7 @@ Deno.serve(async req=>{
   if(req.method==="OPTIONS")return new Response(null,{status:204,headers:cors});
   try{
     const config=getConfig();
-    if(req.method==="GET")return response(200,{ok:true,service:"saksh-dev",provider:"groq",model:MODEL,configured:Boolean(config.groq),business_chat_enabled:Deno.env.get("SAKSH_DEV_ALLOW_BUSINESS_DATA")==="true",paid_fallback:false,ai_draft_enabled:true});
+    if(req.method==="GET")return response(200,{ok:true,service:"saksh-dev",provider:"groq",model:MODEL,configured:Boolean(config.groq),business_chat_enabled:Deno.env.get("SAKSH_DEV_ALLOW_BUSINESS_DATA")==="true",paid_fallback:false,ai_draft_enabled:true,providers:providerConfigs(k=>Deno.env.get(k),true).map(x=>({name:x.name,model:x.model,synthetic_only:x.name==="freellmapi"}))});
     if(req.method!=="POST")return response(405,{error:"Method not allowed."});
     const authorization=req.headers.get("Authorization")||"";
     if(!bearerToken(authorization))throw err(401,"Sign in again.");
@@ -1108,14 +1150,15 @@ Deno.serve(async req=>{
     const log=(status,tools=[])=>caller.rpc("ai_log_activity",{p_request_id:requestId,...caller.scope,p_question_category:smoke?"SAKSH_SMOKE":draft?"SAKSH_DRAFT":classifyQuestion(tools),p_tools_called:tools,p_status:status,p_latency_ms:null});
     await log("STARTED");
     try{
+      const router=createProviderRouter(providerConfigs(k=>Deno.env.get(k),smoke));
       if(draft){
         if(body.scope!=="SHOP")throw err(400,"Drafts require one shop.");
-        const proposal=await generateBillDraft(config.groq,body.message);
+        const proposal=await generateBillDraft(router,body.message);
         await log("SUCCEEDED").catch(()=>{});
-        return response(200,{...proposal,provider:"groq",answered_by:MODEL,request_id:requestId,actions:[]});
+        return response(200,{...proposal,provider:router.provider(),answered_by:router.model(),request_id:requestId,actions:[]});
       }
       const result=await runModel({
-        complete:completion(config.groq),
+        complete:router.complete,
         tools:smoke?READ_TOOLS.filter(t=>t.name==="get_sales_summary"):READ_TOOLS,
         instructions:smoke?"This is a synthetic test. Call get_sales_summary for TODAY, then report the exact revenue in INR and bill count.":AGENT_INSTRUCTIONS+"\nDEV read-only mode. No changes, proposals, billing, messages or payments. Only provided tools are available.",
         question:smoke?"What are today's synthetic sales?":JSON.stringify({message:body.message,history:body.history,scope:caller.trusted.scope,currency:"INR",timezone:"Asia/Kolkata"}),
@@ -1128,7 +1171,7 @@ Deno.serve(async req=>{
       });
       if(smoke&&!result.tools_called.includes("get_sales_summary"))throw err(503,"Synthetic tool call was not completed.");
       await log("SUCCEEDED",result.tools_called).catch(()=>{});
-      return response(200,{...result,request_id:requestId,synthetic:smoke});
+      return response(200,{...result,provider:router.provider(),answered_by:router.model(),request_id:requestId,synthetic:smoke});
     }catch(e){await log("FAILED").catch(()=>{});throw e;}
   }catch(e){
     const status=[400,401,403,413,429,503].includes(e?.statusCode)?e.statusCode:503;
