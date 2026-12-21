@@ -42,6 +42,7 @@ import {mergeGroqUsage} from "../../supabase/functions/saksh-dev/usage.mjs";
 import {quotaCacheKey,loadQuota,saveQuota} from "../lib/sakshQuotaCache.mjs";
 import {parseBillDraft,formatBillDraft} from "../lib/sakshBillDraft.mjs";
 import {emptyLiveBill,reviseLiveBill,resolveLiveBill,matchingLiveProducts,chooseLiveBillProduct,editLiveBillQuantity,isLiveBillInstruction,renewLiveVoiceDeadline,pendingVoiceCorrection} from "../lib/sakshLiveBill.mjs";
+import {catalogueBillKey} from "../lib/sakshBillDraft.mjs";
 import {extractWakePhrase,voiceFinal,canAutoSubmitVoice,joinVoiceSegments,isVoiceInterrupt,voiceHelpQuery,canMonitorInterruption,detectVoiceLanguage,isBareVoiceStop,prepareRecognitionAudio,releaseAudioStream} from "../lib/sakshVoice.mjs";
 import {readLines,splitSpeakable} from "../../supabase/functions/saksh-dev/voiceStream.mjs";
 import {canContinueVoice} from "../lib/sakshCounterVision.mjs";
@@ -1151,8 +1152,8 @@ function SakshWorkspace({active,onCounterState}){
         {(Boolean(liveBill?.rows.length)||liveBill?.status==="clarify")&&<div className="saksh-edit" aria-label="Live billing draft">
           <strong>Live billing draft</strong>
           <small role="status">{liveBill?.notice||"Listening for a bill instruction."}</small>
-          {liveBill?.rows.map((row,i)=><div key={i}>
-            <div>{row.quantity} × {row.query}</div><label className="saksh-bill-quantity">Quantity <input aria-label={"Bill row "+(i+1)+" quantity"} type="number" min={1} max={100} step={1} value={row.quantity} disabled={liveBill.status!=="ready"||Boolean(interim)||liveSpeechBusy.current} onChange={e=>{if(liveSpeechBusy.current)return;const next=editLiveBillQuantity(liveBillsRef.current[thread.id],i,e.target.value,liveBill.revision);if(next)saveLiveBill(thread.id,next);}}/></label>
+          {liveBill?.rows.map((row,i)=>{const matches=matchingLiveProducts(row.query,products),matched=matches.length===1?matches[0]:null;return <div key={i}>
+            <div>{row.quantity} × {matched?.name||row.query}</div>{matched&&<small>{matched.sizeMl>1?matched.sizeMl+" ml · ":""}₹{Number(matched.price).toFixed(2)} each · Stock {getStock(matched.id)}</small>}<label className="saksh-bill-quantity">Quantity <input aria-label={"Bill row "+(i+1)+" quantity"} type="number" min={1} max={100} step={1} value={row.quantity} disabled={liveBill.status!=="ready"||Boolean(interim)||liveSpeechBusy.current} onChange={e=>{if(liveSpeechBusy.current)return;const next=editLiveBillQuantity(liveBillsRef.current[thread.id],i,e.target.value,liveBill.revision);if(next)saveLiveBill(thread.id,next);}}/></label>
             {liveBill.status==="ready"&&matchingLiveProducts(row.query,products).length!==1&&<label>Choose exact catalogue product
               <select aria-label={"Choose catalogue product for row "+(i+1)} value="" disabled={Boolean(interim)||loadingData||Boolean(dataError)} onChange={e=>{
                 if(liveSpeechBusy.current)return;
@@ -1160,10 +1161,10 @@ function SakshWorkspace({active,onCounterState}){
                 if(next)saveLiveBill(thread.id,next);
               }}>
                 <option value="">Select product for {row.query}</option>
-                {products.filter(p=>p.active&&p.name).map(p=><option key={p.id} value={p.name}>{p.name}</option>)}
+                {(matches.length?matches:products.filter(p=>p.active&&p.name)).map(p=>({p,key:catalogueBillKey(p,products)})).filter(x=>x.key).map(({p,key})=><option key={p.id} value={key}>{p.name}{p.sizeMl>1?" · "+p.sizeMl+" ml":""} · ₹{p.price}{p.barcode?" · "+p.barcode:""}</option>)}
               </select>
             </label>}
-          </div>)}
+          </div>})}
           <div className="saksh-controls">
             {Boolean(liveBill?.rows.length)&&<SakshWorkspaceSend status={currentWorkspaceInput(thread,"billing",liveBill)} disabled={Boolean(interim)||liveSpeechBusy.current||lastWorkspaceInput(thread,"billing","billing")?.revision===liveBill.revision} onSend={()=>sendWorkspace(thread.id,"billing","billing",liveBill.revision)}/>}
             <button type="button" className="primary-button" disabled={liveBill?.status!=="ready"||liveBill?.rows.some(row=>matchingLiveProducts(row.query,products).length!==1)||Boolean(interim)||Boolean(cartPending.current)||thread.pending||loadingData||Boolean(dataError)} onClick={()=>reviewLiveBill(thread.id,liveBill.revision)}>Add to cart</button>
