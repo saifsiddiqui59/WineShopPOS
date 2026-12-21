@@ -152,6 +152,32 @@ test('synthetic browser: natural language dashboard and automatic fallback',asyn
  expect(errors).toEqual([]);
  expect(mutations.filter(x=>/record_expense|telegram_send|complete_sale|adjust_stock/i.test(x))).toEqual([]);
 });
+test('synthetic browser: language pack install and local multilingual navigation',async({page})=>{
+ await page.addInitScript(()=>{
+  window.__packInstalled=false;window.__packCalls=[];
+  class RecognitionFixture{
+   constructor(){this.processLocally=false;}
+   static async available(options){window.__packCalls.push({type:'available',options});return window.__packInstalled?'available':'downloadable';}
+   static async install(options){window.__packCalls.push({type:'install',options});window.__packInstalled=true;return true;}
+   start(){this.onstart?.();}
+   abort(){this.onend?.();}
+  }
+  Object.defineProperty(window,'SpeechRecognition',{configurable:true,value:RecognitionFixture});
+ });
+ const {mutations,errors,aiRequests}=await setup(page);
+ await page.getByRole('button',{name:'SAKSH settings',exact:true}).click();
+ await page.getByLabel('Voice language',{exact:true}).selectOption('en-US');
+ await page.getByRole('button',{name:'Install local language pack',exact:true}).click();
+ await expect(page.getByText('Language pack installed. Press Speak again.',{exact:true})).toBeVisible();
+ expect(await page.evaluate(()=>window.__packCalls.filter(c=>c.type==='install'))).toEqual([{type:'install',options:{langs:['en-US'],processLocally:true}}]);
+ await page.keyboard.press('Escape');
+ await send(page,'मला डॅशबोर्ड दाखवा');
+ await expect(page.getByRole('log')).toContainText('Opening dashboard.');
+ await send(page,'stock dikhao');
+ await expect(page.getByRole('heading',{name:'Current stock',exact:true})).toBeVisible();
+ expect(aiRequests).toHaveLength(0);expect(errors).toEqual([]);
+ expect(mutations.filter(x=>/complete_sale|adjust_stock|record_expense|telegram_send/i.test(x))).toEqual([]);
+});
 test('synthetic browser: streamed app guidance queues spoken phrases and preserves transaction safeguards',async({page})=>{
  await page.addInitScript(()=>{
    window.__fixtureSpoken=[];
@@ -451,6 +477,26 @@ test('synthetic browser: reviewed purchase draft restores safely after refresh',
  await expect(page.getByRole('button',{name:'Approve & Receive Stock',exact:true})).toBeDisabled();
  expect(aiRequests).toHaveLength(0);expect(errors).toEqual([]);
  expect(mutations.filter(x=>/receive_stock|purchase_receive|complete_sale|adjust_stock/i.test(x))).toEqual([]);
+});
+test('synthetic browser: add products opens editable Product Master sheet without AI or writes',async({page})=>{
+ const {mutations,errors,aiRequests}=await setup(page);
+ await send(page,'lets add products');
+ const sheet=page.getByLabel('Product entry sheet',{exact:true});
+ await expect(sheet.getByRole('heading',{name:'Add products',exact:true})).toBeVisible();
+ await send(page,'add product: Synthetic New; size: 650; purchase price: 100; MRP: 150; selling price: 145');
+ await expect(sheet.getByLabel('Product row 1 Product name',{exact:true})).toHaveValue('Synthetic New');
+ await expect(sheet.getByLabel('Product row 1 Size ml',{exact:true})).toHaveValue('650');
+ await send(page,'no, selling price is 146');
+ await expect(sheet.getByLabel('Product row 1 Selling price',{exact:true})).toHaveValue('146');
+ await send(page,'add product: Synthetic Bottle A; size: 650; purchase price: 100; MRP: 150; selling price: 145');
+ await expect(sheet.getByText('Existing product',{exact:true})).toBeVisible();
+ await expect(sheet.getByRole('button',{name:'Check & Create 2 Products',exact:true})).toBeDisabled();
+ await page.getByRole('button',{name:'+ New conversation',exact:true}).click();
+ await expect(sheet).not.toBeVisible();
+ await page.getByRole('button',{name:'Counter',exact:true}).click();
+ await expect(sheet.getByLabel('Product row 1 Selling price',{exact:true})).toHaveValue('146');
+ expect(aiRequests).toHaveLength(0);expect(errors).toEqual([]);
+ expect(mutations.filter(x=>/bulk_create_products|create_new_product|receive_stock|adjust_stock/i.test(x))).toEqual([]);
 });
 test('real DEV: one synthetic AI inference using dedicated test credentials',async({page})=>{
  const email=process.env.DEV_E2E_EMAIL,password=process.env.DEV_E2E_PASSWORD;

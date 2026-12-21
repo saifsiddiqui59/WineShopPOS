@@ -28,13 +28,28 @@ export function correctedReadRequest(raw){
 }
 // Normalize common read-only requests before consulting an AI.
 export function localNaturalCommand(raw,{spelling=true}={}){
- const text=cleanRequest(raw);
+ const text=cleanRequest(raw).normalize("NFC");
+ // Anchored local-language aliases; no product/quantity inference.
+ const multilingual=[
+  [/^(?:(?:मुझे|मला)\s+)?(?:डैशबोर्ड|डॅशबोर्ड|dashboard)\s+(?:दिखाओ|दिखाइए|दाखवा|खोलो|उघडा|dikhao|dikha do|dakhva|kholo)$/u,"show dashboard"],
+  [/^(?:(?:मुझे|मला)\s+)?(?:स्टॉक|इन्वेंटरी|inventory|stock)\s+(?:दिखाओ|दिखाइए|दाखवा|खोलो|उघडा|dikhao|dikha do|dakhva|kholo)$/u,"show inventory"],
+  [/^(?:कम स्टॉक|कम स्टॉक वाले प्रोडक्ट|कमी स्टॉक|low stock)\s+(?:दिखाओ|दाखवा|dikhao|dakhva)$/u,"show low stock"],
+  [/^(?:आज की बिक्री|आज की सेल|आजची विक्री|आजचा सेल|aaj ki sale|aaj ki sales|aajcha sale)(?:\s+(?:बताओ|दिखाओ|सांगा|दाखवा|batao|dikhao|sanga|dakhva))?$/u,"today's sales"],
+  [/^(?:कल की बिक्री|कालची विक्री|kal ki sale|kal ki sales)\s+(?:बताओ|दिखाओ|सांगा|दाखवा|batao|dikhao|sanga)$/u,"yesterday's sales"],
+  [/^(?:इस महीने का प्रॉफिट|इस महीने का मुनाफा|या महिन्याचा नफा|is mahine ka profit|ya mahinyacha profit)(?:\s+(?:बताओ|सांगा|batao|sanga))?$/u,"profit this month"]
+ ].find(([pattern])=>pattern.test(text));
+ // Hindi 'kal' may mean tomorrow. Do not assume its date.
+ if(multilingual&&multilingual[1]!=="yesterday's sales")return multilingual[1];
+ if(/^(?:कालची विक्री)(?:\s+(?:सांगा|दाखवा))?$/u.test(text))return "yesterday's sales";
  const q=text.replace(/^(?:please\s+)?(?:could you |can you |would you )?/u,"").replace(/^(?:show|open|display|bring up|pull up|tell|give|list|check)\s+(?:me\s+)?/u,"").replace(/^(?:all\s+)?(?:the\s+|my\s+|our\s+|current\s+|any\s+)?/u,"").replace(/\s+please$/u,"").trim();
  if(/^(?:dashboards?|owner dashboards?|shop dashboards?|business dashboards?|shop overview|business overview)$/u.test(q))return "show dashboard";
  if(/^(?:inventory|stock|products in stock|stock list|inventory list|stock levels|inventory levels)(?:\s+(?:i have|we have|in my shop|in the shop|available|on hand))?$/u.test(q)||/^(?:what (?:inventory|stock) do (?:i|we) have|what(?:'s| is) in stock|how much stock do (?:i|we) have)$/u.test(text))return "show inventory";
  if(/^(?:low stock|low stock products|products running low|items running low)$/u.test(q))return "show low stock";
  if(/^(?:today's sales|today sales|sales today|today's revenue|revenue today)$/u.test(q)||/^how much (?:did (?:i|we) sell|have (?:i|we) sold) today$/u.test(text))return "today's sales";
  if(/^(?:profit this month|this month's profit|this month profit|monthly profit)$/u.test(q))return "profit this month";
+ if(/^(?:yesterday's sales|yesterday sales|sales yesterday|yesterday's revenue|revenue yesterday)$/u.test(q))return "yesterday's sales";
+ if(/^(?:how much (?:did (?:i|we) sell|have (?:i|we) sold) yesterday|how were (?:my |our )?sales yesterday)$/u.test(text))return "yesterday's sales";
+ if(/^(?:how (?:is|was) (?:my |our |the )?shop doing today|how is business today|how are (?:my |our )?sales today)$/u.test(text))return "today's sales";
  if(/^(?:purchase recommendations|reorder recommendations|what should (?:i|we) order)$/u.test(q))return "what should I order";
  if(/^(?:cctv|live cameras|camera wall|cameras)$/u.test(q))return "show cameras";
  if(/^(?:reports|products|suppliers|purchase orders|purchase planner)$/u.test(q))return "show "+q;

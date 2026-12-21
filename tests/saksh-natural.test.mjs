@@ -29,3 +29,13 @@ test('reported typos are locally understood without guessing mutations or names'
  assert.equal(localNaturalCommand('show stock of Tuborg'),null);
  assert.equal(localNaturalCommand('prepare bill: 2 x dashboprd'),null);
 });
+
+test('bounded multilingual navigation and local sales requests',()=>{
+ for(const q of ['डैशबोर्ड दिखाओ','मला डॅशबोर्ड दाखवा','dashboard dikhao'])assert.equal(localNaturalCommand(q),'show dashboard');
+ for(const q of ['स्टॉक दिखाओ','मला स्टॉक दाखवा','stock dikhao'])assert.equal(localNaturalCommand(q),'show inventory');
+ for(const q of ['आज की बिक्री बताओ','आजची विक्री सांगा','aaj ki sale batao','how are my sales today'])assert.equal(localNaturalCommand(q),"today's sales");
+ assert.equal(localNaturalCommand('कालची विक्री सांगा'),"yesterday's sales");
+ assert.equal(localNaturalCommand('kal ki sale batao'),null);
+ assert.equal(localNaturalCommand('स्टॉक हटाओ'),null);
+ assert.equal(localNaturalCommand('delete dashboard'),null);
+});
