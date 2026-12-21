@@ -67,7 +67,7 @@ export default function Saksh({active=true,onCounterState=null}){
   return <SakshWorkspace key={session?.user?.id+":"+profile?.shop_id} active={active} onCounterState={onCounterState}/>;
 }
 function SakshWorkspace({active,onCounterState}){
-  const {session,profile}=useAuth();
+  const {session,profile,access}=useAuth();
   const {lastScan}=useScanner();
   const {products,inventory,getStock,loadingData,dataError,stockSyncStatus,adjustStock}=useShop();
   const lossPending=useRef(null);
@@ -721,7 +721,7 @@ function SakshWorkspace({active,onCounterState}){
         </div>
       </div>
       <section className={"saksh-console no-print"+(emptyHome?" saksh-empty":"")} aria-label="Saksh conversation">
-        {emptyHome&&<h2 className="saksh-welcome">How can I help?</h2>}
+        {emptyHome&&<h2 className="saksh-welcome">Welcome, {String(profile?.shop_name||access?.shop_name||"").trim()||"your shop"}</h2>}
         <div ref={logRef} className="saksh-log" role="log" aria-live="polite">
           {thread.turns.length?thread.turns.map(t=><article className={"saksh-turn "+(t.role==="You"?"saksh-user":"saksh-assistant")} key={t.id}>
             <div className="saksh-turn-label">{t.role}{t.kind==="correction"?" · Corrected reply":t.kind==="archived"?" · Saved transcript":""}</div>
@@ -761,6 +761,9 @@ function SakshWorkspace({active,onCounterState}){
             <button type="submit" className="saksh-send" aria-label="Send" title="Send" disabled={!thread.draft.trim()}><ArrowUp size={20}/></button>
           </div>
         </form>
+        {emptyHome&&<div className="saksh-suggestions" aria-label="Suggested prompts">
+          {[["Today's sales","How much did I sell today?"],["Check inventory","Tell me all the inventory I have"],["View dashboard","Show me the dashboards"],["What should I order?","What should I order?"]].map(([label,prompt])=><button key={label} type="button" onClick={()=>submit(prompt,thread.id)}><span>{label}</span><ArrowUp size={12} aria-hidden="true"/></button>)}
+        </div>}
         {!emptyHome&&<small className="saksh-privacy-note">Unrecognized requests use AI. Avoid sensitive details.</small>}
         {(voiceMode!=="off"||voiceSession)&&<div className="saksh-voice-status">
           <span role="status">{({off:"Paused for review or reply",checking:"Checking local language support…",standby:"Waiting for Hey Saksh",awake:"Listening for command",push:"Listening"})[voiceMode]}</span>

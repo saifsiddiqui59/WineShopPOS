@@ -65,8 +65,12 @@ async function send(page,value){await page.getByLabel('Saksh command',{exact:tru
 test('synthetic browser: reviewed drafts, isolated conversations, stock scan and mode switch',async({page})=>{
  const {mutations,errors}=await setup(page);
  const log=page.getByRole('log');
- await expect(page.getByRole('heading',{name:'How can I help?',exact:true})).toBeVisible();
+ await expect(page.getByRole('heading',{name:'Welcome, Synthetic test shop',exact:true})).toBeVisible();
  await expect(page.getByTestId('saksh-ink-background')).toBeVisible();
+ await expect(page.getByRole('button',{name:'Check inventory',exact:true})).toBeVisible();
+ await expect(page.getByRole('button',{name:'Today\'s sales',exact:true})).toBeVisible();
+ await expect.poll(()=>page.getByTestId('saksh-ink-background').locator('canvas').evaluate(c=>{const pixels=c.getContext('2d').getImageData(0,0,c.width,c.height).data;for(let i=3;i<pixels.length;i+=4)if(pixels[i]>0)return true;return false;})).toBe(true);
+
  await page.getByRole('button',{name:'SAKSH settings',exact:true}).click();
  await page.getByLabel('Ink background',{exact:true}).uncheck();
  await expect(page.getByTestId('saksh-ink-background')).toHaveCount(0);
@@ -90,7 +94,7 @@ test('synthetic browser: reviewed drafts, isolated conversations, stock scan and
  await expect(log).toContainText('3 × Synthetic Bottle A');
  await expect(log.getByRole('button',{name:'Review & add to cart'})).toHaveCount(1);
  await page.getByRole('button',{name:'+ New conversation',exact:true}).click();
- await expect(page.getByRole('heading',{name:'How can I help?',exact:true})).toBeVisible();
+ await expect(page.getByRole('heading',{name:'Welcome, Synthetic test shop',exact:true})).toBeVisible();
  await expect(log).toHaveCount(0);
  await expect(page.locator('.saksh-log')).toBeEmpty();
  await send(page,'tell me all the inventory I have');

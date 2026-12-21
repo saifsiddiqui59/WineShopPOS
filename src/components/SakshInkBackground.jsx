@@ -1,23 +1,72 @@
-import {useId} from "react";
-const contours=["M -100 135 C 80 210, 215 -145, 390 -45 S 590 185, 790 30 S 1000 -115, 1200 5","M -100 155 C 80 230, 215 -125, 390 -25 S 590 205, 790 50 S 1000 -95, 1200 25","M -100 175 C 80 250, 215 -105, 390 -5 S 590 225, 790 70 S 1000 -75, 1200 45","M -100 195 C 80 270, 215 -85, 390 15 S 590 245, 790 90 S 1000 -55, 1200 65","M -100 215 C 80 290, 215 -65, 390 35 S 590 265, 790 110 S 1000 -35, 1200 85","M -100 235 C 80 310, 215 -45, 390 55 S 590 285, 790 130 S 1000 -15, 1200 105","M -100 255 C 80 330, 215 -25, 390 75 S 590 305, 790 150 S 1000 5, 1200 125","M -100 275 C 80 350, 215 -5, 390 95 S 590 325, 790 170 S 1000 25, 1200 145","M -100 295 C 80 370, 215 15, 390 115 S 590 345, 790 190 S 1000 45, 1200 165","M -100 315 C 80 390, 215 35, 390 135 S 590 365, 790 210 S 1000 65, 1200 185","M -100 335 C 80 410, 215 55, 390 155 S 590 385, 790 230 S 1000 85, 1200 205","M -100 355 C 80 430, 215 75, 390 175 S 590 405, 790 250 S 1000 105, 1200 225","M -100 375 C 80 450, 215 95, 390 195 S 590 425, 790 270 S 1000 125, 1200 245","M -100 395 C 80 470, 215 115, 390 215 S 590 445, 790 290 S 1000 145, 1200 265","M -100 415 C 80 490, 215 135, 390 235 S 590 465, 790 310 S 1000 165, 1200 285","M -100 435 C 80 510, 215 155, 390 255 S 590 485, 790 330 S 1000 185, 1200 305","M -100 455 C 80 530, 215 175, 390 275 S 590 505, 790 350 S 1000 205, 1200 325","M -100 475 C 80 550, 215 195, 390 295 S 590 525, 790 370 S 1000 225, 1200 345","M -100 495 C 80 570, 215 215, 390 315 S 590 545, 790 390 S 1000 245, 1200 365","M -100 515 C 80 590, 215 235, 390 335 S 590 565, 790 410 S 1000 265, 1200 385","M -100 535 C 80 610, 215 255, 390 355 S 590 585, 790 430 S 1000 285, 1200 405","M -100 555 C 80 630, 215 275, 390 375 S 590 605, 790 450 S 1000 305, 1200 425","M -100 575 C 80 650, 215 295, 390 395 S 590 625, 790 470 S 1000 325, 1200 445","M -100 595 C 80 670, 215 315, 390 415 S 590 645, 790 490 S 1000 345, 1200 465","M -100 615 C 80 690, 215 335, 390 435 S 590 665, 790 510 S 1000 365, 1200 485","M -100 635 C 80 710, 215 355, 390 455 S 590 685, 790 530 S 1000 385, 1200 505","M -100 655 C 80 730, 215 375, 390 475 S 590 705, 790 550 S 1000 405, 1200 525","M -100 675 C 80 750, 215 395, 390 495 S 590 725, 790 570 S 1000 425, 1200 545","M -100 695 C 80 770, 215 415, 390 515 S 590 745, 790 590 S 1000 445, 1200 565","M -100 715 C 80 790, 215 435, 390 535 S 590 765, 790 610 S 1000 465, 1200 585","M -100 735 C 80 810, 215 455, 390 555 S 590 785, 790 630 S 1000 485, 1200 605","M -100 755 C 80 830, 215 475, 390 575 S 590 805, 790 650 S 1000 505, 1200 625"];
-// Independent magnetic-flow interpretation; no third-party assets or network calls.
+import {useEffect,useRef} from "react";
+// Independent, animated magnetic ink field. No third-party code or network requests.
+const TAU=Math.PI*2;
 export default function SakshInkBackground(){
- const id=useId().replace(/[^a-zA-Z0-9_-]/g,"");
- return <div className="saksh-ink-background" aria-hidden="true" data-testid="saksh-ink-background">
-  <svg className="saksh-ink-field" viewBox="0 0 1100 650" preserveAspectRatio="xMidYMid slice" focusable="false">
-   <defs><linearGradient id={id+"ink"} x1="0%" y1="25%" x2="100%" y2="80%">
-    <stop offset="0%" stopColor="var(--sk-ink-a)" stopOpacity="0"/>
-    <stop offset="25%" stopColor="var(--sk-ink-a)" stopOpacity=".9"/>
-    <stop offset="53%" stopColor="var(--sk-ink-b)" stopOpacity=".10"/>
-    <stop offset="77%" stopColor="var(--sk-ink-c)" stopOpacity=".85"/>
-    <stop offset="100%" stopColor="var(--sk-ink-c)" stopOpacity="0"/>
-   </linearGradient></defs>
-   <g fill="none" stroke={"url(#"+id+"ink)"} className="saksh-ink-contours">
-    {contours.map((d,i)=><path key={i} d={d} strokeWidth={i%5===0?3:1.4} opacity={i%3===0?.8:.48}/>)}
-   </g>
-   <g fill="none" stroke={"url(#"+id+"ink)"} className="saksh-ink-contours-secondary" transform="translate(1100 650) rotate(180)">
-    {contours.filter((_,i)=>i%2===0).map((d,i)=><path key={i} d={d} strokeWidth={i%3===0?2:1} opacity=".38"/>)}
-   </g>
-  </svg>
- </div>;
+ const host=useRef(null),canvas=useRef(null);
+ useEffect(()=>{
+  const el=canvas.current,wrap=host.current,ctx=el?.getContext("2d");
+  if(!el||!wrap||!ctx)return;
+  const reduced=window.matchMedia("(prefers-reduced-motion: reduce)");
+  let raf=0,last=-1000,w=1,h=1,ratio=1,stopped=false,dark=false;
+  let pointer={x:.5,y:.5},target={x:.5,y:.5};
+  function pool(cx,cy,scale,t,phase){
+   const layers=30,steps=112;
+   for(let layer=layers;layer>=0;layer--){
+    const u=layer/layers,r=scale*(.12+.92*u);
+    ctx.beginPath();
+    for(let i=0;i<=steps;i++){
+     const a=TAU*i/steps,twist=a+.38*Math.sin(u*4+t*.48+phase);
+     const body=.92+.18*Math.sin(3*twist+t*.55+phase)+.11*Math.cos(5*twist-t*.43+u*4);
+     const peaks=(.05+.13*u)*Math.pow(.5+.5*Math.cos(13*twist+2.7*u-t*.65+phase),4);
+     const ripple=.025*Math.sin(25*twist+t*.6+u*8);
+     const radius=r*(body+peaks+ripple);
+     const x=cx+Math.cos(a)*radius*1.27,y=cy+Math.sin(a)*radius*.88;
+     if(i===0)ctx.moveTo(x,y);else ctx.lineTo(x,y);
+    }
+    ctx.closePath();
+    if(layer===30||layer===23||layer===15||layer===7){
+     const k=[30,23,15,7].indexOf(layer);
+     ctx.fillStyle=dark?["rgba(95,89,123,.23)","rgba(43,40,60,.55)","rgba(24,24,35,.65)","rgba(13,14,21,.72)"][k]:["rgba(150,143,177,.18)","rgba(138,133,161,.22)","rgba(123,118,151,.23)","rgba(105,101,135,.25)"][k];
+     ctx.fill();
+    }
+    ctx.strokeStyle=dark?(layer%3===0?"rgba(214,209,233,.48)":"rgba(146,145,182,.29)"):(layer%3===0?"rgba(83,76,117,.36)":"rgba(126,120,155,.22)");
+    ctx.lineWidth=layer%3===0?1.1:.7;ctx.stroke();
+   }
+  }
+  function draw(t){
+   ctx.setTransform(ratio,0,0,ratio,0,0);ctx.clearRect(0,0,w,h);
+   pointer.x+=(target.x-pointer.x)*.065;pointer.y+=(target.y-pointer.y)*.065;
+   const s=Math.min(w,h)*.66;
+   pool(w*(.02+.06*Math.sin(t*.24))+(pointer.x-.5)*w*.16,h*(.75+.06*Math.cos(t*.29))+(pointer.y-.5)*h*.12,s,t,1.4);
+   pool(w*(.98+.055*Math.cos(t*.21))+(pointer.x-.5)*w*.16,h*(.24+.075*Math.sin(t*.23))+(pointer.y-.5)*h*.12,s*.92,t,4.1);
+  }
+  function resize(){
+   const b=wrap.getBoundingClientRect();w=Math.max(1,b.width);h=Math.max(1,b.height);
+   ratio=Math.min(window.devicePixelRatio||1,1.25,1200/Math.max(w,h));
+   el.width=Math.max(1,Math.round(w*ratio));el.height=Math.max(1,Math.round(h*ratio));
+   dark=document.documentElement.dataset.theme==="dark";draw(0);
+  }
+  function tick(now){
+   if(stopped||document.hidden||reduced.matches)return;
+   if(now-last>=1000/24){last=now;draw(now*.001);}
+   raf=requestAnimationFrame(tick);
+  }
+  function updateMotion(){
+   cancelAnimationFrame(raf);raf=0;
+   if(document.hidden)return;
+   if(reduced.matches){draw(0);return;}
+   raf=requestAnimationFrame(tick);
+  }
+  const move=e=>{const b=wrap.getBoundingClientRect();target={x:Math.max(0,Math.min(1,(e.clientX-b.left)/w)),y:Math.max(0,Math.min(1,(e.clientY-b.top)/h))};};
+  const leave=()=>{target={x:.5,y:.5};};
+  const parent=wrap.parentElement;
+  const observer=new ResizeObserver(resize);observer.observe(wrap);
+  const theme=new MutationObserver(()=>{dark=document.documentElement.dataset.theme==="dark";if(reduced.matches)draw(0);});
+  theme.observe(document.documentElement,{attributes:true,attributeFilter:["data-theme"]});
+  parent?.addEventListener("pointermove",move,{passive:true});parent?.addEventListener("pointerleave",leave);
+  reduced.addEventListener?.("change",updateMotion);document.addEventListener("visibilitychange",updateMotion);
+  resize();updateMotion();
+  return()=>{stopped=true;cancelAnimationFrame(raf);observer.disconnect();theme.disconnect();parent?.removeEventListener("pointermove",move);parent?.removeEventListener("pointerleave",leave);reduced.removeEventListener?.("change",updateMotion);document.removeEventListener("visibilitychange",updateMotion);};
+ },[]);
+ return <div ref={host} className="saksh-ink-background" aria-hidden="true" data-testid="saksh-ink-background"><canvas ref={canvas} className="saksh-ink-field"/></div>;
 }
