@@ -36,7 +36,7 @@ import SakshUsage from "../components/SakshUsage";
 import {mergeGroqUsage} from "../../supabase/functions/saksh-dev/usage.mjs";
 import {quotaCacheKey,loadQuota,saveQuota} from "../lib/sakshQuotaCache.mjs";
 import {parseBillDraft,formatBillDraft} from "../lib/sakshBillDraft.mjs";
-import {emptyLiveBill,reviseLiveBill,resolveLiveBill,matchingLiveProducts,chooseLiveBillProduct,isLiveBillInstruction,renewLiveVoiceDeadline} from "../lib/sakshLiveBill.mjs";
+import {emptyLiveBill,reviseLiveBill,resolveLiveBill,matchingLiveProducts,chooseLiveBillProduct,isLiveBillInstruction,renewLiveVoiceDeadline,pendingVoiceCorrection} from "../lib/sakshLiveBill.mjs";
 import {extractWakePhrase,voiceFinal,canAutoSubmitVoice,joinVoiceSegments,isVoiceInterrupt,voiceHelpQuery,canMonitorInterruption,detectVoiceLanguage,isBareVoiceStop,prepareRecognitionAudio,releaseAudioStream} from "../lib/sakshVoice.mjs";
 import {readLines,splitSpeakable} from "../../supabase/functions/saksh-dev/voiceStream.mjs";
 import {canContinueVoice} from "../lib/sakshCounterVision.mjs";
@@ -184,6 +184,7 @@ function SakshWorkspace({active,onCounterState}){
   const [smartSpelling,setSmartSpelling]=useState(()=>{try{return localStorage.getItem("saksh-smart-spelling")!=="off";}catch{return true;}});
   const [packInstalling,setPackInstalling]=useState(false);
   const [packStatus,setPackStatus]=useState("");
+  const [packRecovery,setPackRecovery]=useState(null);
   async function installLocalPack(){
     const Speech=window.SpeechRecognition||window.webkitSpeechRecognition;
     if(typeof Speech?.install!=="function"||typeof Speech?.available!=="function"){setPackStatus("This browser does not support local pack installation. Try an updated Chrome or Edge.");return;}
@@ -222,9 +223,25 @@ function SakshWorkspace({active,onCounterState}){
     if(capturePurchase(id,text)){sessionState.productTarget=false;sessionState.until=renewLiveVoiceDeadline(sessionState,Date.now());setVoiceNotice("Purchase draft updated locally. Continue speaking or edit the sheet.");return true;}
     const state=liveBillsRef.current[id]||emptyLiveBill();
     const hasDraft=state.rows.length>0||state.status==="clarify";
-    if(!spoken&&!isLiveBillInstruction(text,hasDraft))return false;
+    if(!spoken&&!isLiveBillInstruction(text,hasDraft)&&!(requests.current.has(id)&&pendingVoiceCorrection(text,pendingBillSource.current.get(id)?.text)))return false;
     sessionState.until=renewLiveVoiceDeadline(sessionState,Date.now());
+    if(!hasDraft&&requests.current.has(id)){
+      const correction=pendingVoiceCorrection(text,pendingBillSource.current.get(id)?.text);
+      if(correction){
+        cancelPendingRequest(id);
+        if(correction.kind==="bill"){
+          saveLiveBill(id,{...correction.state,revision:state.revision+1});patch(id,{view:"billing",voiceDraft:null});
+          setVoiceNotice("Previous request stopped. Latest billing draft ready.");
+        }else if(correction.kind==="review"){
+          patch(id,{voiceDraft:correction.text});setVoiceNotice("Previous request stopped. Review the corrected instruction before sending.");
+        }else{
+          patch(id,{voiceDraft:null});setVoiceNotice(correction.kind==="cancel"?"Previous request cancelled.":"Previous request stopped. Repeat the full corrected instruction.");
+        }
+        return true;
+      }
+    }
     if(isLiveBillInstruction(text,hasDraft)){
+      if(!hasDraft&&requests.current.has(id))cancelPendingRequest(id);
       const next=reviseLiveBill(state,text);
       saveLiveBill(id,next);
       if(next.rows.length)patch(id,{view:"billing"});
@@ -276,6 +293,7 @@ function SakshWorkspace({active,onCounterState}){
   function observeQuota(data){if(data?.groq_usage)setGroqQuota(old=>mergeGroqUsage(old,data.groq_usage));}
   const recognition=useRef(null);
   const requests=useRef(new Map());
+  const pendingBillSource=useRef(new Map());
   const streams=useRef(new Map());
   const cartPending=useRef(null);
   const lastScanId=useRef(lastScan?.id);
@@ -349,6 +367,12 @@ function SakshWorkspace({active,onCounterState}){
     const r=bargeRecognition.current;bargeRecognition.current=null;
     try{r?.abort();}catch{}releaseRecognitionAudio(r);
   }
+  function cancelPendingRequest(id){
+    const controller=requests.current.get(id);
+    if(!controller)return false;
+    controller.abort();requests.current.delete(id);pendingBillSource.current.delete(id);
+    interruptSpeech(id);patch(id,{pending:false});return true;
+  }
   function cancelVoiceReply(id=activeRef.current){
     interruptSpeech(id);streams.current.get(id)?.controller.abort();
   }
@@ -396,7 +420,7 @@ function SakshWorkspace({active,onCounterState}){
   async function aiDraft(id,text){
     if(requests.current.has(id)||!session?.access_token||!profile?.shop_id){say(id,"An AI request is already running or sign-in is required.");return;}
     if(requests.current.size>=2){say(id,"Two AI requests are active. Local billing remains available.");return;}
-    const controller=new AbortController();requests.current.set(id,controller);patch(id,{pending:true});
+    const controller=new AbortController();requests.current.set(id,controller);pendingBillSource.current.set(id,{controller,text});patch(id,{pending:true});
     try{
       const r=await fetch(DEV+"/functions/v1/saksh-dev",{method:"POST",signal:controller.signal,headers:{"Content-Type":"application/json",Authorization:"Bearer "+session.access_token},body:JSON.stringify({mode:"draft",message:text.slice(0,2000),selected_shop_id:profile.shop_id,scope:"SHOP",...aiContext(id,"draft")})});
       const data=await r.json();observeQuota(data);if(!r.ok)throw Error(data.error||"AI draft unavailable");
@@ -407,7 +431,7 @@ function SakshWorkspace({active,onCounterState}){
       rememberExchange(id,"draft",text,formatBillDraft(rows));
       draftReply(id,rows);
     }catch(e){if(!controller.signal.aborted)say(id,"AI draft failed: "+e.message+". You can use prepare bill: 2 x exact product name.");}
-    finally{if(requests.current.get(id)===controller)requests.current.delete(id);if(!controller.signal.aborted)patch(id,{pending:false});}
+    finally{if(pendingBillSource.current.get(id)?.controller===controller)pendingBillSource.current.delete(id);if(requests.current.get(id)===controller){requests.current.delete(id);if(!controller.signal.aborted)patch(id,{pending:false});}}
   }
   function draftReply(id,rows){
     append(id,"Saksh",formatBillDraft(rows),{kind:"billDraft",rows,draftStatus:"ready"});
@@ -738,12 +762,29 @@ function SakshWorkspace({active,onCounterState}){
     if(!Speech){stopVoice();setVoiceNotice("Local speech recognition unavailable.");return;}
     const epoch=++voiceEpoch.current,r=new Speech();
     const valid=()=>liveSession.current===sessionState&&voiceEpoch.current===epoch&&activeRef.current===sessionState.id&&visibleRef.current&&!document.hidden&&Date.now()<sessionState.until;
-    if(!("processLocally" in r)||typeof Speech.available!=="function"){stopVoice();setVoiceNotice("Continuous listening requires on-device speech recognition. Use text if unavailable; no cloud fallback.");return;}
+    if(!("processLocally" in r)||typeof Speech.available!=="function"){stopVoice();setPackRecovery({language:sessionState.language,unsupported:true});setVoiceNotice("On-device speech is unsupported by this browser. Use an updated supported browser or type a command. No cloud fallback.");return;}
     setVoiceMode("checking");
+    const options={langs:[sessionState.language],processLocally:true};
+    const recover=(message,unsupported=false)=>{if(valid()){stopVoice();setPackRecovery({language:sessionState.language,unsupported});setVoiceNotice(message);}};
     try{
-      if(await Speech.available({langs:[sessionState.language],processLocally:true})!=="available"){if(valid()){stopVoice();setVoiceNotice("Local language pack missing. Open SAKSH settings → Install local language pack, or try English (US).");}return;}
-    }catch{if(valid()){stopVoice();setVoiceNotice("Could not verify the local language pack.");}return;}
+      let availability=await Speech.available(options);
+      if(!valid())return;
+      if(availability!=="available"){
+        const canInstall=typeof Speech.install==="function"&&["downloadable","downloading"].includes(availability);
+        if(!canInstall){recover(availability==="unavailable"?"Local recognition is unavailable for "+LANGS[sessionState.language]+". Try another language.":"Local pack cannot be installed by this browser.");return;}
+        if(!sessionState.allowPackInstall){recover("Local language pack is not ready. Retry microphone setup.");return;}
+        sessionState.allowPackInstall=false;
+        setVoiceNotice("Downloading local "+LANGS[sessionState.language]+" speech pack… No audio is being recorded.");
+        const installed=await Speech.install(options);
+        if(!valid())return;
+        if(!installed){recover("Language pack installation did not finish. Retry setup or try another language.");return;}
+        availability=await Speech.available(options);
+        if(!valid())return;
+        if(availability!=="available"){recover("Language pack is not ready yet. Retry setup.");return;}
+      }
+    }catch(e){recover(e?.name==="NotAllowedError"?"Browser blocked local pack setup. Retry setup and allow the download, or use another browser.":"Could not prepare the local speech pack. Retry setup.");return;}
     if(!valid())return;
+    setPackRecovery(null);setVoiceNotice("");
     recognition.current=r;r.processLocally=true;r.lang=sessionState.language;r.continuous=true;r.interimResults=true;r.maxAlternatives=1;
     const seen=new Set();
     const current=()=>valid()&&recognition.current===r;
@@ -775,12 +816,13 @@ function SakshWorkspace({active,onCounterState}){
     };
     void startRecognitionAudio(r,current,()=>{stopVoice();setVoiceNotice("Could not start local live billing microphone.");});
   }
-  function beginLiveBilling(awaitWake=false){
+  function beginLiveBilling(awaitWake=false,languageOverride=null){
     if(liveSession.current||recognition.current||voiceMode==="checking"){stopVoice();return;}
-    if(packInstalling||!visibleRef.current||document.hidden)return;
-    stopVoice();setSpeechEnabled(false);window.speechSynthesis?.cancel();
+    if(!visibleRef.current||document.hidden||packInstalling)return;
+    setPackRecovery(null);stopVoice();setSpeechEnabled(false);window.speechSynthesis?.cancel();
+    if(languageOverride)setLanguage(languageOverride);
     const id=activeRef.current,now=Date.now();
-    const sessionState={id,language:voiceSettings.current.language,awaitWake,until:now+300000,hardUntil:now+1800000,purchaseTarget:threadsRef.current.find(t=>t.id===id)?.view==="purchaseSheet",productTarget:threadsRef.current.find(t=>t.id===id)?.view==="productSheet"};
+    const sessionState={id,language:languageOverride||voiceSettings.current.language,awaitWake,allowPackInstall:true,until:now+300000,hardUntil:now+1800000,purchaseTarget:threadsRef.current.find(t=>t.id===id)?.view==="purchaseSheet",productTarget:threadsRef.current.find(t=>t.id===id)?.view==="productSheet"};
     liveSession.current=sessionState;setLiveBilling(true);
     if(!liveBillsRef.current[id])saveLiveBill(id,emptyLiveBill());
     setVoiceNotice(awaitWake?"Waiting locally for Hey Saksh.":"Listening silently. Say a bill and correct it naturally.");
@@ -1035,7 +1077,7 @@ function SakshWorkspace({active,onCounterState}){
               <div className="saksh-controls"><button type="submit" className="primary-button" disabled={!thread.edit.text.trim()||thread.edit.text.trim()===t.message}>OK · Send as my reply</button><button type="button" className="secondary-button" onClick={()=>patch(thread.id,{edit:null})}>Cancel</button></div>
             </form>}
           </article>):null}
-          {thread.pending&&<p role="status">Saksh is working on this conversation. You can switch to another.</p>}
+          {thread.pending&&<div><p role="status">Saksh is working on this conversation. You can switch to another or correct your request.</p><button type="button" className="secondary-button" onClick={()=>{if(cancelPendingRequest(thread.id))setVoiceNotice("Previous request cancelled.");}}>Cancel active request</button></div>}
         </div>
         <form data-purchase-recovery-ready={recoveryReady?"yes":"no"} className="saksh-input" onSubmit={e=>{e.preventDefault();submit(thread.draft,thread.id);}}>
           <input ref={composerRef} value={thread.draft} onChange={e=>patch(thread.id,{draft:e.target.value})} maxLength={500} aria-label="Saksh command" placeholder="Ask SAKSH anything"/>
@@ -1055,6 +1097,11 @@ function SakshWorkspace({active,onCounterState}){
           <button type="button" className="saksh-icon" onClick={()=>stopVoice()} title="Stop microphone" aria-label="Stop microphone"><MicOff size={17}/></button>
         </div>}
         {voiceNotice&&<small role="status">{voiceNotice} <button type="button" className="saksh-icon" aria-label="Dismiss voice notice" onClick={()=>setVoiceNotice("")}><X size={14}/></button></small>}
+        {packRecovery&&!liveBilling&&<div className="saksh-controls" aria-label="Microphone setup">
+          {!packRecovery.unsupported&&<button type="button" className="secondary-button" disabled={packInstalling} onClick={()=>beginLiveBilling(false,packRecovery.language)}>Retry microphone setup</button>}
+          {!packRecovery.unsupported&&packRecovery.language!=="en-US"&&<button type="button" className="secondary-button" disabled={packInstalling} onClick={()=>beginLiveBilling(false,"en-US")}>Try English (US)</button>}
+          <button type="button" className="secondary-button" onClick={()=>{setPackRecovery(null);setVoiceNotice("");}}>Use text instead</button>
+        </div>}
         {voiceSession&&bargeEnabled&&bargeStatus&&<small role="status">{bargeStatus}</small>}
         {interim&&<div aria-live="off" className="saksh-turn">Live transcript: {interim}</div>}
         {(Boolean(liveBill?.rows.length)||liveBill?.status==="clarify")&&<div className="saksh-edit" aria-label="Live billing draft">

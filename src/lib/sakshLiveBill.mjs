@@ -150,3 +150,28 @@ export function isLiveBillInstruction(raw,hasDraft=false){
 export function renewLiveVoiceDeadline(session,now){
  return Math.min(session.hardUntil,now+300000);
 }
+
+// Only explicit correction markers supersede an in-flight request. A new ordinary
+// utterance is not consent to cancel, and an unrecognized replacement is reviewed.
+export function pendingVoiceCorrection(raw,draftSource=null){
+ const text=clean(raw);
+ if(!text||text.length>500)return null;
+ const normalizedText=normalizeLiveInstruction(text);
+ if(cancel.test(normalizedText)||/^(?:cancel (?:request|task)|stop (?:that|this|request|task))$/iu.test(normalizedText))return {kind:"cancel"};
+ const marker=normalizedText.match(/^(?:no[, ]+|actually[, ]+|instead[, ]+|correction\s*:\s*|change (?:the )?(?:request|task) to\s+)(.+)$/iu);
+ if(!marker)return null;
+ const replacement=marker[1].trim();
+ if(draftSource){
+   const initialText=normalizeLiveInstruction(draftSource);
+   const base=reviseLiveBill(emptyLiveBill(),initial.test(initialText)?initialText:"bill for "+initialText);
+   if(base.status==="ready"&&isLiveBillInstruction(normalizedText,true)){
+     const revised=reviseLiveBill(base,normalizedText);
+     if(revised.status==="ready"||revised.status==="empty")return {kind:"bill",state:revised};
+   }
+   // Preserve the original request and correction for the user's explicit review.
+   // Never truncate the product or quantity, or silently make another AI call.
+   const prompt="AI bill: "+draftSource+"; correction: "+text;
+   return prompt.length<=500?{kind:"review",text:prompt}:{kind:"clarify"};
+ }
+ return replacement.length<=500?{kind:"review",text:replacement}:{kind:"clarify"};
+}

@@ -262,6 +262,83 @@ test('synthetic browser: silent live billing retains microphone and accepts corr
  expect(errors).toEqual([]);
  expect(mutations.filter(x=>/sale|adjust|expense|payroll_pay|telegram_send|purchase_order/i.test(x))).toEqual([]);
 });
+test('synthetic browser: microphone prepares a downloadable local pack without a settings step',async({page})=>{
+ await page.addInitScript(()=>{
+   window.__pack={installed:false,attempts:0,started:0};
+   class RecognitionFixture{
+     constructor(){this.processLocally=false;this.results=[];window.__packRecognizer=this;}
+     static async available(){return window.__pack.installed?'available':'downloadable';}
+     static async install(options){if(options.processLocally!==true)throw Error('Not local');window.__pack.attempts++;window.__pack.installed=true;return true;}
+     start(){if(!this.processLocally)throw Error('Cloud not allowed');window.__pack.started++;this.onstart?.();}
+     abort(){this.onend?.();}
+     emit(text){const index=this.results.length,item=[{transcript:text}];item.isFinal=true;this.results.push(item);this.onresult?.({resultIndex:index,results:this.results});}
+   }
+   Object.defineProperty(window,'SpeechRecognition',{configurable:true,value:RecognitionFixture});
+ });
+ const {errors,aiRequests}=await setup(page);
+ await page.getByRole('button',{name:'Speak',exact:true}).click();
+ await expect(page.getByText('Listening · live corrections enabled',{exact:true})).toBeVisible();
+ expect(await page.evaluate(()=>window.__pack)).toEqual({installed:true,attempts:1,started:1});
+ await page.evaluate(()=>window.__packRecognizer.emit('bill for 2 Synthetic Bottle A'));
+ await expect(page.getByLabel('Live billing draft')).toContainText('2 × Synthetic Bottle A');
+ expect(errors).toEqual([]);expect(aiRequests).toHaveLength(0);
+});
+test('synthetic browser: unavailable local language offers explicit English US alternative',async({page})=>{
+ await page.addInitScript(()=>{
+   window.__packStarted=[];
+   class RecognitionFixture{
+     constructor(){this.processLocally=false;}
+     static async available({langs}){return langs[0]==='en-US'?'available':'unavailable';}
+     start(){if(!this.processLocally)throw Error('Cloud not allowed');window.__packStarted.push(this.lang);this.onstart?.();}
+     abort(){this.onend?.();}
+   }
+   Object.defineProperty(window,'SpeechRecognition',{configurable:true,value:RecognitionFixture});
+ });
+ const {errors,aiRequests}=await setup(page);
+ await page.getByRole('button',{name:'Speak',exact:true}).click();
+ await expect(page.getByRole('button',{name:'Try English (US)',exact:true})).toBeVisible();
+ expect(await page.evaluate(()=>window.__packStarted)).toEqual([]);
+ await page.getByRole('button',{name:'Try English (US)',exact:true}).click();
+ await expect(page.getByText('Listening · live corrections enabled',{exact:true})).toBeVisible();
+ expect(await page.evaluate(()=>window.__packStarted)).toEqual(['en-US']);
+ expect(errors).toEqual([]);expect(aiRequests).toHaveLength(0);
+});
+test('synthetic browser: correction cancels an in-flight AI bill and preserves latest quantities',async({page})=>{
+ await page.addInitScript(()=>{
+   class RecognitionFixture{
+     constructor(){this.processLocally=false;this.results=[];window.__correctionRecognizer=this;}
+     static async available(){return 'available';}
+     start(){this.onstart?.();}
+     abort(){this.onend?.();}
+     emit(text){const index=this.results.length,item=[{transcript:text}];item.isFinal=true;this.results.push(item);this.onresult?.({resultIndex:index,results:this.results});}
+   }
+   Object.defineProperty(window,'SpeechRecognition',{configurable:true,value:RecognitionFixture});
+ });
+ const {mutations,errors}=await setup(page);
+ let release;const delayed=new Promise(resolve=>{release=resolve;});
+ let sawRequest=false;
+ await page.route('**/functions/v1/saksh-dev',async route=>{
+   if(route.request().method()!=='POST'||route.request().postDataJSON()?.mode!=='draft')return route.fallback();
+   sawRequest=true;await delayed;
+   await route.fulfill({status:200,headers:cors,contentType:'application/json',body:JSON.stringify({kind:'draft',rows:[{query:product.product_name,quantity:2}],provider:'fixture'})}).catch(()=>{});
+ });
+ try{
+   await page.getByRole('button',{name:'Speak',exact:true}).click();
+   await expect(page.getByText('Listening · live corrections enabled',{exact:true})).toBeVisible();
+   await send(page,'AI bill: 2 Synthetic Bottle A');
+   await expect.poll(()=>sawRequest).toBe(true);
+   await expect(page.getByRole('button',{name:'Cancel active request'})).toBeVisible();
+   await page.evaluate(()=>window.__correctionRecognizer.emit('no, make it three'));
+   const draft=page.getByLabel('Live billing draft',{exact:true});
+   await expect(draft).toContainText('3 × Synthetic Bottle A');
+   await expect(page.getByRole('button',{name:'Cancel active request'})).toHaveCount(0);
+   release();
+   await expect(page.getByRole('log')).not.toContainText('2 × Synthetic Bottle A');
+   await expect(draft.getByRole('button',{name:'Add to cart',exact:true})).toBeEnabled();
+   expect(errors).toEqual([]);
+   expect(mutations.filter(x=>/sale|adjust|expense|payroll_pay|telegram_send|purchase_order/i.test(x))).toEqual([]);
+ }finally{release();}
+});
 test('synthetic browser: scoped context IDs, continuation and cached quota',async({page})=>{
  const {mutations,errors,aiRequests}=await setup(page);
  const log=page.getByRole('log');
