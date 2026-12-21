@@ -27,6 +27,7 @@ import "./saksh.css";
 import SakshInkBackground from "../components/SakshInkBackground";
 import SakshUsage from "../components/SakshUsage";
 import {mergeGroqUsage} from "../../supabase/functions/saksh-dev/usage.mjs";
+import {quotaCacheKey,loadQuota,saveQuota} from "../lib/sakshQuotaCache.mjs";
 import {parseBillDraft,formatBillDraft} from "../lib/sakshBillDraft.mjs";
 import {emptyLiveBill,reviseLiveBill,resolveLiveBill,matchingLiveProducts,chooseLiveBillProduct} from "../lib/sakshLiveBill.mjs";
 import {voiceFinal,canAutoSubmitVoice,joinVoiceSegments,isVoiceInterrupt,voiceHelpQuery,canMonitorInterruption,detectVoiceLanguage,isBareVoiceStop,prepareRecognitionAudio,releaseAudioStream} from "../lib/sakshVoice.mjs";
@@ -171,7 +172,9 @@ function SakshWorkspace({active,onCounterState}){
   submitRef.current=submit;
   const [speechEnabled,setSpeechEnabled]=useState(false);
   const [connection,setConnection]=useState("Checking backend…");
-  const [groqQuota,setGroqQuota]=useState(null);
+  const quotaKey=quotaCacheKey(session?.user?.id,profile?.shop_id);
+  const [groqQuota,setGroqQuota]=useState(()=>{try{return loadQuota(window.sessionStorage,quotaKey);}catch{return null;}});
+  useEffect(()=>{if(groqQuota){try{saveQuota(window.sessionStorage,quotaKey,groqQuota);}catch{}}},[groqQuota,quotaKey]);
   function observeQuota(data){if(data?.groq_usage)setGroqQuota(old=>mergeGroqUsage(old,data.groq_usage));}
   const recognition=useRef(null);
   const requests=useRef(new Map());
