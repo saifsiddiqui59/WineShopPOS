@@ -133,3 +133,18 @@ html[data-theme="dark"] .saksh-dev-design .saksh-workspace .saksh-input input{ba
 .saksh-usage-track{height:4px;background:var(--sk-border);border-radius:4px;overflow:hidden}
 .saksh-usage-track i{display:block;height:100%;background:var(--sk-accent);border-radius:4px}
 @media(max-width:420px){.saksh-usage summary{font-size:10px;padding:4px;gap:3px}.saksh-usage-ring{width:11px;height:11px}.saksh-composer-actions{gap:2px}}
+
+.saksh-purchase-sheet{display:grid;gap:14px;min-width:0}
+.saksh-sheet-head,.saksh-sheet-footer,.saksh-sheet-actions{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.saksh-sheet-head h2{margin:0;font-size:20px}.saksh-sheet-head small,.saksh-sheet-footer small{display:block;color:var(--sk-muted);font-size:12px}
+.saksh-sheet-note{margin:0;padding:9px 12px;border-radius:8px;background:var(--ws-accent-soft);font-size:13px}
+.saksh-sheet-header{display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:10px}
+.saksh-sheet-header label{display:grid;gap:5px;font-size:12px}
+.saksh-sheet-actions{justify-content:flex-start}.saksh-sheet-actions input{max-width:200px}
+.saksh-sheet-scroll{overflow:auto;max-height:55vh;border:1px solid var(--ws-border);border-radius:8px}
+.saksh-sheet-scroll table{min-width:1130px;border-collapse:collapse}.saksh-sheet-scroll th{position:sticky;top:0;background:var(--ws-surface-muted);z-index:1;text-align:left;font-size:11px}
+.saksh-sheet-scroll td,.saksh-sheet-scroll th{padding:5px;border-right:1px solid var(--ws-border);border-bottom:1px solid var(--ws-border)}
+.saksh-sheet-scroll td input{width:78px;min-width:0;padding:6px!important;font-size:12px!important}.saksh-sheet-scroll td:nth-child(2) input{width:205px}.saksh-sheet-scroll td:nth-child(2) small{display:block;font-size:10px;color:var(--sk-muted)}
+.saksh-sheet-scroll td:nth-child(9) input{width:126px}.saksh-selected-row{background:var(--ws-accent-soft)}
+.saksh-row-select{border:0;background:transparent;color:var(--sk-text);cursor:pointer;padding:6px}
+.saksh-sheet-missing{font-size:12px;color:var(--ws-warning)}.saksh-sheet-missing p{line-height:1.6;margin:6px 0}
