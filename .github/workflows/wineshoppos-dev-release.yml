@@ -22,7 +22,7 @@ jobs:
       VITE_SUPABASE_URL: https://juhcypzoacauzmtzqnwd.supabase.co
       SUPABASE_PROJECT_ID: juhcypzoacauzmtzqnwd
       VITE_SUPABASE_ANON_KEY: sb_publishable_DhG0QdJY7ffQHa8xJNia-g_0SxrFWgI
-      # DEV release includes scoped session and conversation context.
+      # DEV release includes compact provider-reported quota indicator.
       VITE_SAKSH_ENABLED: 'true'
       VITE_AI_OWNER_ENABLED: 'false'
       VITE_AI_API_URL: ''
@@ -44,7 +44,7 @@ jobs:
           set -euo pipefail
           [[ "$GITHUB_REF" == refs/heads/dev ]]
           npm ci
-          node --test tests/saksh-threads.test.mjs tests/saksh-bill-draft.test.mjs tests/saksh-voice.test.mjs tests/saksh-voice-stream.test.mjs tests/saksh-operations.test.mjs tests/saksh-purchase.test.mjs tests/saksh-history.test.mjs tests/saksh-finance.test.mjs tests/saksh-intent.test.mjs tests/saksh-local-media.test.mjs tests/saksh-natural.test.mjs tests/saksh-context.test.mjs
+          node --test tests/saksh-threads.test.mjs tests/saksh-bill-draft.test.mjs tests/saksh-voice.test.mjs tests/saksh-voice-stream.test.mjs tests/saksh-operations.test.mjs tests/saksh-purchase.test.mjs tests/saksh-history.test.mjs tests/saksh-finance.test.mjs tests/saksh-intent.test.mjs tests/saksh-local-media.test.mjs tests/saksh-natural.test.mjs tests/saksh-context.test.mjs tests/saksh-usage.test.mjs
           npm run build
           test -f dist/index.html
           if grep -rFl 'uiurgplnsgmawvxhjzzp' dist/assets --include='*.js'; then

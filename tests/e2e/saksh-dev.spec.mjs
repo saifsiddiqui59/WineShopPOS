@@ -38,7 +38,7 @@ async function setup(page){
    const body=req.postDataJSON();
    if(body?.mode==='voice_chat')return route.fulfill({status:200,headers:cors,contentType:'application/x-ndjson',body:[{type:'delta',text:'A barcode identifies a product. '},{type:'delta',text:'A scanner reads it.'},{type:'done',provider:'fixture'}].map(x=>JSON.stringify(x)).join('\n')+'\n'});
    if(body?.mode==='voice_help')return route.fulfill({status:200,headers:cors,contentType:'application/x-ndjson',body:[{type:'delta',text:'Open Stock In. '},{type:'delta',text:'Review the receipt.'},{type:'done',provider:'fixture'}].map(x=>JSON.stringify(x)).join('\n')+'\n'});
-   if(body?.mode==='intent')return respond({kind:'command',command:'show inventory',provider:'fixture',actions:[]});
+   if(body?.mode==='intent')return respond({kind:'command',command:'show inventory',provider:'fixture',actions:[],groq_usage:{provider:'groq',model:'openai/gpt-oss-120b',limit:100,remaining:76,observed_at:Date.now(),reset_at:Date.now()+3600000}});
    if(body?.mode==='draft')return respond({kind:'draft',rows:[{query:product.product_name,quantity:2}],provider:'fixture',actions:[]});
    if(body?.mode==='smoke')return respond({answer:'Revenue INR 1234; 7 bills.',synthetic:true});
   }
@@ -118,6 +118,10 @@ test('synthetic browser: AI interpretation requires review; finance and Telegram
  const {mutations,errors}=await setup(page);
  const log=page.getByRole('log');
  await send(page,'AI: Show my stock');
+ await expect(page.getByLabel('Groq usage 24 percent',{exact:true})).toBeVisible();
+ await page.getByLabel('Groq usage 24 percent',{exact:true}).click();
+ await expect(page.getByText('24 / 100 used · 76 remaining',{exact:true})).toBeVisible();
+ await page.getByLabel('Groq usage 24 percent',{exact:true}).click();
  await expect(log.getByRole('button',{name:'Use reviewed command'})).toBeVisible();
  await log.getByRole('button',{name:'Use reviewed command'}).click();
  await expect(page.getByRole('heading',{name:'Current stock',exact:true})).toBeVisible();

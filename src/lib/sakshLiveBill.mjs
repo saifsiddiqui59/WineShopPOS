@@ -25,7 +25,9 @@ function readLine(text){
 }
 function target(rows,query){
  const q=normalized(query);
- if(!q||unitOnly(q))return rows.length===1?0:-1;
+ if(!q)return rows.length===1?0:-1;
+ if(/^(?:can|bottle|piece|pack)$/iu.test(q)){const matches=rows.map((r,i)=>normalized(r.query).split(" ").includes(q)?i:-1).filter(i=>i>=0);return matches.length===1?matches[0]:-1;}
+ if(unitOnly(q))return rows.length===1?0:-1;
  const matches=rows.map((r,i)=>normalized(r.query)===q?i:-1).filter(i=>i>=0);
  return matches.length===1?matches[0]:-1;
 }

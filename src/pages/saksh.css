@@ -119,3 +119,17 @@ html[data-theme="dark"] .saksh-dev-design .saksh-workspace .saksh-input input{ba
 @media(max-width:620px){.saksh-suggestions{gap:6px}.saksh-suggestions button{font-size:11px;padding:7px 10px}}
 @media(prefers-reduced-motion:reduce){.saksh-suggestions button{transition:none}}
 @media print{.saksh-ink-background{display:none!important}}
+
+/* Compact, on-demand quota display; no extra dashboard or polling requests. */
+.saksh-usage{position:relative;flex:none;color:var(--sk-muted);font-size:11px}
+.saksh-usage summary{display:flex;align-items:center;gap:5px;list-style:none;padding:6px;border-radius:7px;cursor:pointer;white-space:nowrap}
+.saksh-usage summary::-webkit-details-marker{display:none}
+.saksh-usage summary:hover,.saksh-usage[open] summary{background:var(--sk-hover);color:var(--sk-text)}
+.saksh-usage-ring{width:13px;height:13px;border-radius:50%;background:conic-gradient(var(--usage-color) var(--usage-angle),var(--sk-border) 0);position:relative;flex:none}
+.saksh-usage-ring:after{content:"";position:absolute;inset:2px;background:var(--sk-input);border-radius:50%}
+.saksh-usage-popover{position:absolute;bottom:calc(100% + 10px);right:0;z-index:25;width:min(268px,calc(100vw - 42px));padding:14px;border:1px solid var(--sk-border);border-radius:12px;background:var(--sk-input);box-shadow:0 8px 25px #0002;display:grid;gap:8px;font-size:12px;color:var(--sk-text);white-space:normal}
+.saksh-usage-popover small{font-size:11px;color:var(--sk-muted);line-height:1.4}
+.saksh-usage-row{display:flex;justify-content:space-between;gap:6px}
+.saksh-usage-track{height:4px;background:var(--sk-border);border-radius:4px;overflow:hidden}
+.saksh-usage-track i{display:block;height:100%;background:var(--sk-accent);border-radius:4px}
+@media(max-width:420px){.saksh-usage summary{font-size:10px;padding:4px;gap:3px}.saksh-usage-ring{width:11px;height:11px}.saksh-composer-actions{gap:2px}}

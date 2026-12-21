@@ -32,3 +32,7 @@ test('stale snapshots cannot be reviewed and catalog matching is unique',()=>{
  assert.equal(resolveLiveBill(b,[...catalog,{active:true,name:'Tuborg Cans'}],b.revision).ok,false);
  assert.equal(resolveLiveBill(b,[],b.revision).ok,false);
 });
+
+test('unit mismatch cannot silently change a different pack type',()=>{
+ const a=bill();const b=reviseLiveBill(a,'no 3 bottles');assert.equal(b.status,'clarify');assert.equal(b.rows[0].quantity,2);
+});
