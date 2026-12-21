@@ -8,7 +8,7 @@ import POS from "./POS";
 import OwnerCenter from "./OwnerCenter";
 import PurchasePlanner from "./PurchasePlanner";
 import SakshPurchaseWorkspace from "../components/SakshPurchaseWorkspace";
-import {newWorkspace,isPurchaseStart,applyPurchaseText,addRows,newPurchaseRow,selectProduct,matchProduct} from "../lib/sakshWorkspace.mjs";
+import {newWorkspace,isPurchaseStart,applyPurchaseText,addRows,newPurchaseRow,selectProduct,matchProduct,flagPurchaseInstruction} from "../lib/sakshWorkspace.mjs";
 const PurchaseReceiving=lazyPage(()=>import("./Purchases"));
 import OwnerTelegram from "./OwnerTelegram";
 import OwnerStaff from "./OwnerStaff";
@@ -116,7 +116,7 @@ function SakshWorkspace({active,onCounterState}){
   const menuRef=useRef(null);
   const home=thread.view==="home";
   const emptyHome=home&&!thread.turns.length&&!thread.pending;
-  const openWorkspace=view=>{if(view==="purchaseSheet"||view==="receive stock"){openPurchase(thread.id);}else patch(thread.id,{view,lowOnly:false,stockFilter:""});setMenu(null);setMenuSearch("");};
+  const openWorkspace=view=>{if(view==="purchaseSheet"||view==="receive stock"){openPurchase(thread.id);if(liveSession.current?.id===thread.id)liveSession.current.purchaseTarget=true;}else{if(liveSession.current?.id===thread.id)liveSession.current.purchaseTarget=false;patch(thread.id,{view,lowOnly:false,stockFilter:""});}setMenu(null);setMenuSearch("");};
   const reportCounterState=useRef(onCounterState);reportCounterState.current=onCounterState;
   const counterStateHandler=useRef(value=>{setCounterHasWork(value);reportCounterState.current?.(value);}).current;
   useEffect(()=>{const el=logRef.current;if(el)el.scrollTop=el.scrollHeight;},[thread.id,thread.turns.length,thread.turns.at(-1)?.message,thread.pending]);
@@ -223,7 +223,7 @@ function SakshWorkspace({active,onCounterState}){
   const patch=(id,value)=>setThreads(old=>patchThread(old,id,value));
   function openPurchase(id){const draftId=crypto.randomUUID();patch(id,t=>({view:t.receivingPayload?"purchaseReview":"purchaseSheet",purchaseSheet:!t.purchaseSheet||t.purchaseSheet.status==="complete"?newWorkspace("receiveStock",draftId):t.purchaseSheet}));}
   function changePurchase(id,fn){patch(id,t=>t.purchaseSheet?.status==="editing"?{purchaseSheet:fn(t.purchaseSheet)}:{});}
-  function capturePurchase(id,raw){const t=threadsRef.current.find(t=>t.id===id);if(isPurchaseStart(raw)){openPurchase(id);append(id,"You",String(raw).slice(0,500));say(id,t?.receivingPayload?"Your existing purchase review is open.":"Purchase sheet ready. Tell me the supplier, invoice number, date and products. You can keep speaking or edit any cell.");return true;}if(t?.view==="purchaseReview"&&t.receivingPayload){if(!/^(?:show|open)\s+/i.test(String(raw)))say(id,"Your purchase is in final review. Edit the receiving form directly or open another conversation.");else return false;return true;}if(t?.view!=="purchaseSheet"||t.purchaseSheet?.status!=="editing")return false;const ids=Array.from({length:201},()=>crypto.randomUUID());changePurchase(id,d=>{let i=0;return applyPurchaseText(d,raw,products,()=>ids[i++]);});return true;}
+  function capturePurchase(id,raw){const t=threadsRef.current.find(t=>t.id===id);const live=liveSession.current?.id===id?liveSession.current:null;if(isPurchaseStart(raw)){if(live)live.purchaseTarget=true;openPurchase(id);append(id,"You",String(raw).slice(0,500));say(id,t?.receivingPayload?"Your existing purchase review is open.":"Purchase sheet ready. Tell me the supplier, invoice number, date and products. You can keep speaking or edit any cell.");return true;}if(t?.view==="purchaseReview"&&t.receivingPayload){if(!/^(?:show|open)\s+/i.test(String(raw)))say(id,"Your purchase is in final review. Edit the receiving form directly or open another conversation.");else return false;return true;}if(!live?.purchaseTarget&&(t?.view!=="purchaseSheet"||t.purchaseSheet?.status!=="editing"))return false;const ids=Array.from({length:201},()=>crypto.randomUUID());changePurchase(id,d=>{let i=0;return applyPurchaseText(d,raw,products,()=>ids[i++]);});return true;}
   function reviewPurchase(id,payload,revision){if(activeRef.current!==id||liveSpeechBusy.current)return;stopVoice();patch(id,t=>t.purchaseSheet?.revision===revision&&t.purchaseSheet.status==="editing"?{purchaseSheet:{...t.purchaseSheet,status:"review"},receivingPayload:payload,view:"purchaseReview"}:{});}
   function purchaseFinished(id,receipt){patch(id,t=>({purchaseSheet:t.purchaseSheet?{...t.purchaseSheet,status:"complete"}:null,receivingPayload:null,view:"home"}));say(id,"Purchase received. Receipt ID: "+receipt);}
   const append=(id,role,message,extra={})=>setThreads(old=>appendTurn(old,id,{id:crypto.randomUUID(),role,message,...extra}));
@@ -636,8 +636,9 @@ function SakshWorkspace({active,onCounterState}){
     stopBarge();
     if(!keepSession){
       if(liveSession.current&&liveSpeechBusy.current){
-        const id=liveSession.current.id,old=liveBillsRef.current[id]||emptyLiveBill();
-        saveLiveBill(id,{...old,revision:old.revision+1,status:"clarify",notice:"Listening stopped during speech. Repeat your correction before review."});
+        const id=liveSession.current.id;
+        if(liveSession.current.purchaseTarget||threadsRef.current.find(t=>t.id===id)?.view==="purchaseSheet")changePurchase(id,d=>flagPurchaseInstruction(d,"Listening stopped during speech. Repeat your correction or verify the sheet."));
+        else{const old=liveBillsRef.current[id]||emptyLiveBill();saveLiveBill(id,{...old,revision:old.revision+1,status:"clarify",notice:"Listening stopped during speech. Repeat your correction before review."});}
       }
       liveSession.current=null;liveSpeechBusy.current=false;setLiveBilling(false);voiceSessionUntil.current=0;wakeRequired.current=true;setVoiceSession(false);interruptSpeech();}
     voiceEpoch.current++;
@@ -686,7 +687,7 @@ function SakshWorkspace({active,onCounterState}){
       if(!current())return;
       const wasIncomplete=liveSpeechBusy.current;
       recognition.current=null;releaseRecognitionAudio(r);setListening(false);liveSpeechBusy.current=false;setInterim("");
-      if(wasIncomplete){const old=liveBillsRef.current[sessionState.id]||emptyLiveBill();saveLiveBill(sessionState.id,{...old,revision:old.revision+1,status:"clarify",notice:"Incomplete speech. Repeat your correction."});}
+      if(wasIncomplete){if(sessionState.purchaseTarget||threadsRef.current.find(t=>t.id===sessionState.id)?.view==="purchaseSheet")changePurchase(sessionState.id,d=>flagPurchaseInstruction(d,"Incomplete speech. Repeat your correction or verify the sheet."));else{const old=liveBillsRef.current[sessionState.id]||emptyLiveBill();saveLiveBill(sessionState.id,{...old,revision:old.revision+1,status:"clarify",notice:"Incomplete speech. Repeat your correction."});}}
       setVoiceMode("checking");
       clearTimeout(voiceTimer.current);voiceTimer.current=setTimeout(()=>{if(valid())void startLiveRecognition(sessionState);},400);
     };
@@ -697,7 +698,7 @@ function SakshWorkspace({active,onCounterState}){
     if(!visibleRef.current||document.hidden)return;
     stopVoice();setSpeechEnabled(false);window.speechSynthesis?.cancel();
     const id=activeRef.current,now=Date.now();
-    const sessionState={id,language:voiceSettings.current.language,awaitWake,until:now+300000,hardUntil:now+1800000};
+    const sessionState={id,language:voiceSettings.current.language,awaitWake,until:now+300000,hardUntil:now+1800000,purchaseTarget:threadsRef.current.find(t=>t.id===id)?.view==="purchaseSheet"};
     liveSession.current=sessionState;setLiveBilling(true);
     if(!liveBillsRef.current[id])saveLiveBill(id,emptyLiveBill());
     setVoiceNotice(awaitWake?"Waiting locally for Hey Saksh.":"Listening silently. Say a bill and correct it naturally.");

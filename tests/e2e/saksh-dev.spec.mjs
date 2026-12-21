@@ -296,6 +296,34 @@ test('synthetic browser: conversational purchase sheet preserves draft and hands
  expect(errors).toEqual([]);
  expect(mutations.filter(x=>/receive_stock|purchase_receive|complete_sale|adjust_stock/i.test(x))).toEqual([]);
 });
+test('synthetic browser: one live recognition event can open and populate purchase sheet',async({page})=>{
+ await page.addInitScript(()=>{
+  window.__purchaseRecognizer=null;
+  class RecognitionFixture{
+   constructor(){this.processLocally=false;this.results=[];window.__purchaseRecognizer=this;}
+   static async available(){return 'available';}
+   start(){this.started=true;this.onstart?.();}
+   abort(){this.started=false;this.onend?.();}
+   emitBatch(texts){const resultIndex=this.results.length;for(const text of texts){const item=[{transcript:text}];item.isFinal=true;this.results.push(item);}this.onresult?.({resultIndex,results:this.results});}
+  }
+  Object.defineProperty(window,'SpeechRecognition',{configurable:true,value:RecognitionFixture});
+ });
+ const {mutations,errors,aiRequests}=await setup(page);
+ await page.getByRole('button',{name:'Speak',exact:true}).click();
+ await expect(page.getByText('Listening · live corrections enabled',{exact:true})).toBeVisible();
+ await page.evaluate(()=>window.__purchaseRecognizer.emitBatch(['new purchase','supplier: Test Supplier','invoice number: TEST-42','invoice date: 2026-12-21','add five cases of Synthetic Bottle A, 12 bottles per case, at 1200 per case','no, make it seven cases']));
+ const sheet=page.getByLabel('Purchase draft sheet',{exact:true});
+ await expect(sheet.getByLabel('Purchase supplier',{exact:true})).toHaveValue('Test Supplier');
+ await expect(sheet.getByLabel('Row 1 Cases',{exact:true})).toHaveValue('7');
+ await page.evaluate(()=>window.__purchaseRecognizer.emitBatch(['quantity 4 bottles']));
+ await expect(sheet.getByRole('button',{name:'Review receiving',exact:true})).toBeDisabled();
+ await expect(sheet.getByRole('button',{name:'I checked the unclear instruction',exact:true})).toBeVisible();
+ await sheet.getByRole('button',{name:'I checked the unclear instruction',exact:true}).click();
+ await expect(sheet.getByRole('button',{name:'Review receiving',exact:true})).toBeEnabled();
+ expect(aiRequests).toHaveLength(0);
+ expect(errors).toEqual([]);
+ expect(mutations.filter(x=>/receive_stock|purchase_receive|complete_sale|adjust_stock/i.test(x))).toEqual([]);
+});
 test('real DEV: one synthetic AI inference using dedicated test credentials',async({page})=>{
  const email=process.env.DEV_E2E_EMAIL,password=process.env.DEV_E2E_PASSWORD;
  test.skip(!email||!password,'Dedicated DEV test account secrets are missing.');

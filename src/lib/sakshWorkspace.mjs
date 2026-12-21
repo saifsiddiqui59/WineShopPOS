@@ -1,6 +1,6 @@
 // A draft belongs to one conversation. Revisions are immutable snapshots, never DB actions.
 export const MAX_ROWS=200;
-export const newWorkspace=(kind,id)=>({kind,id,revision:0,header:{supplier:"",invoice:"",date:"",notes:""},rows:[],selected:null,undo:[],notice:"Tell me the supplier, invoice number, date and product details.",status:"editing"});
+export const newWorkspace=(kind,id)=>({kind,id,revision:0,header:{supplier:"",invoice:"",date:"",notes:""},rows:[],selected:null,undo:[],notice:"Tell me the supplier, invoice number, date and product details.",unresolved:false,status:"editing"});
 export function reviseWorkspace(d,patch){
  if(!d||d.status!=="editing")return d;
  const {undo,...snapshot}=d;
@@ -10,6 +10,8 @@ export function undoWorkspace(d){
  if(d?.status!=="editing"||!d.undo.length)return d;
  return {...d.undo.at(-1),revision:d.revision+1,undo:d.undo.slice(0,-1),notice:"Last change undone."};
 }
+export function flagPurchaseInstruction(d,notice){return {...d,revision:d.revision+1,unresolved:true,notice};}
+export function acknowledgePurchaseInstruction(d){return reviseWorkspace(d,{unresolved:false,notice:"Unresolved speech acknowledged. Verify the sheet against your invoice."});}
 export function patchHeader(d,key,value){
  if(!["supplier","invoice","date","notes"].includes(key))return d;
  return reviseWorkspace(d,{header:{...d.header,[key]:String(value).slice(0,500)}});
@@ -44,6 +46,7 @@ export function rowAmount(r){const q=rowQuantity(r);return q!==null&&numeric(r.p
 function realDate(v){if(!/^\d{4}-\d{2}-\d{2}$/.test(v))return false;const date=new Date(v+"T00:00:00Z");return Number.isFinite(date.getTime())&&date.toISOString().slice(0,10)===v;}
 export function missingFields(d,products){
  const missing=[];
+ if(d.unresolved)missing.push("Resolve or acknowledge the unclear instruction");
  if(!d.header.supplier.trim())missing.push("Supplier");
  if(!d.header.invoice.trim())missing.push("Invoice number");
  if(!realDate(d.header.date))missing.push("Invoice date");
@@ -66,7 +69,16 @@ export function receivingPayload(d,products,suppliers){
   return {lineKey:r.id,sourceDescription:p.name,productId:p.id,productName:p.name,sizeMl:Number(p.sizeMl||0),caseCount:Number(r.cases),unitsPerCase:Number(r.pack),looseBottles:Number(r.loose),quantity:q,ratePerCase:Number(r.price),purchasePrice:Number((amount/q).toFixed(6)),mrp:Number(r.mrp),lineAmount:amount,batchNumber:r.batch,expiryDate:r.expiry,barcodeState:p.barcode?"KNOWN":"ASSIGN_LATER",scannedBarcode:p.barcode||"",matchSource:"USER_SELECTED",packResolution:{state:"NEEDS_REVIEW",source:"SAKSH_DRAFT"},batchReviewRequired:Boolean(r.batch),batchResolution:{state:r.batch?"NEEDS_REVIEW":"NOT_PRESENT"},sourceItem:{}};
  })};
 }
+export function normalizePurchaseVoice(raw){
+ let s=String(raw||"").normalize("NFC").trim().replace(/[०-९]/gu,d=>String(d.charCodeAt(0)-0x0966));
+ const numbers={"एक":"one","दो":"two","दोन":"two","तीन":"three","चार":"four","पांच":"five","पाँच":"five","पाच":"five","छह":"six","सहा":"six","सात":"seven","आठ":"eight","नौ":"nine","नऊ":"nine","दस":"ten","दहा":"ten","बारह":"twelve","बारा":"twelve","बीस":"twenty","वीस":"twenty","पचास":"fifty","पन्नास":"fifty"};
+ s=s.replace(/(^|[\s,;])([^\s,;]+)(?=$|[\s,;])/gu,(all,space,word)=>space+(numbers[word]||word));
+ s=s.replace(/^(?:नहीं|नही|नाही|नको)[,\s]+/u,"no, ").replace(/\s+(?:कर दो|करो|करा|करून द्या|ठेवा)$/u,"").replace(/(?:केस|पेटी|पेट्या|केसेस)(?=$|[\s,;])/gu,"cases").replace(/^(no, )([^\s]+) cases$/iu,"$1make it $2 cases");
+ const m=s.match(/^(.+?)\s+(\d+|one|two|three|four|five|six|seven|eight|nine|ten|twelve|twenty|fifty)\s+cases$/iu);if(m&&!/^(?:add|next|no|make it|row|line|set|cases)\b/i.test(m[1]))s="add "+m[2]+" cases of "+m[1];
+ return s;
+}
 export function isPurchaseStart(text){
+ if(/^(?:नई खरीद दर्ज करो|नई खरीद जोड़ो|स्टॉक खरीदा है|नवीन खरेदी नोंदवा|नवीन खरेदी|खरेदी केली आहे)$/u.test(String(text).trim().replace(/[।.!?]$/u,"")))return true;
  return /^(?:(?:i (?:have |just )?purchased(?: some)?(?: stock| products)?(?:[ ,.]*(?:let'?s (?:do|enter) (?:a |the )?purchase))?|i (?:want|need) to (?:upload|enter|record|add|receive) (?:a |the )?(?:new )?(?:purchase|stock|purchase invoice)|(?:let'?s (?:do|enter)|start|open|record|add|enter|upload|create) (?:a |the )?(?:new )?purchase|new purchase|receive stock|(?:open|show) receive stock|purchase receiving))(?:[.!?])?$/i.test(String(text).trim());
 }
 const words={zero:0,one:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10,eleven:11,twelve:12,thirteen:13,fourteen:14,fifteen:15,sixteen:16,seventeen:17,eighteen:18,nineteen:19,twenty:20,thirty:30,forty:40,fifty:50};
@@ -88,7 +100,7 @@ function makeLine(text,products,id){
 }
 export function applyPurchaseText(d,raw,products,makeId){
  if(d.status!=="editing")return d;
- const text=String(raw||"").trim().replace(/[.!?]$/,"");
+ const text=normalizePurchaseVoice(raw).replace(/[.!?]$/,"");
  if(/^(?:undo|undo last change)$/i.test(text))return undoWorkspace(d);
  if(/^(?:what(?: information)? is missing|missing fields|review|purchase is complete|done)$/i.test(text))return {...d,notice:missingFields(d,products).slice(0,6).join("; ")||"All required fields entered. Use Review receiving to verify and approve."};
  const header=text.match(/^(supplier|invoice(?: number| no)?|invoice date|date|notes)\s*(?:is|:)\s*(.+)$/i);
@@ -97,11 +109,11 @@ export function applyPurchaseText(d,raw,products,makeId){
  if(remove){const r=d.rows[Number(remove[1])-1];return r?removeRow(d,r.id):{...d,notice:"That row does not exist."};}
  const choose=text.match(/^(?:select|edit) (?:row|line) (\d+)$/i);
  if(choose){const r=d.rows[Number(choose[1])-1];return r?{...d,selected:r.id,notice:"Editing row "+choose[1]+"."}:{...d,notice:"That row does not exist."};}
- const correction=text.match(new RegExp("^(?:(?:row|line) (\\d+)\\s+)?(?:no[, ]+)?(?:make it|set cases(?: to)?|cases(?: is| are)?|quantity(?: is)?)\\s+("+num+")(?:\\s+cases?)?$","i"));
+ const correction=text.match(new RegExp("^(?:(?:row|line) (\\d+)\\s+)?(?:no[, ]+)?(?:make it|set cases(?: to)?|cases(?: is| are)?)\\s+("+num+")(?:\\s+cases?)?$","i"));
  const field=text.match(new RegExp("^(?:(?:row|line) (\\d+)\\s+)?(price(?: per case)?|rate|pack(?: size)?|loose(?: bottles)?|mrp)\\s*(?:is|:|to)?\\s*₹?\\s*("+num+")(?:\\s+(?:rupees|per case|bottles|units))*$","i"));
  if(correction||field){
   const m=correction||field,target=m[1]?d.rows[Number(m[1])-1]:d.rows.find(r=>r.id===d.selected);
-  if(!target)return {...d,notice:"Select a row first or say row 2, price 1200."};
+  if(!target)return flagPurchaseInstruction(d,"Select a row first or say row 2, price 1200.");
   const key=correction?"cases":/^pack/i.test(m[2])?"pack":/^loose/i.test(m[2])?"loose":/^mrp/i.test(m[2])?"mrp":"price";
   return patchRow(d,target.id,{[key]:value(correction?m[2]:m[3])});
  }
@@ -109,7 +121,7 @@ export function applyPurchaseText(d,raw,products,makeId){
  if(batch){const r=batch[1]?d.rows[Number(batch[1])-1]:d.rows.find(r=>r.id===d.selected);return r?patchRow(d,r.id,{[batch[2].toLowerCase()]:batch[3]}):{...d,notice:"Select a row first."};}
  const lines=text.split(/\n|;|\s*,\s*(?=(?:next|add)\s+)/i).map(s=>s.trim()).filter(Boolean);
  const rows=lines.map(s=>makeLine(s,products,makeId()));
- return rows.length&&rows.every(Boolean)?addRows(d,rows):{...d,notice:"I did not understand the complete instruction. No cells changed. Say: add 5 cases of exact product, 12 bottles per case, at 1200 per case. Or edit cells directly."};
+ return rows.length&&rows.every(Boolean)?addRows(d,rows):flagPurchaseInstruction(d,"I did not understand the complete instruction. No cells changed. Repeat it or edit the sheet and acknowledge the unclear instruction.");
 }
 export function pastePurchaseRows(text,products,makeId){
  const lines=String(text||"").trim().split(/\r?\n/).filter(Boolean);

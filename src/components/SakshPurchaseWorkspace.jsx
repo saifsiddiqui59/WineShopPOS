@@ -1,5 +1,5 @@
 import {useState} from "react";
-import {addRows,patchHeader,patchRow,removeRow,newPurchaseRow,selectProduct,undoWorkspace,missingFields,rowAmount,rowQuantity,pastePurchaseRows,receivingPayload,matchProduct,MAX_ROWS} from "../lib/sakshWorkspace.mjs";
+import {addRows,patchHeader,patchRow,removeRow,newPurchaseRow,selectProduct,undoWorkspace,missingFields,rowAmount,rowQuantity,pastePurchaseRows,receivingPayload,matchProduct,MAX_ROWS,acknowledgePurchaseInstruction} from "../lib/sakshWorkspace.mjs";
 const money=new Intl.NumberFormat("en-IN",{style:"currency",currency:"INR"});
 const columns=[["cases","Cases"],["pack","Units/case"],["loose","Loose"],["price","₹/case"],["mrp","MRP/unit"],["batch","Batch"],["expiry","Expiry"]];
 export default function SakshPurchaseWorkspace({draft,products,suppliers,onChange,onReview,voiceBusy}){
@@ -10,7 +10,7 @@ export default function SakshPurchaseWorkspace({draft,products,suppliers,onChang
  const update=(row,key,value)=>onChange(d=>patchRow(d,row.id,key==="name"?{name:value,productId:""}:{[key]:value}));
  return <section className="saksh-purchase-sheet panel" aria-label="Purchase draft sheet">
  <div className="saksh-sheet-head"><div><h2>New purchase</h2><small>Draft · {draft.rows.length} products · Revision {draft.revision} · {draft.id.slice(0,8)}</small></div><button type="button" className="secondary-button" disabled={!editing||!draft.undo.length} onClick={()=>onChange(undoWorkspace)}>Undo</button></div>
- <p className="saksh-sheet-note" role="status">{draft.notice}</p>
+ <p className="saksh-sheet-note" role="status">{draft.notice}</p>{draft.unresolved&&editing&&<div className="saksh-controls"><small>Review the sheet and repeat any missed correction before proceeding.</small><button type="button" className="secondary-button" disabled={voiceBusy} onClick={()=>onChange(acknowledgePurchaseInstruction)}>I checked the unclear instruction</button></div>}
  <div className="saksh-sheet-header"><label>Supplier<input aria-label="Purchase supplier" list={"sup-"+draft.id} disabled={!editing} value={draft.header.supplier} onChange={e=>{const v=e.target.value;onChange(d=>patchHeader(d,"supplier",v));}}/></label><datalist id={"sup-"+draft.id}>{suppliers.filter(s=>s.active!==false).map(s=><option key={s.id} value={s.supplier_name}/>)}</datalist>
  {["invoice","date","notes"].map(k=><label key={k}>{({invoice:"Invoice number",date:"Invoice date",notes:"Notes"})[k]}<input aria-label={"Purchase "+k} type={k==="date"?"date":"text"} disabled={!editing} value={draft.header[k]} onChange={e=>{const v=e.target.value;onChange(d=>patchHeader(d,k,v));}}/></label>)}</div>
  <div className="saksh-sheet-actions"><button type="button" className="secondary-button" disabled={!editing||draft.rows.length>=MAX_ROWS} onClick={()=>onChange(d=>addRows(d,[newPurchaseRow(id())]))}>+ Product row</button><button type="button" className="secondary-button" disabled={!editing} onClick={()=>setPasteOpen(!pasteOpen)}>Paste Excel rows</button><input aria-label="Filter purchase rows" placeholder="Find product" value={filter} onChange={e=>setFilter(e.target.value)}/></div>

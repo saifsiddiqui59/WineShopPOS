@@ -19,3 +19,14 @@ test('50 products via pasted rows, no guessed costs, no handoff for incomplete r
  d=patchRow(d,d.rows[0].id,{price:''});assert.ok(missingFields(d,[p]).some(x=>x.includes('actual price')));
  assert.equal(pastePurchaseRows('broken data',[p],id),null);
 });
+
+import {acknowledgePurchaseInstruction,flagPurchaseInstruction} from '../src/lib/sakshWorkspace.mjs';
+test('unclear speech blocks receiving, Hindi/Marathi limited corrections and explicit acknowledgement',()=>{
+ let d=newWorkspace('receiveStock',id());
+ for(const s of ['supplier: Test supplier','invoice number: INV-1','invoice date: 2026-12-21','add 5 cases of Synthetic Bottle A, at 1200 per case'])d=applyPurchaseText(d,s,[p],id);
+ d=applyPurchaseText(d,'नहीं सात केस कर दो',[p],id);assert.equal(d.rows[0].cases,'7');
+ d=applyPurchaseText(d,'नको ४ पेट्या करा',[p],id);assert.equal(d.rows[0].cases,'4');
+ d=applyPurchaseText(d,'quantity 5 bottles',[p],id);assert.equal(d.rows[0].cases,'4');assert.equal(d.unresolved,true);assert.equal(receivingPayload(d,[p],[]),null);
+ d=acknowledgePurchaseInstruction(d);assert.equal(d.unresolved,false);assert.ok(receivingPayload(d,[p],[]));
+ d=flagPurchaseInstruction(d,'Incomplete speech');assert.equal(receivingPayload(d,[p],[]),null);
+});
