@@ -36,6 +36,7 @@ async function setup(page){
   if(url.pathname==='/functions/v1/saksh-dev'){
    if(method==='GET')return respond({ok:true,configured:true,providers:[{name:'groq'}]});
    const body=req.postDataJSON();
+   if(body?.mode==='voice_help')return route.fulfill({status:200,headers:cors,contentType:'application/x-ndjson',body:[{type:'delta',text:'Open Stock In. '},{type:'delta',text:'Review the receipt.'},{type:'done',provider:'fixture'}].map(x=>JSON.stringify(x)).join('\n')+'\n'});
    if(body?.mode==='intent')return respond({kind:'command',command:'show inventory',provider:'fixture',actions:[]});
    if(body?.mode==='draft')return respond({kind:'draft',rows:[{query:product.product_name,quantity:2}],provider:'fixture',actions:[]});
    if(body?.mode==='smoke')return respond({answer:'Revenue INR 1234; 7 bills.',synthetic:true});
@@ -134,6 +135,31 @@ test('synthetic browser: natural language dashboard and automatic fallback',asyn
  await expect(log.getByRole('button',{name:'Use reviewed command'})).toHaveCount(0);
  expect(errors).toEqual([]);
  expect(mutations.filter(x=>/record_expense|telegram_send|complete_sale|adjust_stock/i.test(x))).toEqual([]);
+});
+test('synthetic browser: streamed app guidance queues spoken phrases and preserves transaction safeguards',async({page})=>{
+ await page.addInitScript(()=>{
+   window.__fixtureSpoken=[];
+   Object.defineProperty(window,'speechSynthesis',{configurable:true,value:{
+     speaking:false,pending:false,getVoices:()=>[],cancel:()=>{},speak:utterance=>{
+       window.__fixtureSpoken.push(utterance.text);
+       if(typeof utterance.onstart==='function')utterance.onstart();
+     }
+   }});
+ });
+ const {mutations,errors}=await setup(page);
+ const log=page.getByRole('log');
+ await page.getByRole('button',{name:'SAKSH settings',exact:true}).click();
+ await page.getByLabel('Spoken replies',{exact:true}).check();
+ await page.keyboard.press('Escape');
+ await send(page,'AI help: how to receive stock');
+ await expect(log).toContainText('Open Stock In. Review the receipt.');
+ await expect(log).toContainText('App guidance complete');
+ await expect(log).toContainText('First spoken phrase:');
+ await expect.poll(()=>page.evaluate(()=>window.__fixtureSpoken)).toEqual(['Open Stock In.','Review the receipt.']);
+ await send(page,'prepare bill: 2 x Synthetic Bottle A');
+ await expect(log.getByRole('button',{name:'Review & add to cart'})).toBeVisible();
+ expect(errors).toEqual([]);
+ expect(mutations.filter(x=>/sale|adjust|expense|payroll_pay|telegram_send|purchase_order/i.test(x))).toEqual([]);
 });
 test('real DEV: one synthetic AI inference using dedicated test credentials',async({page})=>{
  const email=process.env.DEV_E2E_EMAIL,password=process.env.DEV_E2E_PASSWORD;
