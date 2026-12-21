@@ -13,3 +13,5 @@ Principles: conversation first, progressive disclosure, original shop engine, vi
 Home and restored conversation default to chat, not billing. Scanner events in home open the billing workspace; inventory scans remain stock lookups. Bill drafts do not open the full POS until reviewed and applied. A retained active cart exposes a Resume bill control. Voice, AI tests and history options live in Settings.
 
 Active chats use a top-aligned scrollable transcript and bottom composer; only empty chats are centered. Ordinary phrasing is normalized locally first. Unmatched requests automatically use the configured intent model, with a compact privacy notice. Approved read-only commands can open the existing workspace; transaction proposals still require review. No new model endpoints or paid fallback.
+
+Optional magnetic-ink-inspired background: independently drawn SVG field contours with slow CSS motion, no external assets or API, idle home only, respects reduced motion and device-local off switch. Not the licensed getdesign.md Pro component.

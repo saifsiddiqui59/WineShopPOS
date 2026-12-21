@@ -24,6 +24,7 @@ import {supabase} from "../lib/supabase";
 import {purchaseDraftRows,formatPurchaseDraft,parsePurchaseDraft,telegramDraft} from "../lib/sakshPurchase.mjs";
 import {purchaseSummaryLines} from "../lib/purchasePlan";
 import "./saksh.css";
+import SakshInkBackground from "../components/SakshInkBackground";
 import {parseBillDraft,formatBillDraft} from "../lib/sakshBillDraft.mjs";
 import {voiceFinal} from "../lib/sakshVoice.mjs";
 import {canContinueVoice} from "../lib/sakshCounterVision.mjs";
@@ -92,6 +93,8 @@ function SakshWorkspace({active,onCounterState}){
   const ExtraComponent=Object.hasOwn(EXTRA_COMPONENTS,thread.view)?EXTRA_COMPONENTS[thread.view]:null;
   const [command,setCommand]=useState(null);
   const [sidebarOpen,setSidebarOpen]=useState(true);
+  const [inkEnabled,setInkEnabled]=useState(()=>{try{return localStorage.getItem("saksh_home_ink_v1")!=="off";}catch{return true;}});
+  function toggleInk(enabled){setInkEnabled(enabled);try{localStorage.setItem("saksh_home_ink_v1",enabled?"on":"off");}catch{}}
   const [menu,setMenu]=useState(null);
   const [menuSearch,setMenuSearch]=useState("");
   const [counterHasWork,setCounterHasWork]=useState(false);
@@ -545,6 +548,7 @@ function SakshWorkspace({active,onCounterState}){
       <div className="saksh-thread-list">{threads.map(t=><button key={t.id} type="button" className={"saksh-thread"+(t.id===thread.id?" selected":"")} aria-pressed={t.id===thread.id} onClick={()=>select(t.id)}><span>{t.title}</span>{t.pending&&<span className="saksh-working-dot" aria-label="Working"/>}</button>)}</div>
     </aside>
     <main className="saksh-main">
+      {active&&emptyHome&&inkEnabled&&<SakshInkBackground/>}
       <div className="saksh-toolbar no-print">
         {!sidebarOpen&&<button type="button" className="saksh-icon" title="Expand sidebar" aria-label="Expand sidebar" onClick={()=>setSidebarOpen(true)}><PanelLeftOpen size={18}/></button>}
         <span className="saksh-toolbar-title">{home?"":WORKSPACES[thread.view]||"Workspace"}</span>
@@ -559,6 +563,7 @@ function SakshWorkspace({active,onCounterState}){
           </div>}
           {menu==="settings"&&<div className="saksh-popover saksh-settings" aria-label="SAKSH settings panel">
             <h3>Settings</h3><small role="status">{connection}</small>
+            <label className="saksh-check"><input type="checkbox" checked={inkEnabled} onChange={e=>toggleInk(e.target.checked)}/> Ink background</label>
             <label>Voice language<select aria-label="Voice language" value={language} disabled={listening||voiceMode==="checking"} onChange={e=>setLanguage(e.target.value)}>{Object.entries(LANGS).map(([id,name])=><option key={id} value={id}>{name}</option>)}</select></label>
             <label className="saksh-check"><input type="checkbox" checked={speechEnabled} onChange={e=>{setSpeechEnabled(e.target.checked);if(!e.target.checked)window.speechSynthesis?.cancel();}}/> Spoken replies</label>
             <button type="button" className="secondary-button" disabled={!supported} onClick={()=>startVoice(true)}>{voiceMode!=="off"?"Stop microphone":"Enable Hey Saksh (on-device preview)"}</button>

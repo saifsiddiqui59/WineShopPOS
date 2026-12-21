@@ -65,6 +65,13 @@ test('synthetic browser: reviewed drafts, isolated conversations, stock scan and
  const {mutations,errors}=await setup(page);
  const log=page.getByRole('log');
  await expect(page.getByRole('heading',{name:'How can I help?',exact:true})).toBeVisible();
+ await expect(page.getByTestId('saksh-ink-background')).toBeVisible();
+ await page.getByRole('button',{name:'SAKSH settings',exact:true}).click();
+ await page.getByLabel('Ink background',{exact:true}).uncheck();
+ await expect(page.getByTestId('saksh-ink-background')).toHaveCount(0);
+ await page.getByLabel('Ink background',{exact:true}).check();
+ await expect(page.getByTestId('saksh-ink-background')).toBeVisible();
+ await page.keyboard.press('Escape');
  await expect(page.getByRole('heading',{name:'Fast POS Billing',exact:true})).not.toBeVisible();
  await expect(page.getByRole('button',{name:'Test AI (synthetic)',exact:true})).not.toBeVisible();
  await page.getByRole('button',{name:'Workspaces',exact:true}).click();
@@ -72,6 +79,7 @@ test('synthetic browser: reviewed drafts, isolated conversations, stock scan and
  await expect(page.getByRole('button',{name:'Inventory',exact:true})).toBeVisible();
  await page.keyboard.press('Escape');
  await send(page,'prepare bill: 2 x Synthetic Bottle A');
+ await expect(page.getByTestId('saksh-ink-background')).toHaveCount(0);
  await expect(log.getByRole('button',{name:'Review & add to cart'})).toBeVisible();
  const first=await log.locator('.saksh-user').first().boundingBox();const canvas=await log.boundingBox();expect(first.y-canvas.y).toBeLessThan(65);
  await log.getByRole('button',{name:'Edit Saksh reply'}).click();
