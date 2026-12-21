@@ -181,6 +181,7 @@ function SakshWorkspace({active,onCounterState}){
   const [smartSpelling,setSmartSpelling]=useState(()=>{try{return localStorage.getItem("saksh-smart-spelling")!=="off";}catch{return true;}});
   const [packInstalling,setPackInstalling]=useState(false);
   const [packStatus,setPackStatus]=useState("");
+  const [packRecovery,setPackRecovery]=useState(null);
   async function installLocalPack(){
     const Speech=window.SpeechRecognition||window.webkitSpeechRecognition;
     if(typeof Speech?.install!=="function"||typeof Speech?.available!=="function"){setPackStatus("This browser does not support local pack installation. Try an updated Chrome or Edge.");return;}
@@ -750,12 +751,29 @@ function SakshWorkspace({active,onCounterState}){
     if(!Speech){stopVoice();setVoiceNotice("Local speech recognition unavailable.");return;}
     const epoch=++voiceEpoch.current,r=new Speech();
     const valid=()=>liveSession.current===sessionState&&voiceEpoch.current===epoch&&activeRef.current===sessionState.id&&visibleRef.current&&!document.hidden&&Date.now()<sessionState.until;
-    if(!("processLocally" in r)||typeof Speech.available!=="function"){stopVoice();setVoiceNotice("Continuous listening requires on-device speech recognition. Use text if unavailable; no cloud fallback.");return;}
+    if(!("processLocally" in r)||typeof Speech.available!=="function"){stopVoice();setPackRecovery({language:sessionState.language,unsupported:true});setVoiceNotice("On-device speech is unsupported by this browser. Use an updated supported browser or type a command. No cloud fallback.");return;}
     setVoiceMode("checking");
+    const options={langs:[sessionState.language],processLocally:true};
+    const recover=(message,unsupported=false)=>{if(valid()){stopVoice();setPackRecovery({language:sessionState.language,unsupported});setVoiceNotice(message);}};
     try{
-      if(await Speech.available({langs:[sessionState.language],processLocally:true})!=="available"){if(valid()){stopVoice();setVoiceNotice("Local language pack missing. Open SAKSH settings → Install local language pack, or try English (US).");}return;}
-    }catch{if(valid()){stopVoice();setVoiceNotice("Could not verify the local language pack.");}return;}
+      let availability=await Speech.available(options);
+      if(!valid())return;
+      if(availability!=="available"){
+        const canInstall=typeof Speech.install==="function"&&["downloadable","downloading"].includes(availability);
+        if(!canInstall){recover(availability==="unavailable"?"Local recognition is unavailable for "+LANGS[sessionState.language]+". Try another language.":"Local pack cannot be installed by this browser.");return;}
+        if(!sessionState.allowPackInstall){recover("Local language pack is not ready. Retry microphone setup.");return;}
+        sessionState.allowPackInstall=false;
+        setVoiceNotice("Downloading local "+LANGS[sessionState.language]+" speech pack… No audio is being recorded.");
+        const installed=await Speech.install(options);
+        if(!valid())return;
+        if(!installed){recover("Language pack installation did not finish. Retry setup or try another language.");return;}
+        availability=await Speech.available(options);
+        if(!valid())return;
+        if(availability!=="available"){recover("Language pack is not ready yet. Retry setup.");return;}
+      }
+    }catch(e){recover(e?.name==="NotAllowedError"?"Browser blocked local pack setup. Retry setup and allow the download, or use another browser.":"Could not prepare the local speech pack. Retry setup.");return;}
     if(!valid())return;
+    setPackRecovery(null);setVoiceNotice("");
     recognition.current=r;r.processLocally=true;r.lang=sessionState.language;r.continuous=true;r.interimResults=true;r.maxAlternatives=1;
     const seen=new Set();
     const current=()=>valid()&&recognition.current===r;
@@ -787,12 +805,13 @@ function SakshWorkspace({active,onCounterState}){
     };
     void startRecognitionAudio(r,current,()=>{stopVoice();setVoiceNotice("Could not start local live billing microphone.");});
   }
-  function beginLiveBilling(awaitWake=false){
+  function beginLiveBilling(awaitWake=false,languageOverride=null){
     if(liveSession.current||recognition.current||voiceMode==="checking"){stopVoice();return;}
-    if(!visibleRef.current||document.hidden)return;
-    stopVoice();setSpeechEnabled(false);window.speechSynthesis?.cancel();
+    if(!visibleRef.current||document.hidden||packInstalling)return;
+    setPackRecovery(null);stopVoice();setSpeechEnabled(false);window.speechSynthesis?.cancel();
+    if(languageOverride)setLanguage(languageOverride);
     const id=activeRef.current,now=Date.now();
-    const sessionState={id,language:voiceSettings.current.language,awaitWake,until:now+300000,hardUntil:now+1800000,purchaseTarget:threadsRef.current.find(t=>t.id===id)?.view==="purchaseSheet"};
+    const sessionState={id,language:languageOverride||voiceSettings.current.language,awaitWake,allowPackInstall:true,until:now+300000,hardUntil:now+1800000,purchaseTarget:threadsRef.current.find(t=>t.id===id)?.view==="purchaseSheet"};
     liveSession.current=sessionState;setLiveBilling(true);
     if(!liveBillsRef.current[id])saveLiveBill(id,emptyLiveBill());
     setVoiceNotice(awaitWake?"Waiting locally for Hey Saksh.":"Listening silently. Say a bill and correct it naturally.");
@@ -1067,6 +1086,11 @@ function SakshWorkspace({active,onCounterState}){
           <button type="button" className="saksh-icon" onClick={()=>stopVoice()} title="Stop microphone" aria-label="Stop microphone"><MicOff size={17}/></button>
         </div>}
         {voiceNotice&&<small role="status">{voiceNotice} <button type="button" className="saksh-icon" aria-label="Dismiss voice notice" onClick={()=>setVoiceNotice("")}><X size={14}/></button></small>}
+        {packRecovery&&!liveBilling&&<div className="saksh-controls" aria-label="Microphone setup">
+          {!packRecovery.unsupported&&<button type="button" className="secondary-button" disabled={packInstalling} onClick={()=>beginLiveBilling(false,packRecovery.language)}>Retry microphone setup</button>}
+          {!packRecovery.unsupported&&packRecovery.language!=="en-US"&&<button type="button" className="secondary-button" disabled={packInstalling} onClick={()=>beginLiveBilling(false,"en-US")}>Try English (US)</button>}
+          <button type="button" className="secondary-button" onClick={()=>{setPackRecovery(null);setVoiceNotice("");}}>Use text instead</button>
+        </div>}
         {voiceSession&&bargeEnabled&&bargeStatus&&<small role="status">{bargeStatus}</small>}
         {interim&&<div aria-live="off" className="saksh-turn">Live transcript: {interim}</div>}
         {(Boolean(liveBill?.rows.length)||liveBill?.status==="clarify")&&<div className="saksh-edit" aria-label="Live billing draft">
