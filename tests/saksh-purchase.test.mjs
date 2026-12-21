@@ -1,0 +1,6 @@
+import test from 'node:test';import assert from 'node:assert/strict';
+import {purchaseDraftRows,formatPurchaseDraft,parsePurchaseDraft,resolvePurchaseDraft,telegramDraft} from '../src/lib/sakshPurchase.mjs';
+const items=[{product_id:'a',product_name:'Product A',bucket:'ORDER_NOW',order_cases:3},{product_id:'b',product_name:'Product B',bucket:'AVOID',order_cases:9}];
+test('forecast uses only orderable quantities',()=>{const rows=purchaseDraftRows({items});assert.deepEqual(rows,[{name:'Product A',cases:3}]);assert.deepEqual(parsePurchaseDraft(formatPurchaseDraft(rows)),[{cases:3,name:'Product A'}]);});
+test('edited case count revalidated against current planner',()=>{const r=resolvePurchaseDraft(parsePurchaseDraft('2 x Product A'),items);assert.equal(r.ok,true);assert.equal(r.cases.a,2);assert.equal(resolvePurchaseDraft(parsePurchaseDraft('2 x Product B'),items).ok,false);assert.equal(resolvePurchaseDraft(parsePurchaseDraft('2 x Product A; 1 x Product A'),items).ok,false);assert.equal(resolvePurchaseDraft(parsePurchaseDraft('2 x missing'),items).ok,false);assert.equal(parsePurchaseDraft('0 x Product A'),null);});
+test('Telegram text is only a draft',()=>{assert.equal(telegramDraft('send telegram: Close at 10'), 'Close at 10');assert.equal(telegramDraft('open telegram'),null);});
