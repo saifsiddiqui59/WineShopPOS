@@ -1,5 +1,6 @@
 import {test,expect} from '@playwright/test';
-test.use({trace:'off',video:'off',screenshot:'off'});
+// Synthetic HTTP mocks must not be bypassed by the application service worker.
+test.use({trace:'off',video:'off',screenshot:'off',serviceWorkers:'block'});
 const WEB='https://wspv5qa3a5e8018.z29.web.core.windows.net';
 const DB='https://juhcypzoacauzmtzqnwd.supabase.co';
 const uid='10000000-0000-4000-8000-000000000001',shop='10000000-0000-4000-8000-000000000002',pid='10000000-0000-4000-8000-000000000003';
