@@ -54,6 +54,10 @@ jobs:
           const configs=providerConfigs(k=>env[k],true);
           assert.deepEqual(configs.map(x=>x.name),["groq","cloudflare","freellmapi"]);
           assert.deepEqual(providerConfigs(k=>env[k],false).map(x=>x.name),["groq","cloudflare"]);
+          const approved={...env,SAKSH_FREELLMAPI_BUSINESS_APPROVED:"true"};
+          assert.deepEqual(providerConfigs(k=>approved[k],false).map(x=>x.name),["groq","cloudflare","freellmapi"]);
+          assert.deepEqual(providerConfigs(k=>({...approved,SAKSH_FREELLMAPI_INTERNAL_ONLY:"false"})[k],false).map(x=>x.name),["groq","cloudflare"]);
+          assert.deepEqual(providerConfigs(k=>({...approved,FREELLMAPI_MODEL:"auto"})[k],false).map(x=>x.name),["groq","cloudflare"]);
           const calls=[];
           const ok=()=>Response.json({choices:[{message:{role:"assistant",content:"OK"}}]});
           const router=createProviderRouter(configs,async url=>{calls.push(url);return calls.length===1?new Response(null,{status:429}):calls.length===2?new Response(null,{status:503}):ok();},()=>1000,new Map());
