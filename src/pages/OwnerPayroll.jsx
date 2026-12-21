@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "../lib/supabase";
 import { useAuth } from "../context/AuthContext";
 import PageHeader from "../components/ui/PageHeader";
 import EmptyState from "../components/ui/EmptyState";
+import {findUniqueActive} from "../lib/sakshFinance.mjs";
 import {
   PAY_METHODS,
   PAY_METHOD_LABELS,
@@ -27,7 +28,7 @@ function friendly(error, fallback) {
   return fallback;
 }
 
-export default function OwnerPayroll() {
+export default function OwnerPayroll({sakshDraft=null}={}) {
   const { profile } = useAuth();
   const [month, setMonth] = useState(previousMonth(currentIndiaMonth()));
   const [rows, setRows] = useState([]);
@@ -44,6 +45,7 @@ export default function OwnerPayroll() {
   const [message, setMessage] = useState({ ok: true, text: "" });
   const [busy, setBusy] = useState(false);
   const thisMonth = currentIndiaMonth();
+  const importedDraft=useRef(null),runLock=useRef(false);
 
   const say = (ok, text) => setMessage({ ok, text });
 
@@ -83,14 +85,30 @@ export default function OwnerPayroll() {
   const selectedEmployee = employees.find((e) => e.id === selectedId);
   const monthPaid = Boolean(selectedRow?.payment_id);
 
+  function importDraft(){
+    const d=sakshDraft?.data;
+    if(!d||busy||importedDraft.current===sakshDraft.id)return;
+    const employee=findUniqueActive(employees,d.employee,"full_name");
+    if(!employee){say(false,"Choose one exact active employee name.");return;}
+    if(!window.confirm("Load this reviewed payroll draft? No payment or attendance record will be created yet."))return;
+    importedDraft.current=sakshDraft.id;
+    setSelectedId(employee.id);setMonth(d.month||d.date.slice(0,7));
+    if(d.kind==="absence")setAbsentDate(d.date);
+    if(d.kind==="advance")setAdvance({amount:String(d.amount),date:d.date,method:d.method,note:""});
+    if(d.kind==="salary")setPayMethod(old=>({...old,[employee.id]:d.method}));
+    say(true,"SAKSH payroll draft loaded. Review the employee and date; use the existing payroll controls to record it.");
+  }
   async function run(call, okText, fallback) {
-    setBusy(true); say(true, "");
-    const { error } = await call();
-    setBusy(false);
-    if (error) { say(false, friendly(error, fallback)); return false; }
-    say(true, okText);
-    await Promise.all([loadSheet(), loadDetails()]);
-    return true;
+    if(runLock.current)return false;
+    runLock.current=true;setBusy(true); say(true, "");
+    try{
+      const { error } = await call();
+      if (error) { say(false, friendly(error, fallback)+" Check payroll history before retrying."); return false; }
+      say(true, okText);
+      await Promise.all([loadSheet(), loadDetails()]);
+      return true;
+    }catch{say(false,"Outcome unknown. Check payroll history before retrying.");return false;}
+    finally{runLock.current=false;setBusy(false);}
   }
 
   async function saveEmployee(event) {
@@ -128,6 +146,7 @@ export default function OwnerPayroll() {
 
   function toggleAbsence(date, absent) {
     if (!date) return;
+    if(sakshDraft&&!window.confirm("Confirm the attendance change for "+selectedEmployee?.full_name+" on "+date+"?"))return;
     run(() => supabase.rpc("payroll_set_absence_v1", { p_employee_id: selectedId, p_date: date, p_absent: absent, p_note: null }),
       absent ? `Marked absent on ${date}.` : `Absence on ${date} removed.`, "Unable to update attendance.")
       .then((ok) => { if (ok && absent) setAbsentDate(""); });
@@ -137,6 +156,7 @@ export default function OwnerPayroll() {
     event.preventDefault();
     const amount = Number(advance.amount);
     if (!Number.isFinite(amount) || amount <= 0) return say(false, "Enter the advance amount.");
+    if(sakshDraft&&!window.confirm("Record this salary advance for "+selectedEmployee?.full_name+"?"))return;
     const ok = await run(() => supabase.rpc("payroll_add_advance_v1", {
       p_employee_id: selectedId, p_amount: amount, p_given_on: advance.date || null, p_payment_method: advance.method, p_note: advance.note || null,
     }), `Advance of ${money(amount)} recorded.`, "Unable to record the advance.");
@@ -153,6 +173,7 @@ export default function OwnerPayroll() {
     <PageHeader title="Payroll" subtitle="Staff salaries, absences and advances. Paid salary and advances are recorded as Salary expenses."/>
     {message.text ? <div className={message.ok ? "purchase-message" : "purchase-message error"} role="status">{message.text}</div> : null}
 
+    {sakshDraft?.id&&importedDraft.current!==sakshDraft.id&&<div className="panel"><button type="button" className="primary-button" disabled={busy||!employees.length} onClick={importDraft}>Load reviewed payroll draft</button><p>No salary payment or attendance record is made by importing.</p></div>}
     <div className="payroll-toolbar">
       <label>Month<input type="month" value={month} max={thisMonth} onChange={(e) => e.target.value && setMonth(e.target.value)}/></label>
       <div className="payroll-totals">

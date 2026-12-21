@@ -9,6 +9,10 @@ import OwnerStaff from "./OwnerStaff";
 import OwnerPayroll from "./OwnerPayroll";
 import Expenses from "./Expenses";
 import OwnerProfit from "./OwnerProfit";
+import VisionCameraWall from "./VisionCameraWall";
+import VisionCameras from "./VisionCameras";
+import {parseFinanceDraft,formatFinanceDraft,reportIntent} from "../lib/sakshFinance.mjs";
+import {indiaDateKey,indiaPeriodRange} from "../lib/businessDate";
 import {historyKey,loadHistory,saveHistory,clearHistory} from "../lib/sakshHistory.mjs";
 import {useShop} from "../context/ShopContext";
 import {operationIntent,findStockProduct,validateLoss} from "../lib/sakshOperations.mjs";
@@ -48,7 +52,7 @@ function SakshWorkspace({active,onCounterState}){
   const {products,inventory,getStock,loadingData,dataError,stockSyncStatus,adjustStock}=useShop();
   const lossPending=useRef(null);
   const archiveKey=historyKey(session?.user?.id,profile?.shop_id);
-  const [initialArchive]=useState(()=>loadHistory(window.localStorage,archiveKey));
+  const [initialArchive]=useState(()=>{try{return loadHistory(window.localStorage,archiveKey);}catch{return null;}});
   const [retainHistory,setRetainHistory]=useState(Boolean(initialArchive));
   const [historyNotice,setHistoryNotice]=useState("");
   const [threads,setThreads]=useState(()=>initialArchive?.threads||[makeThread(crypto.randomUUID(),"Counter")]);
@@ -164,7 +168,7 @@ function SakshWorkspace({active,onCounterState}){
     if(loadingData||dataError||stockSyncStatus!=="LIVE"){say(id,"Live inventory is required before preparing a loss adjustment.");return;}
     const result=validateLoss(intent,products,getStock);
     if(!result.ok||!Object.hasOwn(inventory,result.product?.id)){say(id,result.error||"Stock is not verified.");return;}
-    append(id,"Saksh",intent.kind.toLowerCase()+": "+intent.quantity+" x "+result.product.name,{kind:"lossDraft",loss:{kind:intent.kind,quantity:intent.quantity,query:result.product.name},draftStatus:"ready"});
+    append(id,"Saksh",({BROKEN:"broken",DAMAGE:"damaged",MISSING:"missing"})[intent.kind]+": "+intent.quantity+" x "+result.product.name,{kind:"lossDraft",loss:{kind:intent.kind,quantity:intent.quantity,query:result.product.name},draftStatus:"ready"});
     patch(id,{view:"inventory"});
   }
   async function applyLoss(id,turn){
@@ -209,6 +213,29 @@ function SakshWorkspace({active,onCounterState}){
     if(!visibleRef.current||t.draftStatus!=="ready")return;
     if(t.kind==="purchaseDraft")patch(id,{view:"purchasing",purchaseImport:{id:t.id,rows:t.rows}});
     if(t.kind==="telegramDraft")patch(id,{view:"telegram",telegramImport:{id:t.id,text:t.message}});
+    if(t.kind==="financeDraft")patch(id,{view:t.finance.kind==="expense"?"expenses":"payroll",financeImport:{id:t.id,data:t.finance}});
+  }
+  function financeReply(id,data){
+    append(id,"Saksh",formatFinanceDraft(data),{kind:"financeDraft",finance:data,draftStatus:"ready"});
+    patch(id,{view:data.kind==="expense"?"expenses":"payroll"});
+  }
+  async function report(id,intent){
+    if(requests.current.has(id)||requests.current.size>=2){say(id,"A task is already running. Try again after it completes.");return;}
+    const controller=new AbortController();requests.current.set(id,controller);patch(id,{pending:true});
+    try{
+      const {from,to}=indiaPeriodRange(intent.period);
+      const {data,error}=await supabase.rpc("owner_center_summary",{p_from:from,p_to:to}).abortSignal(controller.signal);
+      if(controller.signal.aborted)return;
+      if(error||!data||typeof data!=="object"||Array.isArray(data))throw Error("Report unavailable");
+      const keys=intent.metric==="sales"||intent.metric==="revenue"?["revenue"]:intent.metric==="expenses"?["expenses"]:intent.metric==="profit"?["gross_profit","operating_profit"]:["revenue","cogs","gross_profit","expenses","operating_profit"];
+      const names={revenue:"Net revenue",cogs:"Cost of goods",gross_profit:"Gross profit",expenses:"Expenses",operating_profit:"Operating profit"};
+      const money=new Intl.NumberFormat("en-IN",{style:"currency",currency:"INR"});
+      const lines=keys.filter(k=>data[k]!==null&&data[k]!==undefined&&Number.isFinite(Number(data[k]))).map(k=>names[k]+": "+money.format(Number(data[k])));
+      if(lines.length!==keys.length)throw Error("Incomplete report");
+      say(id,from+" to "+to+"\n"+lines.join("\n")+"\nSource: existing shop financial summary. No AI calculation.");
+      patch(id,{view:"profit"});
+    }catch{if(!controller.signal.aborted)say(id,"Unable to verify the financial report. Open the existing profit screen.");}
+    finally{if(requests.current.get(id)===controller)requests.current.delete(id);if(!controller.signal.aborted)patch(id,{pending:false});}
   }
   function submit(raw,id=activeRef.current){
     if(!visibleRef.current)return;
@@ -228,11 +255,17 @@ function SakshWorkspace({active,onCounterState}){
     if(/^(?:what should i order|what to order|reorder recommendations|prepare purchase order|purchase recommendations)$/iu.test(text)){void forecast(id);return;}
     const purchase=text.match(/^(?:prepare purchase|draft purchase)\s*:\s*([\s\S]+)$/iu);
     if(purchase){const rows=parsePurchaseDraft(purchase[1]);if(rows)purchaseReply(id,rows);else say(id,"Use case quantity x exact product name, separated by semicolons.");return;}
+    const finance=parseFinanceDraft(text,indiaDateKey());
+    if(finance){financeReply(id,finance);return;}
+    const reportCommand=reportIntent(text);
+    if(reportCommand){void report(id,reportCommand);return;}
     const adminView=[
       [/^(?:show |open )?(?:staff|employees|staff performance|employee performance)$/iu,"staff","Opening the existing staff performance screen."],
       [/^(?:show |open )?(?:payroll|salary|salaries)$/iu,"payroll","Opening payroll. Salary and advance payments require the existing payroll workflow."],
       [/^(?:show |open )?(?:expenses|expense management)$/iu,"expenses","Opening the existing expense management screen."],
-      [/^(?:show |open )?(?:profit|profit report|business profit)$/iu,"profit","Opening the existing profit report."]
+      [/^(?:show |open )?(?:profit|profit report|business profit)$/iu,"profit","Opening the existing profit report."],
+      [/^(?:show |open )?(?:camera wall|cameras|cctv|live cameras)$/iu,"cameras","Opening live cameras using the existing local relay."],
+      [/^(?:show |open )?(?:camera setup|counter watch|camera settings)$/iu,"cameraSetup","Opening local camera configuration and counter watch."]
     ].find(([pattern])=>pattern.test(text));
     if(adminView){patch(id,{view:adminView[1]});say(id,adminView[2]);return;}
     const op=operationIntent(text);
@@ -275,6 +308,12 @@ function SakshWorkspace({active,onCounterState}){
     const text=String(edit.text||"").trim();
     if(!original||!text||text===original.message||text.length>4000)return;
     setThreads(old=>addCorrection(old,id,edit.id,text,crypto.randomUUID()));
+    if(original.kind==="financeDraft"&&original.draftStatus==="ready"){
+      patch(id,t=>({turns:t.turns.map(x=>x.id===original.id?{...x,draftStatus:"superseded"}:x),financeImport:null}));
+      const draft=parseFinanceDraft(text,indiaDateKey());
+      if(draft)financeReply(id,draft);else say(id,"Invalid financial draft. Previous draft superseded. Use the displayed field format.");
+      return;
+    }
     if(["purchaseDraft","telegramDraft"].includes(original.kind)&&original.draftStatus==="ready"){
       patch(id,t=>({turns:t.turns.map(x=>x.id===original.id?{...x,draftStatus:"superseded"}:x),...(original.kind==="purchaseDraft"?{purchaseImport:null}:{telegramImport:null})}));
       if(original.kind==="telegramDraft"){messageReply(id,text);return;}
@@ -383,7 +422,7 @@ function SakshWorkspace({active,onCounterState}){
         <div className="saksh-controls">
           <button type="button" className={thread.view==="billing"?"primary-button":"secondary-button"} onClick={()=>patch(thread.id,{view:"billing"})}>Billing</button>
           <button type="button" className={thread.view==="dashboard"?"primary-button":"secondary-button"} onClick={()=>patch(thread.id,{view:"dashboard"})}>Dashboard</button>
-          {["inventory","purchasing","telegram","staff","payroll","expenses","profit"].map(view=><button key={view} type="button" className={thread.view===view?"primary-button":"secondary-button"} onClick={()=>patch(thread.id,{view,lowOnly:false,stockFilter:""})}>{({inventory:"Inventory",purchasing:"Purchase planner",telegram:"Telegram",staff:"Staff",payroll:"Payroll",expenses:"Expenses",profit:"Profit"})[view]}</button>)}
+          {["inventory","purchasing","telegram","staff","payroll","expenses","profit","cameras","cameraSetup"].map(view=><button key={view} type="button" className={thread.view===view?"primary-button":"secondary-button"} onClick={()=>patch(thread.id,{view,lowOnly:false,stockFilter:""})}>{({inventory:"Inventory",purchasing:"Purchase planner",telegram:"Telegram",staff:"Staff",payroll:"Payroll",expenses:"Expenses",profit:"Profit",cameras:"Cameras",cameraSetup:"Camera setup"})[view]}</button>)}
           <button type="button" className="secondary-button" disabled={thread.pending||!profile?.shop_id} onClick={()=>smoke(thread.id)}>{thread.pending?"AI working…":"Test AI (synthetic)"}</button>
           <select aria-label="Voice language" value={language} disabled={listening||voiceMode==="checking"} onChange={e=>setLanguage(e.target.value)}>{Object.entries(LANGS).map(([id,name])=><option key={id} value={id}>{name}</option>)}</select>
           <label><input type="checkbox" checked={speechEnabled} onChange={e=>{setSpeechEnabled(e.target.checked);if(!e.target.checked)window.speechSynthesis?.cancel();}}/> Spoken replies</label>
@@ -403,6 +442,10 @@ function SakshWorkspace({active,onCounterState}){
             {["purchaseDraft","telegramDraft"].includes(t.kind)&&<div className="saksh-controls">
               <small>{t.draftStatus==="superseded"?"Replaced by correction":t.kind==="purchaseDraft"?"Case quantities · not ordered":"Message draft · not sent"}</small>
               {t.draftStatus==="ready"&&<button type="button" className="primary-button" disabled={Boolean(thread.edit)} onClick={()=>reviewTransfer(thread.id,t)}>{t.kind==="purchaseDraft"?"Review in purchase planner":"Review message and recipients"}</button>}
+            </div>}
+            {t.kind==="financeDraft"&&<div className="saksh-controls">
+              <small>{t.draftStatus==="superseded"?"Replaced by correction":"Financial draft · nothing recorded"}</small>
+              {t.draftStatus==="ready"&&<button type="button" className="primary-button" disabled={Boolean(thread.edit)} onClick={()=>reviewTransfer(thread.id,t)}>Review in {t.finance.kind==="expense"?"expenses":"payroll"}</button>}
             </div>}
             {thread.edit?.id===t.id&&<form className="saksh-edit" onSubmit={e=>{e.preventDefault();correctReply(thread.id,thread.edit);}}>
               <label>Correct Saksh’s reply<textarea value={thread.edit.text} maxLength={4000} rows={4} onChange={e=>patch(thread.id,{edit:{id:t.id,text:e.target.value}})}/></label>
@@ -426,7 +469,7 @@ function SakshWorkspace({active,onCounterState}){
           <label>Review voice transcript<textarea rows={2} value={thread.voiceDraft} maxLength={500} onChange={e=>patch(thread.id,{voiceDraft:e.target.value})}/></label>
           <div className="saksh-controls"><button type="button" className="primary-button" disabled={!thread.voiceDraft.trim()} onClick={()=>{const text=thread.voiceDraft;patch(thread.id,{voiceDraft:null});submit(text,thread.id);}}>Send voice command</button><button type="button" className="secondary-button" onClick={()=>patch(thread.id,{voiceDraft:null})}>Discard</button></div>
         </div>}
-        <small>All conversations share one counter cart. Standby requires on-device recognition; push-to-talk may use the browser cloud service. Microphone stops on mode or tab switches. No automatic payments. To use Groq for a natural-language bill draft, type “AI bill: 2 bottles of exact product name”. Only the submitted text is sent; do not include customer or payment details. Review every draft before adding.</small>
+        <small>All conversations share one counter cart. Standby requires on-device recognition; push-to-talk may use the browser cloud service. Microphone stops on mode or tab switches. No automatic payments. To use Groq for a natural-language bill draft, type “AI bill: 2 bottles of exact product name”. Only the submitted text is sent; do not include customer or payment details. Review every draft before adding. Financial drafts: expense: Rent | 1000 | CASH | December rent; absent: Employee name | YYYY-MM-DD; advance: Employee name | 500 | UPI; salary: Employee name | YYYY-MM | CASH. These stay within the shop app.</small>
       </section>
     </div>
     {active&&<div hidden={thread.view!=="billing"}><POS sakshCommand={command} onSakshResult={onCounterResult} onSakshCounterState={onCounterState} sakshScannerEnabled={["billing","dashboard"].includes(thread.view)}/></div>}
@@ -440,8 +483,10 @@ function SakshWorkspace({active,onCounterState}){
     {active&&thread.view==="purchasing"&&<PurchasePlanner key={thread.id} sakshDraft={thread.purchaseImport||null}/> }
     {active&&thread.view==="telegram"&&<OwnerTelegram key={thread.id} sakshDraft={thread.telegramImport||null}/> }
     {active&&thread.view==="staff"&&<OwnerStaff key={thread.id}/>}
-    {active&&thread.view==="payroll"&&<OwnerPayroll key={thread.id}/>}
-    {active&&thread.view==="expenses"&&<Expenses key={thread.id}/>}
+    {active&&thread.view==="payroll"&&<OwnerPayroll key={thread.id} sakshDraft={thread.financeImport?.data?.kind!=="expense"?thread.financeImport:null}/>}
+    {active&&thread.view==="expenses"&&<Expenses key={thread.id} sakshDraft={thread.financeImport?.data?.kind==="expense"?thread.financeImport:null}/>}
     {active&&thread.view==="profit"&&<OwnerProfit key={thread.id}/>}
+    {active&&thread.view==="cameras"&&<VisionCameraWall/>}
+    {active&&thread.view==="cameraSetup"&&<VisionCameras/>}
   </div>;
 }
