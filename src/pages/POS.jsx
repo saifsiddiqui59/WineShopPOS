@@ -29,7 +29,7 @@ import {
 
 const money=new Intl.NumberFormat("en-IN",{style:"currency",currency:"INR",maximumFractionDigits:2});
 
-export default function POS({sakshCommand=null,onSakshResult=null,onSakshCounterState=null}={}){
+export default function POS({sakshCommand=null,onSakshResult=null,onSakshCounterState=null,sakshScannerEnabled=true}={}){
   const{products:regularProducts,quickSnackProducts,getStock,completeSale,stockSyncStatus}=useShop();
   const products=useMemo(()=>[...regularProducts,...(quickSnackProducts||[])],[regularProducts,quickSnackProducts]);
   const{lastScan,successBeep,errorBeep,settings:scannerSettings}=useScanner();
@@ -346,6 +346,7 @@ export default function POS({sakshCommand=null,onSakshResult=null,onSakshCounter
   }
 
   function processBarcode(code){
+    if(!sakshScannerEnabled)return {ok:false,status:"WORKSPACE_LOCKED",message:"Scanner is reserved for the current SAKSH workspace."};
     if(checkoutPhase!=="EDITING"||postSale){
       setMessage("Finish the current checkout confirmation before scanning the next customer.");
       return {ok:false,status:"CHECKOUT_LOCKED",message:"Checkout confirmation is active."};
@@ -394,7 +395,7 @@ export default function POS({sakshCommand=null,onSakshResult=null,onSakshCounter
   });
 
   useEffect(()=>{
-    if(!lastScan?.barcode)return;
+    if(!lastScan?.barcode||!sakshScannerEnabled)return;
     const scannedAt=Date.parse(lastScan.at||"");
     if(Number.isFinite(scannedAt)&&scannedAt<posMountedAtRef.current)return;
     processBarcode(lastScan.barcode);
@@ -921,7 +922,7 @@ export default function POS({sakshCommand=null,onSakshResult=null,onSakshCounter
   const counterFloat=useCounterFloat({
     cart,
     discount,
-    locked:checkoutPhase!=="EDITING"||Boolean(postSale)||busy,
+    locked:!sakshScannerEnabled||checkoutPhase!=="EDITING"||Boolean(postSale)||busy,
     donePhase:Boolean(postSale),
     scannerSettings,
     onScan:processBarcode,
