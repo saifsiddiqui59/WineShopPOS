@@ -45,7 +45,7 @@ import {quotaCacheKey,loadQuota,saveQuota} from "../lib/sakshQuotaCache.mjs";
 import {parseBillDraft,formatBillDraft} from "../lib/sakshBillDraft.mjs";
 import {emptyLiveBill,reviseLiveBill,resolveLiveBill,matchingLiveProducts,chooseLiveBillProduct,editLiveBillQuantity,isLiveBillInstruction,renewLiveVoiceDeadline,pendingVoiceCorrection} from "../lib/sakshLiveBill.mjs";
 import {catalogueBillKey} from "../lib/sakshBillDraft.mjs";
-import {extractWakePhrase,voiceFinal,canAutoSubmitVoice,joinVoiceSegments,isVoiceInterrupt,voiceHelpQuery,canMonitorInterruption,detectVoiceLanguage,isBareVoiceStop,prepareRecognitionAudio,releaseAudioStream} from "../lib/sakshVoice.mjs";
+import {extractWakePhrase,isBillingWakeCommand,voiceFinal,canAutoSubmitVoice,joinVoiceSegments,isVoiceInterrupt,voiceHelpQuery,canMonitorInterruption,detectVoiceLanguage,isBareVoiceStop,prepareRecognitionAudio,releaseAudioStream} from "../lib/sakshVoice.mjs";
 import {readLines,splitSpeakable} from "../../supabase/functions/saksh-dev/voiceStream.mjs";
 import {canContinueVoice} from "../lib/sakshCounterVision.mjs";
 const LocalCounterVision=lazyPage(()=>import("../components/vision/SakshCounterVision"));
@@ -234,6 +234,7 @@ function SakshWorkspace({active,onCounterState}){
       if(!wake.command){setVoiceNotice("Listening. Say your command.");return true;}
       text=wake.command;
     }else text=raw;
+    if(isBillingWakeCommand(text)){sessionState.awaitWake=false;sessionState.purchaseTarget=false;sessionState.productTarget=false;sessionState.until=renewLiveVoiceDeadline(sessionState,Date.now());setVoiceMode("liveBilling");patch(id,{view:"billing",voiceDraft:null,draft:""});setVoiceNotice("Billing ready. Say product names and quantities; no AI call needed.");return true;}
     if(captureExtra(id,text))return true;
     if(captureCountSheet(id,text))return true;
     if(openExpenseFromText(id,text))return true;
@@ -327,7 +328,7 @@ function SakshWorkspace({active,onCounterState}){
     setThreads(old=>submitWorkspaceInput(old,{threadId:id,kind,draftId,revision,userTurnId,replyTurnId,catalogue:{products,categories:categories||[],suppliers:suppliers||[],today:indiaDateKey()},liveDraft}));
   }
   function openExtraSheet(id,view){if(!recoveryReady){say(id,"Checking saved drafts. Repeat when ready.");return;}stopVoice();const d=newExtraSheet(extraKinds[view],crypto.randomUUID(),crypto.randomUUID(),indiaDateKey());patch(id,t=>({view,[view]:t[view]||d,draft:""}));}
-  function captureExtra(id,raw){const view=extraStart(raw);if(view){openExtraSheet(id,view);append(id,"You",String(raw));say(id,"Editable draft ready. Send the sheet for validation before reviewing the operation.");return true;}const t=threadsRef.current.find(t=>t.id===id);if(!Object.hasOwn(extraKinds,t?.view)||!t[t.view])return false;patch(id,x=>({[t.view]:extraText(x[t.view],raw,products,suppliers||[])}));return true;}
+  function captureExtra(id,raw){const view=extraStart(raw);if(view){openExtraSheet(id,view);append(id,"You",String(raw));say(id,"Editable draft ready. Send the sheet for validation before reviewing the operation.");return true;}const t=threadsRef.current.find(t=>t.id===id);if(!Object.hasOwn(extraKinds,t?.view)||!t[t.view]||isCountStart(raw)||isExpenseStart(raw)||isProductStart(raw)||isPurchaseStart(raw)||isWorkspaceRecall(raw)||/^(?:show|open)\s+/i.test(String(raw).trim()))return false;patch(id,x=>({[t.view]:extraText(x[t.view],raw,products,suppliers||[])}));return true;}
   function reviewExtra(id,view,d){if(activeRef.current!==id||liveSpeechBusy.current||extraIssues(d,{products,suppliers:suppliers||[],today:indiaDateKey()}).length)return;stopVoice();if(view==="payrollSheet"){const data=payrollData(d.rows[0],indiaDateKey());if(data)patch(id,{view:"payroll",financeImport:{id:d.id+":"+d.revision,data}});}else patch(id,{view:"purchase orders",orderImport:{id:d.id+":"+d.revision,header:{...d.header},rows:d.rows.map(r=>({...r}))}});}
   function openCountSheet(id){
     if(!recoveryReady){say(id,"Checking saved drafts. Repeat when ready.");return;}
@@ -664,6 +665,8 @@ function SakshWorkspace({active,onCounterState}){
   function submit(raw,id=activeRef.current,{internal=false}={}){
     if(!visibleRef.current)return;
     if(!internal&&liveSession.current?.id===id&&acceptLiveBillInput(id,raw,{spoken:false})){patch(id,{draft:""});return;}
+    if(isBillingWakeCommand(raw)){patch(id,{view:"billing",draft:"",voiceDraft:null});if(!internal)append(id,"You",String(raw));say(id,"Opening billing. No AI call required.");return;}
+    if(recallWorkspace(id,raw)){patch(id,{draft:""});return;}
     if(captureExtra(id,raw)){patch(id,{draft:""});return;}
     if(captureCountSheet(id,raw)){patch(id,{draft:""});return;}
     if(openExpenseFromText(id,raw))return;
