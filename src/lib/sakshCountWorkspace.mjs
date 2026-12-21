@@ -39,3 +39,34 @@ export function applyCountText(draft,raw,products,rowId){
  const next=chooseCountProduct(draft,matches[0].id,products,rowId);
  return next.rows.some(r=>r.id===rowId)?editCountQuantity(next,rowId,m[1]):next;
 }
+
+export function scanCountDraft(draft,barcode,products,rowId){
+ const matches=products.filter(p=>p.active===true&&p.barcode&&String(p.barcode)===String(barcode));
+ if(matches.length!==1)return {...draft,notice:"Barcode not uniquely matched; choose the product manually."};
+ const p=matches[0],old=draft.rows.find(r=>r.productId===p.id);
+ if(old){
+  if(old.quantity!==""&&!validCountQuantity(old.quantity)||Number(old.quantity)>=1000000)return {...draft,notice:"Check the existing count before scanning again."};
+  return editCountQuantity(draft,old.id,String(Number(old.quantity||0)+1));
+ }
+ const next=chooseCountProduct(draft,p.id,products,rowId);
+ return next.rows.some(r=>r.id===rowId)?editCountQuantity(next,rowId,"1"):next;
+}
+export function countImportPayload(draft,products){
+ if(draft?.status!=="editing"||countIssues(draft,products).length)return null;
+ return {draftId:draft.id,revision:draft.revision,rows:draft.rows.map(r=>({productId:r.productId,name:r.name,quantity:Number(r.quantity)}))};
+}
+// Existing counted values are never replaced by this import. Identical values are skipped.
+export function planCountImport(payload,items,products){
+ if(!payload?.rows?.length||payload.rows.length>MAX_ROWS)return {ok:false,reason:"No valid reviewed counts."};
+ const pending=[],seen=new Set();let unchanged=0;
+ for(const row of payload.rows){
+  if(seen.has(row.productId)||!validCountQuantity(row.quantity)||!products.some(p=>p.active===true&&p.id===row.productId&&p.name===row.name))return {ok:false,reason:"Catalogue or draft changed. Review the local sheet again."};
+  seen.add(row.productId);
+  const item=items.find(i=>i.product_id===row.productId);
+  if(!item)return {ok:false,reason:row.name+" is not part of the selected count session."};
+  if(item.counted_quantity==null)pending.push(row);
+  else if(Number(item.counted_quantity)===row.quantity)unchanged++;
+  else return {ok:false,reason:row.name+" already has a different count. Resolve in the official count screen first."};
+ }
+ return {ok:true,pending,unchanged};
+}

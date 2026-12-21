@@ -10,7 +10,7 @@ import PurchasePlanner from "./PurchasePlanner";
 import SakshPurchaseWorkspace from "../components/SakshPurchaseWorkspace";
 import SakshWorkspaceSend from "../components/SakshWorkspaceSend";
 import SakshCountWorkspace from "../components/SakshCountWorkspace";
-import {isCountStart,newCountWorkspace,applyCountText} from "../lib/sakshCountWorkspace.mjs";
+import {isCountStart,newCountWorkspace,applyCountText,scanCountDraft} from "../lib/sakshCountWorkspace.mjs";
 import SakshWorkspaceInputPreview from "../components/SakshWorkspaceInputPreview";
 import {submitWorkspaceInput,currentWorkspaceInput,lastWorkspaceInput,isWorkspaceRecall,lastWorkspaceReceipt,isExpenseStart} from "../lib/sakshWorkspaceInput.mjs";
 import {newProductWorkspace,isProductStart,updateProductRows,applyProductText,flagProductInstruction,acknowledgeProductInstruction} from "../lib/sakshProductWorkspace.mjs";
@@ -435,7 +435,8 @@ function SakshWorkspace({active,onCounterState}){
     if(!lastScan?.id||lastScanId.current===lastScan.id)return;
     lastScanId.current=lastScan.id;
     if(!visibleRef.current)return;
-    if(thread.view==="purchaseSheet"){const p=matchProduct(lastScan.barcode,products);const rowId=crypto.randomUUID();changePurchase(thread.id,d=>p?addRows(d,[selectProduct(newPurchaseRow(rowId),p)]):{...d,notice:"Barcode not uniquely matched. Select the product manually."});
+    if(thread.view==="countSheet"){const rowId=crypto.randomUUID();changeCountSheet(thread.id,d=>scanCountDraft(d,lastScan.barcode,products,rowId));}
+    else if(thread.view==="purchaseSheet"){const p=matchProduct(lastScan.barcode,products);const rowId=crypto.randomUUID();changePurchase(thread.id,d=>p?addRows(d,[selectProduct(newPurchaseRow(rowId),p)]):{...d,notice:"Barcode not uniquely matched. Select the product manually."});
     }else if(thread.view==="inventory"){
       showStock(activeRef.current,lastScan.barcode);
     }else if(["home","billing","dashboard"].includes(thread.view)){
@@ -1189,7 +1190,7 @@ function SakshWorkspace({active,onCounterState}){
       <p>For stock loss, type “broken: 2 x exact product name”. Supplier arrivals must use Receive Stock in the normal app.</p>
     </section>}
     {active&&recoveryNotice&&["purchaseSheet","purchaseReview"].includes(thread.view)&&<small role="status" className="saksh-privacy-note">{recoveryNotice}</small>}
-    {active&&thread.view==="countSheet"&&thread.countSheet&&<SakshCountWorkspace key={thread.countSheet.id} draft={thread.countSheet} products={products} voiceBusy={Boolean(interim)||liveSpeechBusy.current} catalogueUnavailable={loadingData||Boolean(dataError)} onChange={fn=>changeCountSheet(thread.id,fn)} sendStatus={currentWorkspaceInput(thread,"physicalCount",thread.countSheet)} sent={lastWorkspaceInput(thread,"physicalCount",thread.countSheet.id)?.revision===thread.countSheet.revision} onSend={()=>sendWorkspace(thread.id,"physicalCount",thread.countSheet.id,thread.countSheet.revision)} onOpenCount={()=>{stopVoice();patch(thread.id,{view:"physical count"});}}/>}
+    {active&&thread.view==="countSheet"&&thread.countSheet&&<SakshCountWorkspace key={thread.countSheet.id} draft={thread.countSheet} products={products} voiceBusy={Boolean(interim)||liveSpeechBusy.current} catalogueUnavailable={loadingData||Boolean(dataError)} onChange={fn=>changeCountSheet(thread.id,fn)} sendStatus={currentWorkspaceInput(thread,"physicalCount",thread.countSheet)} sent={lastWorkspaceInput(thread,"physicalCount",thread.countSheet.id)?.revision===thread.countSheet.revision} onSend={()=>sendWorkspace(thread.id,"physicalCount",thread.countSheet.id,thread.countSheet.revision)} onOpenCount={payload=>{stopVoice();patch(thread.id,t=>t.countSheet?.id===payload.draftId&&t.countSheet.revision===payload.revision?{view:"physical count",countImport:payload}:{});}}/>}
     {threads.filter(t=>t.productSheet).map(t=><div key={t.productSheet.id} hidden={!active||thread.id!==t.id||thread.view!=="productSheet"}><Suspense fallback={<p>Loading product entry…</p>}><ProductEntry sakshDraft={t.productSheet} sakshSendStatus={currentWorkspaceInput(t,"productMaster",t.productSheet)} sakshSent={lastWorkspaceInput(t,"productMaster",t.productSheet.id)?.revision===t.productSheet.revision} onSakshSend={()=>sendWorkspace(t.id,"productMaster",t.productSheet.id,t.productSheet.revision)} sakshActive={active&&thread.id===t.id&&thread.view==="productSheet"} sakshVoiceBusy={Boolean(interim)||liveSpeechBusy.current} onSakshChange={(fn,action)=>changeProducts(t.id,fn,action)} onSakshStatus={status=>{if(status==="saving"&&activeRef.current===t.id)stopVoice();patch(t.id,x=>x.productSheet?.id===t.productSheet.id?{productSheet:{...x.productSheet,status}}:{});}} onSakshNew={()=>openProducts(t.id,true)} onSakshReceive={()=>{stopVoice();openPurchase(t.id);}}/></Suspense></div>)}
     {active&&thread.view==="purchaseSheet"&&thread.purchaseSheet&&<SakshPurchaseWorkspace key={thread.id} draft={thread.purchaseSheet} sendStatus={currentWorkspaceInput(thread,"receiveStock",thread.purchaseSheet)} sent={lastWorkspaceInput(thread,"receiveStock",thread.purchaseSheet.id)?.revision===thread.purchaseSheet.revision} onSend={()=>sendWorkspace(thread.id,"receiveStock",thread.purchaseSheet.id,thread.purchaseSheet.revision)} products={products} suppliers={suppliers||[]} voiceBusy={liveSpeechBusy.current} catalogueUnavailable={loadingData||Boolean(dataError)} onChange={fn=>changePurchase(thread.id,fn)} onDiscard={()=>discardPurchase(thread.id)} onReview={(payload,rev)=>reviewPurchase(thread.id,payload,rev)}/>}
     {threads.filter(t=>t.receivingPayload).map(t=><div key={t.receivingPayload.receiveKey} hidden={!active||thread.id!==t.id||thread.view!=="purchaseReview"}><Suspense fallback={<p>Loading purchase review…</p>}><PurchaseReceiving sakshDraft={t.receivingPayload} sakshRecoveryKey={reviewRecoveryKey(recoveryKey,t.purchaseSheet?.id)} sakshRestored={Boolean(t.receivingRestored)} sakshActive={active&&thread.id===t.id&&thread.view==="purchaseReview"} onSakshReceived={receipt=>purchaseFinished(t.id,receipt)}/></Suspense></div>)}
@@ -1202,7 +1203,7 @@ function SakshWorkspace({active,onCounterState}){
     {active&&thread.view==="cameras"&&<VisionCameraWall/>}
     {active&&thread.view==="cameraSetup"&&<VisionCameras/>}
     {active&&thread.view==="productPhotos"&&<Suspense fallback={<p>Loading product photos…</p>}><ProductPhotos/></Suspense>}
-    {active&&ExtraComponent&&<Suspense fallback={<p role="status">Loading existing shop workspace…</p>}><ExtraComponent key={thread.id+":"+thread.view}/></Suspense>}
+    {active&&ExtraComponent&&<Suspense fallback={<p role="status">Loading existing shop workspace…</p>}><ExtraComponent key={thread.id+":"+thread.view+(thread.view==="physical count"?":"+String(thread.countImport?.revision??"none"):"")} {...(thread.view==="physical count"?{sakshImport:thread.countImport||null}:{})}/></Suspense>}
     </div>
     </main>
   </div>;

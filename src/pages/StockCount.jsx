@@ -3,7 +3,9 @@ import { supabase } from "../lib/supabase";
 import { useScanner } from "../context/ScannerContext";
 import { useShop } from "../context/ShopContext";
 
-export default function StockCount() {
+import {planCountImport} from "../lib/sakshCountWorkspace.mjs";
+
+export default function StockCount({sakshImport=null}={}) {
   const { lastScan, successBeep, errorBeep } = useScanner();
   const { products, getStock, refreshAll } = useShop();
 
@@ -14,7 +16,10 @@ export default function StockCount() {
   const [finder, setFinder] = useState("");
 
   const finderRef = useRef(null);
-  const lastHandledScanIdRef = useRef("");
+  const lastHandledScanIdRef = useRef(sakshImport?lastScan?.id||"":"");
+  const importLock=useRef(false);
+  const [importBusy,setImportBusy]=useState(false);
+  const [importDone,setImportDone]=useState(false);
 
   const activeProducts = useMemo(
     () => products.filter((product) => product.active),
@@ -124,7 +129,26 @@ export default function StockCount() {
       .map((row) => row.product);
   }, [finder, countableProducts]);
 
+  const importPlan=sakshImport&&activeStatus==="OPEN"?planCountImport(sakshImport,items,products):null;
+  async function transferDraft(){
+    if(!sakshImport||importLock.current||importDone||activeStatus!=="OPEN"||!activeId)return;
+    if(!importPlan?.ok)return;
+    if(!window.confirm("Transfer these reviewed quantities into the selected OPEN count session? Use only while other counters are stopped. Existing differing counts will not be overwritten intentionally. Inventory will not be adjusted."))return;
+    importLock.current=true;setImportBusy(true);let applied=0;
+    const target=activeId;
+    try{
+      const read=async()=>{const [session,rows]=await Promise.all([supabase.from("stock_counts").select("id,status").eq("id",target).maybeSingle(),supabase.from("stock_count_items").select("*").eq("stock_count_id",target)]);if(session.error||rows.error||session.data?.status!=="OPEN")throw Error("Selected count is unavailable or no longer open.");return rows.data||[];};
+      const initial=planCountImport(sakshImport,await read(),products);if(!initial.ok)throw Error(initial.reason);
+      for(const row of initial.pending){
+        const current=planCountImport({...sakshImport,rows:[row]},await read(),products);if(!current.ok)throw Error(current.reason);if(!current.pending.length)continue;
+        const {error}=await supabase.rpc("set_stock_count_quantity",{p_stock_count_id:target,p_product_id:row.productId,p_quantity:row.quantity});if(error)throw Error("Count save not confirmed. Check session before retrying.");applied++;
+      }
+      const verified=planCountImport(sakshImport,await read(),products);if(!verified.ok||verified.pending.length)throw Error("Final verification incomplete. Check the official session.");
+      setImportDone(true);setMessage("Reviewed counts transferred. Inventory unchanged. Submit and approve separately when the full count is complete.");
+    }catch(e){setMessage("Transfer stopped after "+applied+" confirmed write(s). "+e.message+" Refresh and review existing counts; do not blindly retry.");}finally{try{await loadItems(target);await loadCounts();}finally{importLock.current=false;setImportBusy(false);}}
+  }
   async function createCount() {
+    if(importLock.current)return;
     const { data, error } = await supabase.rpc("create_stock_count", {
       p_notes: "Physical stock count",
     });
@@ -144,6 +168,7 @@ export default function StockCount() {
   }
 
   async function incrementProduct(product) {
+    if(importLock.current)return;
     if (!activeId || activeStatus !== "OPEN") {
       errorBeep();
       setMessage("Start or select an OPEN stock count before counting products.");
@@ -208,6 +233,7 @@ export default function StockCount() {
 
     if (lastHandledScanIdRef.current === scanId) return;
     lastHandledScanIdRef.current = scanId;
+    if(importLock.current)return;
 
     if (!activeId || activeStatus !== "OPEN") {
       errorBeep();
@@ -280,6 +306,7 @@ export default function StockCount() {
   }
 
   async function setQuantity(item, quantity) {
+    if(importLock.current)return;
     const numeric = Number(quantity);
     if (!Number.isInteger(numeric) || numeric < 0) {
       setMessage("Physical count must be a whole number zero or greater.");
@@ -297,6 +324,7 @@ export default function StockCount() {
   }
 
   async function markUnseenZero() {
+    if(importLock.current)return;
     if (
       !window.confirm(
         "Mark every NOT COUNTED product as physical quantity ZERO? Use only after the physical walk/count is complete.",
@@ -319,6 +347,7 @@ export default function StockCount() {
   }
 
   async function submitCount() {
+    if(importLock.current)return;
     const { error } = await supabase.rpc("submit_stock_count", {
       p_stock_count_id: activeId,
     });
@@ -328,6 +357,7 @@ export default function StockCount() {
   }
 
   async function approveCount() {
+    if(importLock.current)return;
     if (
       !window.confirm(
         "Approve discrepancies and replace system stock with the physical counted stock?",
@@ -403,6 +433,7 @@ export default function StockCount() {
       </div>
 
       {message ? <div className="purchase-message">{message}</div> : null}
+      {sakshImport&&<section className="panel" aria-label="Reviewed stock count transfer"><h3>Transfer reviewed SAKSH counts</h3><p>{sakshImport.rows.length} product(s) · Revision {sakshImport.revision}. Only empty count entries are filled; identical counts are skipped. No stock adjustment.</p><p>{importDone?"Transfer verified.":activeStatus!=="OPEN"?"Start or select an OPEN count session first.":importPlan?.ok?importPlan.pending.length+" new counts; "+importPlan.unchanged+" already match.":importPlan?.reason}</p><button type="button" className="primary-button" disabled={importBusy||importDone||!importPlan?.ok} onClick={transferDraft}>{importBusy?"Transferring…":"Confirm transfer to count session"}</button></section>}
 
       <div className="stats-grid">
         <div className="stat-card"><span>SKUs</span><strong>{summary.total}</strong></div>
@@ -429,7 +460,7 @@ export default function StockCount() {
           ref={finderRef}
           className="pos-v5h-search-input"
           value={finder}
-          disabled={activeStatus !== "OPEN"}
+          disabled={importBusy||activeStatus !== "OPEN"}
           onChange={(event) => setFinder(event.target.value)}
           onKeyDown={handleFinderKeyDown}
           placeholder={
@@ -490,7 +521,8 @@ export default function StockCount() {
           Count Session
           <select
             value={activeId}
-            onChange={(event) => setActiveId(event.target.value)}
+            disabled={importBusy}
+            onChange={(event) => {if(!importLock.current){setActiveId(event.target.value);setImportDone(false);}}}
           >
             <option value="">Current inventory baseline</option>
             {counts.map((count) => (
@@ -572,7 +604,7 @@ export default function StockCount() {
                           step="1"
                           value={item.counted_quantity ?? ""}
                           placeholder="unseen"
-                          disabled={activeStatus !== "OPEN"}
+                          disabled={importBusy||activeStatus !== "OPEN"}
                           onChange={(event) => {
                             if (event.target.value !== "") {
                               void setQuantity(item, event.target.value);

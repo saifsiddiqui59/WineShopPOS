@@ -75,3 +75,16 @@ test('physical count input distinguishes unseen from explicit zero and does not 
  assert.equal(threads[0].countSheet,d);assert.deepEqual(threads[0].context,[]);
  assert.equal(isCountStart("let's do stock count"),true);assert.equal(isCountStart("approve stock count"),false);
 });
+
+import {scanCountDraft,countImportPayload,planCountImport} from '../src/lib/sakshCountWorkspace.mjs';
+test('scan draft increments locally and import refuses conflicting or missing count entries',()=>{
+ const product={...p,barcode:'1234'};
+ let d=newCountWorkspace(id());d=scanCountDraft(d,'1234',[product],id());d=scanCountDraft(d,'1234',[product],id());
+ assert.equal(d.rows[0].quantity,'2');
+ const payload=countImportPayload(d,[product]);assert.equal(payload.rows[0].quantity,2);
+ assert.deepEqual(planCountImport(payload,[{product_id:p.id,counted_quantity:null}],[product]),{ok:true,pending:payload.rows,unchanged:0});
+ assert.deepEqual(planCountImport(payload,[{product_id:p.id,counted_quantity:2}],[product]),{ok:true,pending:[],unchanged:1});
+ assert.equal(planCountImport(payload,[{product_id:p.id,counted_quantity:0}],[product]).ok,false);
+ assert.equal(planCountImport(payload,[],[product]).ok,false);
+ assert.equal(countImportPayload(newCountWorkspace(id()),[product]),null);
+});

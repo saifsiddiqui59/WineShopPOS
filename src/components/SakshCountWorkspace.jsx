@@ -1,6 +1,6 @@
 import {useState} from "react";
 import SakshWorkspaceSend from "./SakshWorkspaceSend";
-import {chooseCountProduct,editCountQuantity,countIssues} from "../lib/sakshCountWorkspace.mjs";
+import {chooseCountProduct,editCountQuantity,countIssues,countImportPayload} from "../lib/sakshCountWorkspace.mjs";
 import {reviseWorkspace,undoWorkspace,MAX_ROWS} from "../lib/sakshWorkspace.mjs";
 export default function SakshCountWorkspace({draft,products,onChange,onSend,sendStatus,sent,onOpenCount,voiceBusy,catalogueUnavailable}){
  const [selected,setSelected]=useState("");
@@ -15,7 +15,7 @@ export default function SakshCountWorkspace({draft,products,onChange,onSend,send
  <div className="data-table-wrapper"><table className="data-table"><thead><tr><th>Product</th><th>Actual physical units</th><th></th></tr></thead><tbody>{draft.rows.map((r,i)=><tr key={r.id}><td>{r.name}</td><td><input aria-label={"Count row "+(i+1)+" quantity"} type="number" min={0} max={1000000} step={1} value={r.quantity} onChange={e=>{const v=e.target.value;onChange(d=>editCountQuantity(d,r.id,v));}}/></td><td><button type="button" className="secondary-button" aria-label={"Remove count row "+(i+1)} onClick={()=>onChange(d=>reviseWorkspace(d,{rows:d.rows.filter(x=>x.id!==r.id)}))}>Remove</button></td></tr>)}</tbody></table></div>
  {issues.length>0&&<p className="muted-text">{issues.slice(0,8).join(" · ")}{issues.length>8?" · Additional checks remain.":""}</p>}
  <SakshWorkspaceSend status={sendStatus} disabled={sent||!draft.rows.length||voiceBusy} onSend={onSend} saveNote="Sends only the local counts for review; no stock count session is created."/>
- <button type="button" className="secondary-button" disabled={voiceBusy} onClick={onOpenCount}>Open existing stock-count workflow</button>
- <small>To submit an official count, enter verified quantities in the existing stock-count workflow. This draft is not automatically transferred or approved.</small>
+ <button type="button" className="primary-button" disabled={voiceBusy||catalogueUnavailable||issues.length>0} onClick={()=>{const payload=countImportPayload(draft,products);if(payload)onOpenCount(payload);}}>Review transfer to stock count</button>
+ <small>Scan barcodes to add one physical unit locally. Review transfer in an existing open count session; inventory adjustment remains separate.</small>
  </section>;
 }

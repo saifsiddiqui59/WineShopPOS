@@ -569,6 +569,9 @@ test('synthetic browser: editable physical count is a local input and zero is ex
  await expect(sheet).not.toBeVisible();
  await page.getByRole('button',{name:'Counter',exact:true}).click();
  await expect(sheet.getByLabel('Count row 1 quantity',{exact:true})).toHaveValue('7');
+ await sheet.getByRole('button',{name:'Review transfer to stock count',exact:true}).click();
+ await expect(page.getByLabel('Reviewed stock count transfer',{exact:true})).toBeVisible();
+ await expect(page.getByRole('button',{name:'Confirm transfer to count session',exact:true})).toBeDisabled();
  expect(aiRequests).toHaveLength(0);expect(errors).toEqual([]);
  expect(mutations.filter(x=>/stock_count|adjust_stock|complete_sale/i.test(x))).toEqual([]);
 });
