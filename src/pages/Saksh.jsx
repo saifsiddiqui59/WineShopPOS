@@ -7,6 +7,9 @@ import PurchasePlanner from "./PurchasePlanner";
 import OwnerTelegram from "./OwnerTelegram";
 import {useShop} from "../context/ShopContext";
 import {operationIntent,findStockProduct,validateLoss} from "../lib/sakshOperations.mjs";
+import {supabase} from "../lib/supabase";
+import {purchaseDraftRows,formatPurchaseDraft,parsePurchaseDraft,telegramDraft} from "../lib/sakshPurchase.mjs";
+import {purchaseSummaryLines} from "../lib/purchasePlan";
 import "./saksh.css";
 import {parseBillDraft,formatBillDraft} from "../lib/sakshBillDraft.mjs";
 import {voiceFinal} from "../lib/sakshVoice.mjs";
@@ -160,6 +163,34 @@ function SakshWorkspace({active,onCounterState}){
     }catch{mark("needs_review");say(id,"Adjustment outcome unknown. Check the inventory audit; do not repeat automatically.");}
     finally{lossPending.current=null;}
   }
+  function purchaseReply(id,rows){
+    append(id,"Saksh",formatPurchaseDraft(rows),{kind:"purchaseDraft",rows,draftStatus:"ready"});
+    patch(id,{view:"purchasing"});
+  }
+  async function forecast(id){
+    if(requests.current.has(id)||requests.current.size>=2){say(id,"A task is already in progress. Try again after it completes.");return;}
+    const controller=new AbortController();requests.current.set(id,controller);patch(id,{pending:true});
+    try{
+      const {data,error}=await supabase.rpc("predictive_purchase_plan_v1",{p_horizon_days:90}).abortSignal(controller.signal);
+      if(controller.signal.aborted)return;
+      if(error||!Array.isArray(data?.items)){say(id,"Purchase forecast unavailable. Open the planner to check its status.");return;}
+      say(id,purchaseSummaryLines(data).join("\n"));
+      const rows=purchaseDraftRows(data);
+      if(rows.length)purchaseReply(id,rows);
+      else say(id,"No eligible recommended case quantities found. Check the planner for details.");
+      patch(id,{view:"purchasing"});
+    }catch{if(!controller.signal.aborted)say(id,"Unable to read the existing purchase forecast.");}
+    finally{if(requests.current.get(id)===controller)requests.current.delete(id);if(!controller.signal.aborted)patch(id,{pending:false});}
+  }
+  function messageReply(id,text){
+    append(id,"Saksh",text,{kind:"telegramDraft",draftStatus:"ready"});
+    patch(id,{view:"telegram"});
+  }
+  function reviewTransfer(id,t){
+    if(!visibleRef.current||t.draftStatus!=="ready")return;
+    if(t.kind==="purchaseDraft")patch(id,{view:"purchasing",purchaseImport:{id:t.id,rows:t.rows}});
+    if(t.kind==="telegramDraft")patch(id,{view:"telegram",telegramImport:{id:t.id,text:t.message}});
+  }
   function submit(raw,id=activeRef.current){
     if(!visibleRef.current)return;
     const text=tidy(raw);if(!text)return;
@@ -173,6 +204,11 @@ function SakshWorkspace({active,onCounterState}){
     }
     const aiPrefix=text.match(/^(?:ai bill|ai draft|ai बिल|एआई बिल)\s*:\s*(.+)$/isu);
     if(aiPrefix){void aiDraft(id,aiPrefix[1]);return;}
+    const tg=telegramDraft(text);
+    if(tg){messageReply(id,tg);return;}
+    if(/^(?:what should i order|what to order|reorder recommendations|prepare purchase order|purchase recommendations)$/iu.test(text)){void forecast(id);return;}
+    const purchase=text.match(/^(?:prepare purchase|draft purchase)\s*:\s*([\s\S]+)$/iu);
+    if(purchase){const rows=parsePurchaseDraft(purchase[1]);if(rows)purchaseReply(id,rows);else say(id,"Use case quantity x exact product name, separated by semicolons.");return;}
     const op=operationIntent(text);
     if(op){
       if(op.type==="stockQuery"){showStock(id,op.query);return;}
@@ -213,6 +249,12 @@ function SakshWorkspace({active,onCounterState}){
     const text=String(edit.text||"").trim();
     if(!original||!text||text===original.message||text.length>4000)return;
     setThreads(old=>addCorrection(old,id,edit.id,text,crypto.randomUUID()));
+    if(["purchaseDraft","telegramDraft"].includes(original.kind)&&original.draftStatus==="ready"){
+      patch(id,t=>({turns:t.turns.map(x=>x.id===original.id?{...x,draftStatus:"superseded"}:x),...(original.kind==="purchaseDraft"?{purchaseImport:null}:{telegramImport:null})}));
+      if(original.kind==="telegramDraft"){messageReply(id,text);return;}
+      const rows=parsePurchaseDraft(text);if(rows)purchaseReply(id,rows);else say(id,"Use case quantity x exact product name. Previous draft superseded.");
+      return;
+    }
     if(original.kind==="lossDraft"&&original.draftStatus==="ready"){
       patch(id,t=>({turns:t.turns.map(x=>x.id===original.id?{...x,draftStatus:"superseded"}:x)}));
       const intent=operationIntent(text);
@@ -329,6 +371,10 @@ function SakshWorkspace({active,onCounterState}){
               <small>{({ready:"Stock reduction draft · review required",applying:"Submitting…",applied:"Recorded",superseded:"Replaced",needs_review:"Check audit before retrying"})[t.draftStatus]}</small>
               {t.draftStatus==="ready"&&<button type="button" className="primary-button" disabled={Boolean(lossPending.current)||Boolean(thread.edit)||loadingData||Boolean(dataError)||stockSyncStatus!=="LIVE"} onClick={()=>applyLoss(thread.id,t)}>Review & record stock loss</button>}
             </div>}
+            {["purchaseDraft","telegramDraft"].includes(t.kind)&&<div className="saksh-controls">
+              <small>{t.draftStatus==="superseded"?"Replaced by correction":t.kind==="purchaseDraft"?"Case quantities · not ordered":"Message draft · not sent"}</small>
+              {t.draftStatus==="ready"&&<button type="button" className="primary-button" disabled={Boolean(thread.edit)} onClick={()=>reviewTransfer(thread.id,t)}>{t.kind==="purchaseDraft"?"Review in purchase planner":"Review message and recipients"}</button>}
+            </div>}
             {thread.edit?.id===t.id&&<form className="saksh-edit" onSubmit={e=>{e.preventDefault();correctReply(thread.id,thread.edit);}}>
               <label>Correct Saksh’s reply<textarea value={thread.edit.text} maxLength={4000} rows={4} onChange={e=>patch(thread.id,{edit:{id:t.id,text:e.target.value}})}/></label>
               <div className="saksh-controls"><button type="submit" className="primary-button" disabled={!thread.edit.text.trim()||thread.edit.text.trim()===t.message}>OK · Send as my reply</button><button type="button" className="secondary-button" onClick={()=>patch(thread.id,{edit:null})}>Cancel</button></div>
@@ -362,7 +408,7 @@ function SakshWorkspace({active,onCounterState}){
       {loadingData||dataError?<p role="status">Inventory loading or unavailable. Do not rely on unverified stock.</p>:<div className="data-table-wrapper"><table className="data-table"><thead><tr><th>Product</th><th>Barcode</th><th>Stock</th><th>Minimum</th></tr></thead><tbody>{products.filter(p=>p.active&&(!thread.lowOnly||getStock(p.id)<=p.minimumStock)&&[p.name,p.barcode,p.sku].some(v=>String(v||"").toLowerCase().includes(String(thread.stockFilter||"").toLowerCase()))).slice(0,100).map(p=><tr key={p.id}><td>{p.name}</td><td>{p.barcode||"—"}</td><td>{Object.hasOwn(inventory,p.id)?getStock(p.id):"Unverified"}</td><td>{p.minimumStock}</td></tr>)}</tbody></table><small>Showing up to 100 matching products. Filter to find more.</small></div>}
       <p>For stock loss, type “broken: 2 x exact product name”. Supplier arrivals must use Receive Stock in the normal app.</p>
     </section>}
-    {active&&thread.view==="purchasing"&&<PurchasePlanner/>}
-    {active&&thread.view==="telegram"&&<OwnerTelegram/>}
+    {active&&thread.view==="purchasing"&&<PurchasePlanner key={thread.id} sakshDraft={thread.purchaseImport||null}/> }
+    {active&&thread.view==="telegram"&&<OwnerTelegram key={thread.id} sakshDraft={thread.telegramImport||null}/> }
   </div>;
 }
