@@ -3,6 +3,10 @@ import { useAuth } from "../context/AuthContext";
 import { useScanner } from "../context/ScannerContext";
 import POS from "./POS";
 import OwnerCenter from "./OwnerCenter";
+import PurchasePlanner from "./PurchasePlanner";
+import OwnerTelegram from "./OwnerTelegram";
+import {useShop} from "../context/ShopContext";
+import {operationIntent,findStockProduct,validateLoss} from "../lib/sakshOperations.mjs";
 import "./saksh.css";
 import {parseBillDraft,formatBillDraft} from "../lib/sakshBillDraft.mjs";
 import {voiceFinal} from "../lib/sakshVoice.mjs";
@@ -33,6 +37,8 @@ export default function Saksh({active=true,onCounterState=null}){
 function SakshWorkspace({active,onCounterState}){
   const {session,profile}=useAuth();
   const {lastScan}=useScanner();
+  const {products,inventory,getStock,loadingData,dataError,stockSyncStatus,adjustStock}=useShop();
+  const lossPending=useRef(null);
   const [threads,setThreads]=useState(()=>[makeThread(crypto.randomUUID(),"Counter")]);
   const [activeId,setActiveId]=useState(()=>threads[0].id);
   const activeRef=useRef(activeId);
@@ -84,7 +90,12 @@ function SakshWorkspace({active,onCounterState}){
   useEffect(()=>{
     if(!lastScan?.id||lastScanId.current===lastScan.id)return;
     lastScanId.current=lastScan.id;
-    if(visibleRef.current)patch(activeRef.current,{view:"billing"});
+    if(!visibleRef.current)return;
+    if(thread.view==="inventory"){
+      showStock(activeRef.current,lastScan.barcode);
+    }else if(thread.view==="billing"||thread.view==="dashboard"){
+      patch(activeRef.current,{view:"billing"});
+    }
   },[lastScan?.id]);
   useEffect(()=>{
     function onVisibility(){if(document.hidden)stopVoice();}
@@ -119,6 +130,36 @@ function SakshWorkspace({active,onCounterState}){
     append(id,"Saksh",formatBillDraft(rows),{kind:"billDraft",rows,draftStatus:"ready"});
     patch(id,{view:"billing"});
   }
+  function showStock(id,query){
+    const p=findStockProduct(products,query);
+    patch(id,{view:"inventory",stockFilter:String(query||"")});
+    if(loadingData||dataError||!p||!Object.hasOwn(inventory,p.id)){
+      say(id,"Stock not verified. Choose a unique active catalogue product and check the inventory panel.");return;
+    }
+    say(id,p.name+" — "+getStock(p.id)+" units in the current shop snapshot."+(stockSyncStatus!=="LIVE"?" Live sync is not confirmed.":""));
+  }
+  function lossDraft(id,intent){
+    if(loadingData||dataError||stockSyncStatus!=="LIVE"){say(id,"Live inventory is required before preparing a loss adjustment.");return;}
+    const result=validateLoss(intent,products,getStock);
+    if(!result.ok||!Object.hasOwn(inventory,result.product?.id)){say(id,result.error||"Stock is not verified.");return;}
+    append(id,"Saksh",intent.kind.toLowerCase()+": "+intent.quantity+" x "+result.product.name,{kind:"lossDraft",loss:{kind:intent.kind,quantity:intent.quantity,query:result.product.name},draftStatus:"ready"});
+    patch(id,{view:"inventory"});
+  }
+  async function applyLoss(id,turn){
+    if(!visibleRef.current||lossPending.current||turn.draftStatus!=="ready"||loadingData||dataError||stockSyncStatus!=="LIVE"||!navigator.onLine)return;
+    const checked=validateLoss(turn.loss,products,getStock);
+    if(!checked.ok||!Object.hasOwn(inventory,checked.product?.id)){say(id,checked.error||"Stock is not verified.");return;}
+    if(!window.confirm("Record "+turn.loss.kind.toLowerCase()+" of "+checked.quantity+" × "+checked.product.name+" in this shop? This reduces stock."))return;
+    lossPending.current=turn.id;
+    const mark=status=>patch(id,t=>({turns:t.turns.map(x=>x.id===turn.id?{...x,draftStatus:status}:x)}));
+    mark("applying");
+    try{
+      const result=await adjustStock({productId:checked.product.id,adjustmentType:turn.loss.kind,quantityChange:-checked.quantity,reason:"Owner confirmed SAKSH "+turn.loss.kind.toLowerCase()+" adjustment"});
+      mark(result.ok?"applied":"needs_review");
+      say(id,result.ok?"Stock adjustment recorded by the existing inventory engine.":"Adjustment not confirmed. Check the inventory audit before retrying.");
+    }catch{mark("needs_review");say(id,"Adjustment outcome unknown. Check the inventory audit; do not repeat automatically.");}
+    finally{lossPending.current=null;}
+  }
   function submit(raw,id=activeRef.current){
     if(!visibleRef.current)return;
     const text=tidy(raw);if(!text)return;
@@ -132,6 +173,15 @@ function SakshWorkspace({active,onCounterState}){
     }
     const aiPrefix=text.match(/^(?:ai bill|ai draft|ai बिल|एआई बिल)\s*:\s*(.+)$/isu);
     if(aiPrefix){void aiDraft(id,aiPrefix[1]);return;}
+    const op=operationIntent(text);
+    if(op){
+      if(op.type==="stockQuery"){showStock(id,op.query);return;}
+      if(op.type==="loss"){lossDraft(id,op);return;}
+      if(op.type==="lowStock"){patch(id,{view:"inventory",stockFilter:"",lowOnly:true});say(id,"Showing products at or below their configured minimum stock.");return;}
+      patch(id,{view:op.type,stockFilter:"",lowOnly:false});
+      say(id,op.type==="inventory"?"Opening current stock. Scans search inventory instead of adding to the bill.":op.type==="purchasing"?"Opening the existing purchase planner. Review orders before creating or sending them.":"Opening the existing Telegram settings and message workflow. Choose recipients before sending.");
+      return;
+    }
     const next=parseSakshCommand(text);
     if(next.type==="dashboard"){patch(id,{view:"dashboard"});say(id,"Opening the existing owner dashboard.");return;}
     if(next.type==="billing"){patch(id,{view:"billing"});say(id,"Billing workspace ready. Scan a product or say its exact catalogue name.");return;}
@@ -163,6 +213,12 @@ function SakshWorkspace({active,onCounterState}){
     const text=String(edit.text||"").trim();
     if(!original||!text||text===original.message||text.length>4000)return;
     setThreads(old=>addCorrection(old,id,edit.id,text,crypto.randomUUID()));
+    if(original.kind==="lossDraft"&&original.draftStatus==="ready"){
+      patch(id,t=>({turns:t.turns.map(x=>x.id===original.id?{...x,draftStatus:"superseded"}:x)}));
+      const intent=operationIntent(text);
+      if(intent?.type==="loss")lossDraft(id,intent);else say(id,"Use broken, damaged or missing: quantity x exact product name.");
+      return;
+    }
     if(original.kind==="billDraft"&&original.draftStatus==="ready"){
       patch(id,t=>({turns:t.turns.map(x=>x.id===original.id?{...x,draftStatus:"superseded"}:x)}));
       const rows=parseBillDraft(text);
@@ -256,6 +312,7 @@ function SakshWorkspace({active,onCounterState}){
         <div className="saksh-controls">
           <button type="button" className={thread.view==="billing"?"primary-button":"secondary-button"} onClick={()=>patch(thread.id,{view:"billing"})}>Billing</button>
           <button type="button" className={thread.view==="dashboard"?"primary-button":"secondary-button"} onClick={()=>patch(thread.id,{view:"dashboard"})}>Dashboard</button>
+          {["inventory","purchasing","telegram"].map(view=><button key={view} type="button" className={thread.view===view?"primary-button":"secondary-button"} onClick={()=>patch(thread.id,{view,lowOnly:false,stockFilter:""})}>{({inventory:"Inventory",purchasing:"Purchase planner",telegram:"Telegram"})[view]}</button>)}
           <button type="button" className="secondary-button" disabled={thread.pending||!profile?.shop_id} onClick={()=>smoke(thread.id)}>{thread.pending?"AI working…":"Test AI (synthetic)"}</button>
           <select aria-label="Voice language" value={language} disabled={listening||voiceMode==="checking"} onChange={e=>setLanguage(e.target.value)}>{Object.entries(LANGS).map(([id,name])=><option key={id} value={id}>{name}</option>)}</select>
           <label><input type="checkbox" checked={speechEnabled} onChange={e=>{setSpeechEnabled(e.target.checked);if(!e.target.checked)window.speechSynthesis?.cancel();}}/> Spoken replies</label>
@@ -267,6 +324,10 @@ function SakshWorkspace({active,onCounterState}){
             {t.kind==="billDraft"&&<div className="saksh-controls">
               <small>{({ready:"Draft · catalogue validation on apply",applying:"Checking cart…",applied:"Added to cart",superseded:"Replaced by correction",needs_review:"Interrupted · review the existing cart before creating another draft"})[t.draftStatus]}</small>
               {t.draftStatus==="ready"&&<button type="button" className="primary-button" disabled={Boolean(cartPending.current)||Boolean(thread.edit)} onClick={()=>applyDraft(thread.id,t)}>Review & add to cart</button>}
+            </div>}
+            {t.kind==="lossDraft"&&<div className="saksh-controls">
+              <small>{({ready:"Stock reduction draft · review required",applying:"Submitting…",applied:"Recorded",superseded:"Replaced",needs_review:"Check audit before retrying"})[t.draftStatus]}</small>
+              {t.draftStatus==="ready"&&<button type="button" className="primary-button" disabled={Boolean(lossPending.current)||Boolean(thread.edit)||loadingData||Boolean(dataError)||stockSyncStatus!=="LIVE"} onClick={()=>applyLoss(thread.id,t)}>Review & record stock loss</button>}
             </div>}
             {thread.edit?.id===t.id&&<form className="saksh-edit" onSubmit={e=>{e.preventDefault();correctReply(thread.id,thread.edit);}}>
               <label>Correct Saksh’s reply<textarea value={thread.edit.text} maxLength={4000} rows={4} onChange={e=>patch(thread.id,{edit:{id:t.id,text:e.target.value}})}/></label>
@@ -293,7 +354,15 @@ function SakshWorkspace({active,onCounterState}){
         <small>All conversations share one counter cart. Standby requires on-device recognition; push-to-talk may use the browser cloud service. Microphone stops on mode or tab switches. No automatic payments. To use Groq for a natural-language bill draft, type “AI bill: 2 bottles of exact product name”. Only the submitted text is sent; do not include customer or payment details. Review every draft before adding.</small>
       </section>
     </div>
-    {active&&<div hidden={thread.view!=="billing"}><POS sakshCommand={command} onSakshResult={onCounterResult} onSakshCounterState={onCounterState}/></div>}
+    {active&&<div hidden={thread.view!=="billing"}><POS sakshCommand={command} onSakshResult={onCounterResult} onSakshCounterState={onCounterState} sakshScannerEnabled={["billing","dashboard"].includes(thread.view)}/></div>}
     {active&&thread.view==="dashboard"&&<OwnerCenter/>}
+    {active&&thread.view==="inventory"&&<section className="panel">
+      <h2>Current stock</h2><p>Shop inventory snapshot · {stockSyncStatus}. Scans look up stock, not bills.</p>
+      <input value={thread.stockFilter||""} onChange={e=>patch(thread.id,{stockFilter:e.target.value,lowOnly:false})} placeholder="Filter by product or barcode" aria-label="Inventory search"/>
+      {loadingData||dataError?<p role="status">Inventory loading or unavailable. Do not rely on unverified stock.</p>:<div className="data-table-wrapper"><table className="data-table"><thead><tr><th>Product</th><th>Barcode</th><th>Stock</th><th>Minimum</th></tr></thead><tbody>{products.filter(p=>p.active&&(!thread.lowOnly||getStock(p.id)<=p.minimumStock)&&[p.name,p.barcode,p.sku].some(v=>String(v||"").toLowerCase().includes(String(thread.stockFilter||"").toLowerCase()))).slice(0,100).map(p=><tr key={p.id}><td>{p.name}</td><td>{p.barcode||"—"}</td><td>{Object.hasOwn(inventory,p.id)?getStock(p.id):"Unverified"}</td><td>{p.minimumStock}</td></tr>)}</tbody></table><small>Showing up to 100 matching products. Filter to find more.</small></div>}
+      <p>For stock loss, type “broken: 2 x exact product name”. Supplier arrivals must use Receive Stock in the normal app.</p>
+    </section>}
+    {active&&thread.view==="purchasing"&&<PurchasePlanner/>}
+    {active&&thread.view==="telegram"&&<OwnerTelegram/>}
   </div>;
 }
