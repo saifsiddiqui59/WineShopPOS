@@ -4,6 +4,7 @@ import { useScanner } from "../context/ScannerContext";
 import POS from "./POS";
 import OwnerCenter from "./OwnerCenter";
 import "./saksh.css";
+import {parseBillDraft,formatBillDraft} from "../lib/sakshBillDraft.mjs";
 import {makeThread,patchThread,appendTurn,addCorrection,MAX_THREADS} from "../lib/sakshThreads.mjs";
 
 const DEV = "https://juhcypzoacauzmtzqnwd.supabase.co";
@@ -23,17 +24,19 @@ export function parseSakshCommand(raw) {
   if(/^(?:complete (?:sale|bill)|confirm payment|finish bill|print bill|print receipt|बिल पूरा करो|बिल पूर्ण करा)$/iu.test(text))return {type:"review"};
   return {type:"unknown"};
 }
-export default function Saksh(){
+export default function Saksh({active=true,onCounterState=null}){
   const {session,profile}=useAuth();
   if(String(import.meta.env.VITE_SUPABASE_URL||"").replace(/\/$/,"")!==DEV||profile?.role!=="ADMIN")return null;
-  return <SakshWorkspace key={session?.user?.id+":"+profile?.shop_id}/>;
+  return <SakshWorkspace key={session?.user?.id+":"+profile?.shop_id} active={active} onCounterState={onCounterState}/>;
 }
-function SakshWorkspace(){
+function SakshWorkspace({active,onCounterState}){
   const {session,profile}=useAuth();
   const {lastScan}=useScanner();
   const [threads,setThreads]=useState(()=>[makeThread(crypto.randomUUID(),"Counter")]);
   const [activeId,setActiveId]=useState(()=>threads[0].id);
   const activeRef=useRef(activeId);
+  const visibleRef=useRef(active);
+  visibleRef.current=active;
   const thread=threads.find(t=>t.id===activeId)||threads[0];
   const [command,setCommand]=useState(null);
   const [language,setLanguage]=useState("en-IN");
@@ -52,7 +55,7 @@ function SakshWorkspace(){
   function say(id,message){
     append(id,"Saksh",message);
     const config=voiceSettings.current;
-    if(activeRef.current===id&&config.speechEnabled&&window.speechSynthesis&&!recognition.current){
+    if(visibleRef.current&&activeRef.current===id&&config.speechEnabled&&window.speechSynthesis&&!recognition.current){
       const utterance=new SpeechSynthesisUtterance(message);
       utterance.lang=config.language;
       window.speechSynthesis.cancel();window.speechSynthesis.speak(utterance);
@@ -75,13 +78,33 @@ function SakshWorkspace(){
   useEffect(()=>{
     if(!lastScan?.id||lastScanId.current===lastScan.id)return;
     lastScanId.current=lastScan.id;
-    patch(activeRef.current,{view:"billing"});
+    if(visibleRef.current)patch(activeRef.current,{view:"billing"});
   },[lastScan?.id]);
   useEffect(()=>()=>{recognition.current?.abort();window.speechSynthesis?.cancel();for(const controller of requests.current.values())controller.abort();requests.current.clear();},[]);
+  useEffect(()=>{
+    if(!active){
+      recognition.current?.abort();window.speechSynthesis?.cancel();
+      if(cartPending.current&&command?.draftId){
+        patch(command.threadId,t=>({turns:t.turns.map(x=>x.id===command.draftId?{...x,draftStatus:"needs_review"}:x)}));
+      }
+      cartPending.current=null;setCommand(null);
+    }
+  },[active]);
+  function draftReply(id,rows){
+    append(id,"Saksh",formatBillDraft(rows),{kind:"billDraft",rows,draftStatus:"ready"});
+    patch(id,{view:"billing"});
+  }
   function submit(raw,id=activeRef.current){
+    if(!visibleRef.current)return;
     const text=tidy(raw);if(!text)return;
     patch(id,{draft:""});
     append(id,"You",text);
+    if(/^(?:prepare|draft)\s+(?:a\s+)?bill\s*:/i.test(text)){
+      const rows=parseBillDraft(text);
+      if(rows)draftReply(id,rows);
+      else say(id,"Use quantity x exact product name, separated by semicolons. Example: prepare bill: 2 x Product A; 1 x Product B.");
+      return;
+    }
     const next=parseSakshCommand(text);
     if(next.type==="dashboard"){patch(id,{view:"dashboard"});say(id,"Opening the existing owner dashboard.");return;}
     if(next.type==="billing"){patch(id,{view:"billing"});say(id,"Billing workspace ready. Scan a product or say its exact catalogue name.");return;}
@@ -94,9 +117,18 @@ function SakshWorkspace(){
     }
     say(id,"Full AI business commands are not enabled yet. Try dashboard, billing, search, add one exact product, or cash, UPI or card.");
   }
-  function onCounterResult(message){
+  function applyDraft(id,turn){
+    if(!visibleRef.current||cartPending.current||turn.draftStatus!=="ready")return;
+    const event={type:"draft",rows:turn.rows,id:crypto.randomUUID(),threadId:id,draftId:turn.id};
+    cartPending.current=event.id;
+    patch(id,t=>({view:"billing",turns:t.turns.map(x=>x.id===turn.id?{...x,draftStatus:"applying"}:x)}));
+    setCommand(event);
+  }
+  function onCounterResult(message,ok=false){
     if(!command||cartPending.current!==command.id)return;
-    cartPending.current=null;say(command.threadId,message);
+    cartPending.current=null;
+    if(command.draftId)patch(command.threadId,t=>({turns:t.turns.map(x=>x.id===command.draftId?{...x,draftStatus:ok?"applied":"ready"}:x)}));
+    say(command.threadId,message);setCommand(null);
   }
   function correctReply(id,edit){
     if(!edit)return;
@@ -104,7 +136,14 @@ function SakshWorkspace(){
     const text=String(edit.text||"").trim();
     if(!original||!text||text===original.message||text.length>4000)return;
     setThreads(old=>addCorrection(old,id,edit.id,text,crypto.randomUUID()));
-    say(id,"Correction received. Your corrected text is now a new user message. No stock, payment or previously completed transaction has been changed. Submit a separate explicit command to apply an available operation.");
+    if(original.kind==="billDraft"&&original.draftStatus==="ready"){
+      patch(id,t=>({turns:t.turns.map(x=>x.id===original.id?{...x,draftStatus:"superseded"}:x)}));
+      const rows=parseBillDraft(text);
+      if(rows)draftReply(id,rows);
+      else say(id,"Correction saved. The old draft is superseded. To make a new draft, use quantity x exact product name on each line.");
+      return;
+    }
+    say(id,"Correction received as a new user message. No stock, payment or completed transaction has been changed.");
   }
   function listen(){
     if(recognition.current){recognition.current.stop();return;}
@@ -140,7 +179,7 @@ function SakshWorkspace(){
       <aside className="saksh-conversations no-print" aria-label="Conversations">
         <button type="button" className="primary-button" onClick={newConversation} disabled={threads.length>=MAX_THREADS}>+ New conversation</button>
         <div className="saksh-thread-list">{threads.map(t=><button key={t.id} type="button" className={"saksh-thread"+(t.id===thread.id?" selected":"")} aria-pressed={t.id===thread.id} onClick={()=>select(t.id)}><span>{t.title}</span>{t.pending&&<small role="status">Working…</small>}</button>)}</div>
-        <small>{threads.length}/{MAX_THREADS} conversations · Current visit only</small>
+        <small>{threads.length}/{MAX_THREADS} conversations · Retained during mode switches</small>
       </aside>
       <section className="saksh-console no-print" aria-label="Saksh commands">
         <div className="saksh-controls">
@@ -154,11 +193,15 @@ function SakshWorkspace(){
           {thread.turns.length?thread.turns.map(t=><article className={"saksh-turn "+(t.role==="You"?"saksh-user":"saksh-assistant")} key={t.id}>
             <div className="saksh-turn-label">{t.role}{t.kind==="correction"?" · Corrected reply":""}</div>
             {t.role==="Saksh"?<button type="button" className="saksh-reply-edit" aria-label="Edit Saksh reply" onClick={()=>patch(thread.id,{edit:{id:t.id,text:t.message}})}>{t.message}<small>✎ Click to correct</small></button>:<div className="saksh-turn-text">{t.message}</div>}
+            {t.kind==="billDraft"&&<div className="saksh-controls">
+              <small>{({ready:"Draft · catalogue validation on apply",applying:"Checking cart…",applied:"Added to cart",superseded:"Replaced by correction",needs_review:"Interrupted · review the existing cart before creating another draft"})[t.draftStatus]}</small>
+              {t.draftStatus==="ready"&&<button type="button" className="primary-button" disabled={Boolean(cartPending.current)||Boolean(thread.edit)} onClick={()=>applyDraft(thread.id,t)}>Review & add to cart</button>}
+            </div>}
             {thread.edit?.id===t.id&&<form className="saksh-edit" onSubmit={e=>{e.preventDefault();correctReply(thread.id,thread.edit);}}>
               <label>Correct Saksh’s reply<textarea value={thread.edit.text} maxLength={4000} rows={4} onChange={e=>patch(thread.id,{edit:{id:t.id,text:e.target.value}})}/></label>
               <div className="saksh-controls"><button type="submit" className="primary-button" disabled={!thread.edit.text.trim()||thread.edit.text.trim()===t.message}>OK · Send as my reply</button><button type="button" className="secondary-button" onClick={()=>patch(thread.id,{edit:null})}>Cancel</button></div>
             </form>}
-          </article>):<p>Scan a product or start a separate task. Try “show dashboard”, “search Kingfisher”, or “cash”.</p>}
+          </article>):<p>Scan a product or start a separate task. Try “show dashboard”, “search Kingfisher”, “cash”, or “prepare bill: 2 x Product A; 1 x Product B”.</p>}
           {thread.pending&&<p role="status">Saksh is working on this conversation. You can switch to another.</p>}
         </div>
         <form className="saksh-input" onSubmit={e=>{e.preventDefault();submit(thread.draft,thread.id);}}>
@@ -169,7 +212,7 @@ function SakshWorkspace(){
         <small>All conversations share one counter cart. Push-to-talk preview; browser recognition may use its cloud service. No automatic payments.</small>
       </section>
     </div>
-    <div hidden={thread.view!=="billing"}><POS sakshCommand={command} onSakshResult={onCounterResult}/></div>
-    {thread.view==="dashboard"&&<OwnerCenter/>}
+    {active&&<div hidden={thread.view!=="billing"}><POS sakshCommand={command} onSakshResult={onCounterResult} onSakshCounterState={onCounterState}/></div>}
+    {active&&thread.view==="dashboard"&&<OwnerCenter/>}
   </div>;
 }
