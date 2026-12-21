@@ -5,6 +5,7 @@ import POS from "./POS";
 import OwnerCenter from "./OwnerCenter";
 import "./saksh.css";
 import {parseBillDraft,formatBillDraft} from "../lib/sakshBillDraft.mjs";
+import {voiceFinal} from "../lib/sakshVoice.mjs";
 import {makeThread,patchThread,appendTurn,addCorrection,MAX_THREADS} from "../lib/sakshThreads.mjs";
 
 const DEV = "https://juhcypzoacauzmtzqnwd.supabase.co";
@@ -41,6 +42,11 @@ function SakshWorkspace({active,onCounterState}){
   const [command,setCommand]=useState(null);
   const [language,setLanguage]=useState("en-IN");
   const [listening,setListening]=useState(false);
+  const [voiceMode,setVoiceMode]=useState("off");
+  const [interim,setInterim]=useState("");
+  const [voiceNotice,setVoiceNotice]=useState("");
+  const voiceEpoch=useRef(0);
+  const voiceTimer=useRef(null);
   const [speechEnabled,setSpeechEnabled]=useState(false);
   const [connection,setConnection]=useState("Checking backend…");
   const recognition=useRef(null);
@@ -61,7 +67,7 @@ function SakshWorkspace({active,onCounterState}){
       window.speechSynthesis.cancel();window.speechSynthesis.speak(utterance);
     }
   }
-  function select(id){activeRef.current=id;setActiveId(id);window.speechSynthesis?.cancel();}
+  function select(id){if(id!==activeRef.current)stopVoice();activeRef.current=id;setActiveId(id);window.speechSynthesis?.cancel();}
   function newConversation(){
     if(threads.length>=MAX_THREADS)return;
     const next=makeThread(crypto.randomUUID());
@@ -80,10 +86,14 @@ function SakshWorkspace({active,onCounterState}){
     lastScanId.current=lastScan.id;
     if(visibleRef.current)patch(activeRef.current,{view:"billing"});
   },[lastScan?.id]);
-  useEffect(()=>()=>{recognition.current?.abort();window.speechSynthesis?.cancel();for(const controller of requests.current.values())controller.abort();requests.current.clear();},[]);
+  useEffect(()=>{
+    function onVisibility(){if(document.hidden)stopVoice();}
+    document.addEventListener("visibilitychange",onVisibility);
+    return()=>{document.removeEventListener("visibilitychange",onVisibility);voiceEpoch.current++;clearTimeout(voiceTimer.current);recognition.current?.abort();recognition.current=null;window.speechSynthesis?.cancel();for(const controller of requests.current.values())controller.abort();requests.current.clear();};
+  },[]);
   useEffect(()=>{
     if(!active){
-      recognition.current?.abort();window.speechSynthesis?.cancel();
+      stopVoice();window.speechSynthesis?.cancel();
       if(cartPending.current&&command?.draftId){
         patch(command.threadId,t=>({turns:t.turns.map(x=>x.id===command.draftId?{...x,draftStatus:"needs_review"}:x)}));
       }
@@ -145,19 +155,63 @@ function SakshWorkspace({active,onCounterState}){
     }
     say(id,"Correction received as a new user message. No stock, payment or completed transaction has been changed.");
   }
-  function listen(){
-    if(recognition.current){recognition.current.stop();return;}
+  function stopVoice(){
+    voiceEpoch.current++;
+    clearTimeout(voiceTimer.current);
+    voiceTimer.current=null;
+    const r=recognition.current;recognition.current=null;
+    try{r?.abort();}catch{}
+    setListening(false);setVoiceMode("off");setInterim("");
+  }
+  async function startVoice(wake=false){
+    if(recognition.current||voiceMode==="checking"){stopVoice();return;}
     const Speech=window.SpeechRecognition||window.webkitSpeechRecognition;
     const origin=activeRef.current;
-    if(!Speech){say(origin,"Speech recognition is unavailable in this browser. Use text commands.");return;}
+    if(!Speech){setVoiceNotice("Speech recognition is unavailable in this browser. Use text commands.");return;}
+    const epoch=++voiceEpoch.current;
+    const r=new Speech();
+    let state=wake?"standby":"push",finished=false;
+    setVoiceNotice("");setInterim("");
+    if(wake){
+      // No cloud fallback for standby microphone. Require browser on-device recognition.
+      if(!("processLocally" in r)||typeof Speech.available!=="function"){
+        setVoiceNotice("On-device wake listening is not supported by this browser. Push-to-talk remains available.");return;
+      }
+      setVoiceMode("checking");
+      try{
+        const available=await Speech.available({langs:[language],processLocally:true});
+        if(epoch!==voiceEpoch.current||!visibleRef.current||document.hidden)return;
+        if(available!=="available"){setVoiceMode("off");setVoiceNotice("The on-device language pack is not available ("+available+"). Use push-to-talk or install the pack using your browser settings.");return;}
+        r.processLocally=true;
+      }catch{if(epoch===voiceEpoch.current){setVoiceMode("off");setVoiceNotice("Could not verify on-device recognition. Standby microphone not started.");}return;}
+    }
+    if(epoch!==voiceEpoch.current||!visibleRef.current||document.hidden)return;
     window.speechSynthesis?.cancel();
-    const r=new Speech();recognition.current=r;
-    r.lang=language;r.continuous=false;r.interimResults=false;r.maxAlternatives=1;
-    r.onstart=()=>setListening(true);
-    r.onresult=e=>{const text=e.results?.[0]?.[0]?.transcript;if(text)submit(text,origin);};
-    r.onerror=e=>{if(e.error!=="aborted")say(origin,"Speech recognition unavailable: "+e.error);};
-    r.onend=()=>{if(recognition.current===r)recognition.current=null;setListening(false);};
-    try{r.start();}catch{recognition.current=null;setListening(false);say(origin,"Could not start microphone.");}
+    recognition.current=r;
+    r.lang=language;r.continuous=wake;r.interimResults=true;r.maxAlternatives=1;
+    const valid=()=>recognition.current===r&&epoch===voiceEpoch.current&&visibleRef.current&&!document.hidden&&activeRef.current===origin;
+    const timeout=(ms)=>{clearTimeout(voiceTimer.current);voiceTimer.current=setTimeout(()=>{if(valid()){stopVoice();setVoiceNotice("Voice session ended. Enable listening again when ready.");}},ms);};
+    r.onstart=()=>{if(!valid())return;setListening(true);setVoiceMode(state);timeout(wake?600000:30000);};
+    r.onresult=e=>{
+      if(!valid()||finished)return;
+      let partial="";
+      for(let i=e.resultIndex;i<e.results.length;i++){
+        const result=e.results[i],text=result[0]?.transcript||"";
+        if(!result.isFinal){if(state!=="standby")partial+=text;continue;}
+        const next=voiceFinal(state,text);state=next.state;
+        if(state==="awake"){setVoiceMode("awake");setVoiceNotice("I am listening. Say your command.");timeout(20000);}
+        if(state==="review"&&next.command){
+          finished=true;
+          patch(origin,{voiceDraft:next.command});
+          setVoiceNotice("Voice captured. Check the transcription and send it when ready.");
+          stopVoice();return;
+        }
+      }
+      setInterim(partial.slice(0,500));
+    };
+    r.onerror=e=>{if(valid()){stopVoice();if(e.error!=="aborted")setVoiceNotice("Speech recognition stopped: "+e.error);}};
+    r.onend=()=>{if(recognition.current===r){stopVoice();if(!finished)setVoiceNotice("Listening ended. Enable again to continue.");}};
+    try{r.start();}catch{stopVoice();setVoiceNotice("Could not start microphone.");}
   }
   async function smoke(id){
     if(requests.current.has(id)||!session?.access_token||!profile?.shop_id)return;
@@ -186,7 +240,7 @@ function SakshWorkspace({active,onCounterState}){
           <button type="button" className={thread.view==="billing"?"primary-button":"secondary-button"} onClick={()=>patch(thread.id,{view:"billing"})}>Billing</button>
           <button type="button" className={thread.view==="dashboard"?"primary-button":"secondary-button"} onClick={()=>patch(thread.id,{view:"dashboard"})}>Dashboard</button>
           <button type="button" className="secondary-button" disabled={thread.pending||!profile?.shop_id} onClick={()=>smoke(thread.id)}>{thread.pending?"Testing Groq…":"Test AI (synthetic)"}</button>
-          <select aria-label="Voice language" value={language} disabled={listening} onChange={e=>setLanguage(e.target.value)}>{Object.entries(LANGS).map(([id,name])=><option key={id} value={id}>{name}</option>)}</select>
+          <select aria-label="Voice language" value={language} disabled={listening||voiceMode==="checking"} onChange={e=>setLanguage(e.target.value)}>{Object.entries(LANGS).map(([id,name])=><option key={id} value={id}>{name}</option>)}</select>
           <label><input type="checkbox" checked={speechEnabled} onChange={e=>{setSpeechEnabled(e.target.checked);if(!e.target.checked)window.speechSynthesis?.cancel();}}/> Spoken replies</label>
         </div>
         <div className="saksh-log" role="log" aria-live="polite">
@@ -207,9 +261,19 @@ function SakshWorkspace({active,onCounterState}){
         <form className="saksh-input" onSubmit={e=>{e.preventDefault();submit(thread.draft,thread.id);}}>
           <input value={thread.draft} onChange={e=>patch(thread.id,{draft:e.target.value})} maxLength={500} aria-label="Saksh command" placeholder="Type a command…"/>
           <button type="submit" className="primary-button" disabled={!thread.draft.trim()}>Send</button>
-          <button type="button" className="secondary-button" disabled={!supported} onClick={listen}>{listening?"Stop listening":"🎙 Speak"}</button>
+          <button type="button" className="secondary-button" disabled={!supported} onClick={()=>startVoice(false)}>{listening||voiceMode==="checking"?"Stop listening":"🎙 Speak"}</button>
         </form>
-        <small>All conversations share one counter cart. Push-to-talk preview; browser recognition may use its cloud service. No automatic payments.</small>
+        <div className="saksh-controls">
+          <button type="button" className="secondary-button" disabled={!supported} onClick={()=>startVoice(true)}>{voiceMode!=="off"?"Stop microphone":"Enable Hey Saksh (on-device preview)"}</button>
+          <span role="status">{({off:"Microphone off",checking:"Checking local language support…",standby:"Standby · waiting for Hey Saksh",awake:"Listening for command",push:"Listening"})[voiceMode]}</span>
+        </div>
+        {voiceNotice&&<small role="status">{voiceNotice}</small>}
+        {interim&&<div aria-live="off" className="saksh-turn">Live transcript: {interim}</div>}
+        {typeof thread.voiceDraft==="string"&&<div className="saksh-edit">
+          <label>Review voice transcript<textarea rows={2} value={thread.voiceDraft} maxLength={500} onChange={e=>patch(thread.id,{voiceDraft:e.target.value})}/></label>
+          <div className="saksh-controls"><button type="button" className="primary-button" disabled={!thread.voiceDraft.trim()} onClick={()=>{const text=thread.voiceDraft;patch(thread.id,{voiceDraft:null});submit(text,thread.id);}}>Send voice command</button><button type="button" className="secondary-button" onClick={()=>patch(thread.id,{voiceDraft:null})}>Discard</button></div>
+        </div>}
+        <small>All conversations share one counter cart. Standby requires on-device recognition; push-to-talk may use the browser cloud service. Microphone stops on mode or tab switches. No automatic payments.</small>
       </section>
     </div>
     {active&&<div hidden={thread.view!=="billing"}><POS sakshCommand={command} onSakshResult={onCounterResult} onSakshCounterState={onCounterState}/></div>}
