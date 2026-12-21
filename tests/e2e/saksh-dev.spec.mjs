@@ -60,6 +60,7 @@ async function setup(page){
  });
  await page.goto(WEB+'/#/saksh');
  await expect(page.getByRole('heading',{name:'SAKSH',exact:true})).toBeVisible({timeout:20000});
+ await expect(page.locator('.saksh-input')).toHaveAttribute('data-purchase-recovery-ready','yes');
  return {mutations,errors,aiRequests};
 }
 async function send(page,value){await page.getByLabel('Saksh command',{exact:true}).fill(value);await page.locator('.saksh-input').getByRole('button',{name:'Send',exact:true}).click();}

@@ -72,6 +72,7 @@ export function receivingPayload(d,products,suppliers){
 export function normalizePurchaseVoice(raw){
  let s=String(raw||"").normalize("NFC").trim().replace(/[०-९]/gu,d=>String(d.charCodeAt(0)-0x0966));
  const numbers={"एक":"one","दो":"two","दोन":"two","तीन":"three","चार":"four","पांच":"five","पाँच":"five","पाच":"five","छह":"six","सहा":"six","सात":"seven","आठ":"eight","नौ":"nine","नऊ":"nine","दस":"ten","दहा":"ten","बारह":"twelve","बारा":"twelve","बीस":"twenty","वीस":"twenty","पचास":"fifty","पन्नास":"fifty"};
+ s=s.replace(/\s+(?:कर दो|करो|करा|करून द्या|ठेवा)$/u,"");
  s=s.replace(/(^|[\s,;])([^\s,;]+)(?=$|[\s,;])/gu,(all,space,word)=>space+(numbers[word]||word));
  s=s.replace(/^(?:नहीं|नही|नाही|नको)[,\s]+/u,"no, ").replace(/\s+(?:कर दो|करो|करा|करून द्या|ठेवा)$/u,"").replace(/(?:केस|पेटी|पेट्या|केसेस)(?=$|[\s,;])/gu,"cases").replace(/^(no, )([^\s]+) cases$/iu,"$1make it $2 cases");
  const m=s.match(/^(.+?)\s+(\d+|one|two|three|four|five|six|seven|eight|nine|ten|twelve|twenty|fifty)\s+cases$/iu);if(m&&!/^(?:add|next|no|make it|row|line|set|cases)\b/i.test(m[1]))s="add "+m[2]+" cases of "+m[1];
