@@ -41,3 +41,26 @@ export function voiceHelpQuery(value){
 export function canMonitorInterruption({enabled,visible,expired,speaking,recognizing,checking,localAvailable,blocked}){
   return Boolean(enabled&&visible&&!expired&&speaking&&!recognizing&&!checking&&localAvailable&&!blocked);
 }
+
+// Language hint from recognized text, not a multilingual acoustic recognizer.
+// Hindi and Marathi share Devanagari; retain the chosen language when ambiguous.
+export function detectVoiceLanguage(text,fallback="en-IN"){
+ const s=String(text||"");
+ if(!/\p{Script=Devanagari}/u.test(s))return /[a-z]/i.test(s)?"en-IN":fallback;
+ if(/(?:मला|आहे|आहेत|दाखवा|सांगा|करा|कसे|किती|नाही|थांबा|पाहिजे)/u.test(s))return "mr-IN";
+ if(/(?:मुझे|दिखाओ|बताओ|कैसे|कितना|कितने|नहीं|रुको|चाहिए|है|हैं)/u.test(s))return "hi-IN";
+ return fallback==="mr-IN"?"mr-IN":"hi-IN";
+}
+export function isBareVoiceStop(value){
+ return /^(?:stop|stop speaking|stop talking|रुको|रुक जाओ|थांब|थांबा)[।.!?]*$/iu.test(String(value||"").trim());
+}
+export const enhancedAudioConstraints={audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true,channelCount:1},video:false};
+export function releaseAudioStream(stream){for(const track of stream?.getTracks?.()||[])track.stop();}
+export async function prepareRecognitionAudio(mediaDevices,valid){
+ if(!mediaDevices?.getUserMedia)throw Error("Enhanced microphone unavailable");
+ const stream=await mediaDevices.getUserMedia(enhancedAudioConstraints);
+ if(!valid()){releaseAudioStream(stream);return null;}
+ const track=stream.getAudioTracks()[0];
+ if(!track||track.readyState!=="live"){releaseAudioStream(stream);throw Error("No live microphone track");}
+ return {stream,track};
+}
