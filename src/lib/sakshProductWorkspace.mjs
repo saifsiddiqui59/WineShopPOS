@@ -59,7 +59,7 @@ export function applyProductText(d,raw,categories,makeId){
  if(select){const r=d.rows[Number(select[1])-1];return r?{...d,selected:r.id,notice:"Editing row "+select[1]+"."}:flagProductInstruction(d,"That row does not exist.");}
  // Strict field grammar: all segments must validate before changing a row.
  // Do not treat 'initial stock' as a catalogue field.
- const parts=text.split(/\s*;\s*|\s*,\s*(?=(?:row \d+\s+)?(?:name|product name|brand|category|subcategory|barcode|size|abv|alcohol percentage|purchase price|mrp|selling price|price|minimum stock|units per case|pack size)\s*(?:is\b|:|=))/i);
+ const parts=text.replace(/^(?:no|actually)[, ]+/i,"").replace(/^(row|line)\s+(\d+)\s*,\s*/i,"$1 $2 ").split(/\s*;\s*|\s*,\s*(?=(?:row \d+\s+)?(?:name|product name|brand|category|subcategory|barcode|size|abv|alcohol percentage|purchase price|mrp|selling price|price|minimum stock|units per case|pack size)\s*(?:is\b|:|=))/i);
  let rows=d.rows.map(r=>({...r})),selected=d.selected;
  for(const part of parts){
   const newMatch=part.match(/^(?:add|new|create)\s+(?:a\s+)?product\s*:\s*(.+)$/i);

@@ -8,6 +8,7 @@ test('add products opens sheet, voice fields and corrections are draft-only',()=
  d=applyProductText(d,'add product: Synthetic Example; size: 650; category: Beer; purchase price: 100; MRP: 150; selling price: 140',categories,id);
  assert.equal(d.rows.length,1);assert.equal(d.rows[0].productName,'Synthetic Example');assert.equal(d.rows[0].categoryId,'beer');assert.deepEqual(productDraftIssues(d,[],categories),[]);
  d=applyProductText(d,'no, selling price is 145',categories,id);assert.equal(d.rows[0].sellingPrice,'145');
+ d=applyProductText(d,'row 1, price is 146',categories,id);assert.equal(d.rows[0].sellingPrice,'146');
  const rows=d.rows;d=applyProductText(d,'size: 500; opening stock: 30',categories,id);assert.deepEqual(d.rows,rows);assert.equal(d.unresolved,true);
  d=acknowledgeProductInstruction(d);assert.ok(productDraftIssues(d,[{name:'Synthetic Example',sizeMl:650}],categories).some(x=>x.includes('existing')));
 });
