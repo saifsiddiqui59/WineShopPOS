@@ -1,7 +1,7 @@
 // In-memory, shop-scoped conversation state. Never store chat or credentials in localStorage.
 export const MAX_THREADS=12;
 export const MAX_TURNS=60;
-export const makeThread=(id,title="New conversation")=>({id,title,turns:[],draft:"",view:"home",pending:false,edit:null});
+export const makeThread=(id,title="New conversation")=>({id,title,turns:[],context:[],reportTopic:null,draft:"",view:"home",pending:false,edit:null});
 export function patchThread(threads,id,patch){
   return threads.map(t=>t.id===id?{...t,...(typeof patch==="function"?patch(t):patch)}:t);
 }

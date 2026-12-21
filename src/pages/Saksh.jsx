@@ -32,6 +32,7 @@ import {canContinueVoice} from "../lib/sakshCounterVision.mjs";
 const LocalCounterVision=lazyPage(()=>import("../components/vision/SakshCounterVision"));
 const ProductPhotos=lazyPage(()=>import("./VisionProductPhotos"));
 import {makeThread,patchThread,appendTurn,addCorrection,MAX_THREADS} from "../lib/sakshThreads.mjs";
+import {requestContext,addContextExchange,cleanContext,safeReportTopic,followupReport,validContextId} from "../../supabase/functions/saksh-dev/context.mjs";
 
 const EXTRA_COMPONENTS={
  "products":lazyPage(()=>import("./Products")),"receive stock":lazyPage(()=>import("./Purchases")),
@@ -75,7 +76,11 @@ function SakshWorkspace({active,onCounterState}){
   const [initialArchive]=useState(()=>{try{return loadHistory(window.localStorage,archiveKey);}catch{return null;}});
   const [retainHistory,setRetainHistory]=useState(Boolean(initialArchive));
   const [historyNotice,setHistoryNotice]=useState("");
-  const [threads,setThreads]=useState(()=>initialArchive?.threads||[makeThread(crypto.randomUUID(),"Counter")]);
+  const [workspaceSessionId]=useState(()=>crypto.randomUUID());
+  const [threads,setThreads]=useState(()=>initialArchive?.threads?.map(t=>validContextId(t.id)?t:{...t,id:crypto.randomUUID()})||[makeThread(crypto.randomUUID(),"Counter")]);
+  const threadsRef=useRef(threads);threadsRef.current=threads;
+  function aiContext(id,mode){return requestContext(workspaceSessionId,id,threadsRef.current.find(t=>t.id===id)?.context,mode);}
+  function rememberExchange(id,mode,question,answer){patch(id,t=>({context:addContextExchange(t.context,mode,question,answer)}));}
   const [activeId,setActiveId]=useState(()=>initialArchive?.activeId||threads[0].id);
   useEffect(()=>{
     if(!retainHistory)return;
@@ -204,9 +209,11 @@ function SakshWorkspace({active,onCounterState}){
     interruptSpeech(id);streams.current.get(id)?.controller.abort();
   }
   function select(id){if(id!==activeRef.current){stopVoice();setVisionOpen(false);setMenu(null);}activeRef.current=id;setActiveId(id);window.speechSynthesis?.cancel();}
-  function newConversation(){
+  function newConversation(withContext=false){
     if(threads.length>=MAX_THREADS)return;
+    const origin=threadsRef.current.find(t=>t.id===activeRef.current);
     const next=makeThread(crypto.randomUUID());
+    if(withContext===true&&origin){next.context=cleanContext(origin.context);next.reportTopic=safeReportTopic(origin.reportTopic);}
     setThreads(old=>old.length<MAX_THREADS?[...old,next]:old);
     select(next.id);
   }
@@ -246,12 +253,13 @@ function SakshWorkspace({active,onCounterState}){
     if(requests.current.size>=2){say(id,"Two AI requests are active. Local billing remains available.");return;}
     const controller=new AbortController();requests.current.set(id,controller);patch(id,{pending:true});
     try{
-      const r=await fetch(DEV+"/functions/v1/saksh-dev",{method:"POST",signal:controller.signal,headers:{"Content-Type":"application/json",Authorization:"Bearer "+session.access_token},body:JSON.stringify({mode:"draft",message:text.slice(0,2000),selected_shop_id:profile.shop_id,scope:"SHOP",history:[]})});
+      const r=await fetch(DEV+"/functions/v1/saksh-dev",{method:"POST",signal:controller.signal,headers:{"Content-Type":"application/json",Authorization:"Bearer "+session.access_token},body:JSON.stringify({mode:"draft",message:text.slice(0,2000),selected_shop_id:profile.shop_id,scope:"SHOP",...aiContext(id,"draft")})});
       const data=await r.json();if(!r.ok)throw Error(data.error||"AI draft unavailable");
       if(controller.signal.aborted)return;
-      if(data.kind==="clarify"){say(id,data.question);return;}
+      if(data.kind==="clarify"){rememberExchange(id,"draft",text,data.question);say(id,data.question);return;}
       const rows=data.kind==="draft"&&Array.isArray(data.rows)?parseBillDraft(formatBillDraft(data.rows)):null;
       if(!rows)throw Error("Invalid AI draft");
+      rememberExchange(id,"draft",text,formatBillDraft(rows));
       draftReply(id,rows);
     }catch(e){if(!controller.signal.aborted)say(id,"AI draft failed: "+e.message+". You can use prepare bill: 2 x exact product name.");}
     finally{if(requests.current.get(id)===controller)requests.current.delete(id);if(!controller.signal.aborted)patch(id,{pending:false});}
@@ -356,7 +364,7 @@ function SakshWorkspace({active,onCounterState}){
       const lines=keys.filter(k=>data[k]!==null&&data[k]!==undefined&&Number.isFinite(Number(data[k]))).map(k=>names[k]+": "+money.format(Number(data[k])));
       if(lines.length!==keys.length)throw Error("Incomplete report");
       say(id,from+" to "+to+"\n"+lines.join("\n")+"\nSource: existing shop financial summary. No AI calculation.");
-      patch(id,{view:"profit"});
+      patch(id,{view:"profit",reportTopic:safeReportTopic(intent)});
     }catch{if(!controller.signal.aborted)say(id,"Unable to verify the financial report. Open the existing profit screen.");}
     finally{if(requests.current.get(id)===controller)requests.current.delete(id);if(!controller.signal.aborted)patch(id,{pending:false});}
   }
@@ -370,13 +378,14 @@ function SakshWorkspace({active,onCounterState}){
     if(requests.current.has(id)||requests.current.size>=2||!session?.access_token||!profile?.shop_id){say(id,"AI request already running or sign-in required.");return;}
     const controller=new AbortController();requests.current.set(id,controller);patch(id,{pending:true});
     try{
-      const r=await fetch(DEV+"/functions/v1/saksh-dev",{method:"POST",signal:controller.signal,headers:{"Content-Type":"application/json",Authorization:"Bearer "+session.access_token},body:JSON.stringify({mode:"intent",message:text.slice(0,1500),selected_shop_id:profile.shop_id,scope:"SHOP",history:[]})});
+      const r=await fetch(DEV+"/functions/v1/saksh-dev",{method:"POST",signal:controller.signal,headers:{"Content-Type":"application/json",Authorization:"Bearer "+session.access_token},body:JSON.stringify({mode:"intent",message:text.slice(0,1500),selected_shop_id:profile.shop_id,scope:"SHOP",...aiContext(id,"intent")})});
       const data=await r.json();if(controller.signal.aborted)return;
       if(!r.ok)throw Error(data.error||"AI unavailable");
-      if(data.kind==="clarify"){say(id,data.question);return;}
+      if(data.kind==="clarify"){rememberExchange(id,"intent",text,data.question);say(id,data.question);return;}
       if(data.kind!=="command")throw Error("Invalid command");
       const approved=approvedIntentCommand(data.command);
       if(!approved)throw Error("Unsupported AI command");
+      rememberExchange(id,"intent",text,approved);
       if(automatic&&visibleRef.current&&activeRef.current===id&&isAutomaticReadOnly(approved)){
         if(requests.current.get(id)===controller)requests.current.delete(id);
         patch(id,{pending:false});
@@ -404,7 +413,7 @@ function SakshWorkspace({active,onCounterState}){
       if(!stream.muted)for(const phrase of next.phrases)speak(id,phrase,()=>{if(firstSpeechMs===null&&!stream.muted&&activeRef.current===id){firstSpeechMs=Math.round(performance.now()-started);update({firstSpeechMs});}});
     };
     try{
-      const r=await fetch(DEV+"/functions/v1/saksh-dev",{method:"POST",signal:controller.signal,headers:{"Content-Type":"application/json",Authorization:"Bearer "+session.access_token},body:JSON.stringify({mode:general?"voice_chat":"voice_help",message:question.slice(0,500),language:audioPreferences.current.autoReplyLanguage?detectVoiceLanguage(question,voiceSettings.current.language):voiceSettings.current.language,selected_shop_id:profile.shop_id,scope:"SHOP",history:[]})});
+      const r=await fetch(DEV+"/functions/v1/saksh-dev",{method:"POST",signal:controller.signal,headers:{"Content-Type":"application/json",Authorization:"Bearer "+session.access_token},body:JSON.stringify({mode:general?"voice_chat":"voice_help",message:question.slice(0,500),language:audioPreferences.current.autoReplyLanguage?detectVoiceLanguage(question,voiceSettings.current.language):voiceSettings.current.language,selected_shop_id:profile.shop_id,scope:"SHOP",...aiContext(id,general?"voice_chat":"voice_help")})});
       if(!r.ok||!r.headers.get("Content-Type")?.includes("application/x-ndjson"))throw Error("Streaming help unavailable");
       for await(const line of readLines(r.body)){
         if(controller.signal.aborted)throw Error("Cancelled");
@@ -419,6 +428,7 @@ function SakshWorkspace({active,onCounterState}){
         }else if(event.type==="error")throw Error("Stream interrupted");
       }
       if(!completed)throw Error("Incomplete stream");
+      if(general)rememberExchange(id,"voice_chat",question,answer);
     }catch{
       stream.muted=true;if(activeRef.current===id)window.speechSynthesis?.cancel();
       update({message:answer||"Voice help unavailable.",streamState:controller.signal.aborted?"cancelled":"failed"});
@@ -464,7 +474,7 @@ function SakshWorkspace({active,onCounterState}){
     if(purchase){const rows=parsePurchaseDraft(purchase[1]);if(rows)purchaseReply(id,rows);else say(id,"Use case quantity x exact product name, separated by semicolons.");return;}
     const finance=parseFinanceDraft(text,indiaDateKey());
     if(finance){financeReply(id,finance);return;}
-    const reportCommand=reportIntent(text);
+    const reportCommand=reportIntent(text)||followupReport(original,threadsRef.current.find(t=>t.id===id)?.reportTopic);
     if(reportCommand){void report(id,reportCommand);return;}
     const adminView=[
       [/^(?:show |open )?(?:staff|employees|staff performance|employee performance)$/iu,"staff","Opening the existing staff performance screen."],
@@ -705,7 +715,7 @@ function SakshWorkspace({active,onCounterState}){
     patch(id,{pending:true});
     append(id,"You","Run synthetic Groq connectivity test");
     try{
-      const res=await fetch(DEV+"/functions/v1/saksh-dev",{method:"POST",signal:controller.signal,headers:{"Content-Type":"application/json",Authorization:"Bearer "+session.access_token},body:JSON.stringify({mode:"smoke",selected_shop_id:profile.shop_id})});
+      const res=await fetch(DEV+"/functions/v1/saksh-dev",{method:"POST",signal:controller.signal,headers:{"Content-Type":"application/json",Authorization:"Bearer "+session.access_token},body:JSON.stringify({mode:"smoke",selected_shop_id:profile.shop_id,...aiContext(id,"smoke")})});
       const result=await res.json();
       if(!res.ok)throw Error(result.error||"Synthetic test failed");
       if(!controller.signal.aborted)say(id,"Synthetic AI test: "+result.answer);
@@ -715,7 +725,8 @@ function SakshWorkspace({active,onCounterState}){
   return <div className={"saksh-workspace"+(sidebarOpen?"":" saksh-sidebar-collapsed")+(home?" saksh-chat-only":" saksh-task-open")}>
     <aside className="saksh-conversations no-print" aria-label="Conversations">
       <div className="saksh-brand"><h1>SAKSH</h1><button type="button" className="saksh-icon" title="Collapse sidebar" aria-label="Collapse sidebar" onClick={()=>setSidebarOpen(false)}><PanelLeftClose size={18}/></button></div>
-      <button type="button" className="saksh-new-chat" onClick={newConversation} disabled={threads.length>=MAX_THREADS}><SquarePen size={17}/><span>+ New conversation</span></button>
+      <button type="button" className="saksh-new-chat" onClick={()=>newConversation(false)} disabled={threads.length>=MAX_THREADS}><SquarePen size={17}/><span>+ New conversation</span></button>
+      {(thread.context?.length>0||thread.reportTopic)&&<button type="button" className="saksh-new-chat" disabled={threads.length>=MAX_THREADS||thread.pending} onClick={()=>newConversation(true)} title="Copy safe topic context only; no cart or executable drafts"><Plus size={16}/><span>Continue with context</span></button>}
       <div className="saksh-thread-list">{threads.map(t=><button key={t.id} type="button" className={"saksh-thread"+(t.id===thread.id?" selected":"")} aria-pressed={t.id===thread.id} onClick={()=>select(t.id)}><span>{t.title}</span>{t.pending&&<span className="saksh-working-dot" aria-label="Working"/>}</button>)}</div>
     </aside>
     <main className="saksh-main">
@@ -748,7 +759,7 @@ function SakshWorkspace({active,onCounterState}){
             <button type="button" className="secondary-button" onClick={()=>{if(window.confirm("Delete saved device history and stop saving? Current conversation messages stay open.")){setRetainHistory(false);clearHistory(window.localStorage,archiveKey);setHistoryNotice("Saved device history removed.");}}}>Clear saved history</button>
             {historyNotice&&<small role="status">{historyNotice}</small>}
             <button type="button" className="secondary-button" disabled={thread.pending||!profile?.shop_id} onClick={()=>{setMenu(null);void smoke(thread.id);}}>Test AI (synthetic)</button>
-            <details><summary>Commands and privacy</summary><p>All conversations share one counter cart. Exact read-only commands can run hands-free during a local voice session. Optional hands-free app help uses configured AI quota and static documentation only. Other voice commands require review. Optional spoken interruption monitors the microphone locally while audio plays; speaker echo can cause recognition errors. Standby is on-device; push-to-talk may use the browser cloud service. Ordinary submitted requests use local handling first, then configured AI if needed. Read-only results may open views; transaction drafts require review. Use “AI bill: 2 bottles of exact product name” for a billing draft. For streaming spoken app guidance try “AI help: how to receive stock”. For general non-shop conversation try “AI chat: explain barcodes”. General chat sends your submitted text to a configured provider; never include shop records or sensitive details. Automatic reply language is a text-based hint; recognition still uses the selected language pack. Enhanced microphone requests browser audio processing and may be unsupported. Only matching static help documentation goes to the provider; no shop records or raw help question. Other submitted AI text goes to a configured provider; omit customer, payroll, credential and payment details. Local examples: “prepare bill: 2 x Product A”, “show inventory”, “expense: Rent | 1000 | CASH | December rent”.</p></details>
+            <details><summary>Commands and privacy</summary><p>All conversations share one counter cart. Each chat has its own ID and limited prior AI context. New conversations start fresh; Continue with context copies only safe context from the current chat. The session ID is separate from your login credential. If history is enabled, the conversation ID and safe context are retained on this device. Local financial results are not sent as AI history. Exact read-only commands can run hands-free during a local voice session. Optional hands-free app help uses configured AI quota and static documentation only. Other voice commands require review. Optional spoken interruption monitors the microphone locally while audio plays; speaker echo can cause recognition errors. Standby is on-device; push-to-talk may use the browser cloud service. Ordinary submitted requests use local handling first, then configured AI if needed. Read-only results may open views; transaction drafts require review. Use “AI bill: 2 bottles of exact product name” for a billing draft. For streaming spoken app guidance try “AI help: how to receive stock”. For general non-shop conversation try “AI chat: explain barcodes”. General chat sends your submitted text to a configured provider; never include shop records or sensitive details. Automatic reply language is a text-based hint; recognition still uses the selected language pack. Enhanced microphone requests browser audio processing and may be unsupported. Only matching static help documentation goes to the provider; no shop records or raw help question. Other submitted AI text goes to a configured provider; omit customer, payroll, credential and payment details. Local examples: “prepare bill: 2 x Product A”, “show inventory”, “expense: Rent | 1000 | CASH | December rent”.</p></details>
           </div>}
         </div>
       </div>

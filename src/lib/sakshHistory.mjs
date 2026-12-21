@@ -1,3 +1,4 @@
+import {cleanContext,safeReportTopic,validContextId} from "../../supabase/functions/saksh-dev/context.mjs";
 // Optional device-local history, scoped to the authenticated user and shop.
 // A restored transcript is display-only: no pending operation, draft, action ID,
 // token, recipient list or stock/payment mutation is persisted.
@@ -14,6 +15,7 @@ function clean(threads){
     turns:(Array.isArray(t.turns)?t.turns:[]).slice(-60).filter(x=>x.role==="You"||x.role==="Saksh").map(x=>({
       id:String(x.id).slice(0,80),role:x.role,message:String(x.message||"").slice(0,4000),kind:"archived"
     })),
+    context:cleanContext(t.context),reportTopic:safeReportTopic(t.reportTopic),
     draft:"",view:"home",pending:false,edit:null
   }));
 }
