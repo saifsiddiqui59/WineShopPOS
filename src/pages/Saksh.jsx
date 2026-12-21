@@ -51,7 +51,7 @@ const EXTRA_COMPONENTS={
  "stock health":lazyPage(()=>import("./InventoryIntelligence")),"excise register":lazyPage(()=>import("./ExciseRegister")),
  "saved invoices":lazyPage(()=>import("./InvoiceInbox")),"users":lazyPage(()=>import("./Users")),"audit history":lazyPage(()=>import("./Audit"))
 };
-const WORKSPACES={purchaseSheet:"New purchase",billing:"Billing",dashboard:"Dashboard",inventory:"Inventory",purchasing:"Purchase planner",telegram:"Telegram",staff:"Staff",payroll:"Payroll",expenses:"Expenses",profit:"Profit",cameras:"Cameras",cameraSetup:"Camera setup",productPhotos:"Product photos",...EXTRA_VIEWS};
+const WORKSPACES={purchaseSheet:"New purchase",purchaseReview:"Purchase review",billing:"Billing",dashboard:"Dashboard",inventory:"Inventory",purchasing:"Purchase planner",telegram:"Telegram",staff:"Staff",payroll:"Payroll",expenses:"Expenses",profit:"Profit",cameras:"Cameras",cameraSetup:"Camera setup",productPhotos:"Product photos",...EXTRA_VIEWS};
 const DEV = "https://juhcypzoacauzmtzqnwd.supabase.co";
 const LANGS = {"en-IN":"English","hi-IN":"हिन्दी","mr-IN":"मराठी"};
 const tidy = value => String(value||"").trim().replace(/[।.!?]+$/u,"").trim();
@@ -223,7 +223,7 @@ function SakshWorkspace({active,onCounterState}){
   const patch=(id,value)=>setThreads(old=>patchThread(old,id,value));
   function openPurchase(id){const draftId=crypto.randomUUID();patch(id,t=>({view:t.receivingPayload?"purchaseReview":"purchaseSheet",purchaseSheet:!t.purchaseSheet||t.purchaseSheet.status==="complete"?newWorkspace("receiveStock",draftId):t.purchaseSheet}));}
   function changePurchase(id,fn){patch(id,t=>t.purchaseSheet?.status==="editing"?{purchaseSheet:fn(t.purchaseSheet)}:{});}
-  function capturePurchase(id,raw){const t=threadsRef.current.find(t=>t.id===id);if(isPurchaseStart(raw)){openPurchase(id);return true;}if(t?.view!=="purchaseSheet"||t.purchaseSheet?.status!=="editing")return false;const ids=Array.from({length:201},()=>crypto.randomUUID());changePurchase(id,d=>{let i=0;return applyPurchaseText(d,raw,products,()=>ids[i++]);});return true;}
+  function capturePurchase(id,raw){const t=threadsRef.current.find(t=>t.id===id);if(isPurchaseStart(raw)){openPurchase(id);append(id,"You",String(raw).slice(0,500));say(id,t?.receivingPayload?"Your existing purchase review is open.":"Purchase sheet ready. Tell me the supplier, invoice number, date and products. You can keep speaking or edit any cell.");return true;}if(t?.view==="purchaseReview"&&t.receivingPayload){if(!/^(?:show|open)\s+/i.test(String(raw)))say(id,"Your purchase is in final review. Edit the receiving form directly or open another conversation.");else return false;return true;}if(t?.view!=="purchaseSheet"||t.purchaseSheet?.status!=="editing")return false;const ids=Array.from({length:201},()=>crypto.randomUUID());changePurchase(id,d=>{let i=0;return applyPurchaseText(d,raw,products,()=>ids[i++]);});return true;}
   function reviewPurchase(id,payload,revision){if(activeRef.current!==id||liveSpeechBusy.current)return;stopVoice();patch(id,t=>t.purchaseSheet?.revision===revision&&t.purchaseSheet.status==="editing"?{purchaseSheet:{...t.purchaseSheet,status:"review"},receivingPayload:payload,view:"purchaseReview"}:{});}
   function purchaseFinished(id,receipt){patch(id,t=>({purchaseSheet:t.purchaseSheet?{...t.purchaseSheet,status:"complete"}:null,receivingPayload:null,view:"home"}));say(id,"Purchase received. Receipt ID: "+receipt);}
   const append=(id,role,message,extra={})=>setThreads(old=>appendTurn(old,id,{id:crypto.randomUUID(),role,message,...extra}));
