@@ -12,3 +12,16 @@ test('Groq request usage is header-derived, including exhausted quota',()=>{
  assert.equal(mergeGroqUsage(u,{...u,observed_at:999}),u);
  assert.equal(mergeGroqUsage(u,null),u);
 });
+
+import {quotaCacheKey,loadQuota,saveQuota} from '../src/lib/sakshQuotaCache.mjs';
+test('tab cache retains only latest quota metadata for the same owner and shop',()=>{
+ const m=new Map(),storage={getItem:k=>m.get(k)||null,setItem:(k,v)=>m.set(k,v),removeItem:k=>m.delete(k)};
+ const key=quotaCacheKey('owner','shop'),usage={provider:'groq',model:'model',limit:100,remaining:76,observed_at:1000,reset_at:100000,token:'must not be saved'};
+ assert.equal(saveQuota(storage,key,usage),true);
+ assert.equal(loadQuota(storage,key,1001).remaining,76);
+ assert.equal(loadQuota(storage,key,1001).token,undefined);
+ assert.equal(loadQuota(storage,quotaCacheKey('other','shop'),1001),null);
+ assert.equal(loadQuota(storage,quotaCacheKey('owner','other'),1001),null);
+ assert.equal(loadQuota(storage,key,100000),null);
+ assert.equal(loadQuota(storage,key,100001),null);
+});

@@ -23,7 +23,7 @@ const rpc={
 };
 const cors={'access-control-allow-origin':'*','access-control-allow-headers':'*','access-control-allow-methods':'GET,HEAD,POST,OPTIONS'};
 async function setup(page){
- const mutations=[],errors=[];
+ const mutations=[],errors=[],aiRequests=[];
  page.on('pageerror',e=>errors.push(e.message));
  await page.addInitScript(({session})=>localStorage.setItem('sb-juhcypzoacauzmtzqnwd-auth-token',JSON.stringify(session)),{session:{access_token:token(),refresh_token:'synthetic-refresh',token_type:'bearer',expires_in:3600,expires_at:Math.floor(Date.now()/1000)+3600,user}});
  await page.route('**/*',async route=>{
@@ -35,7 +35,7 @@ async function setup(page){
   if(url.pathname==='/auth/v1/user')return respond(user);
   if(url.pathname==='/functions/v1/saksh-dev'){
    if(method==='GET')return respond({ok:true,configured:true,providers:[{name:'groq'}]});
-   const body=req.postDataJSON();
+   const body=req.postDataJSON();aiRequests.push(body);
    if(body?.mode==='voice_chat')return route.fulfill({status:200,headers:cors,contentType:'application/x-ndjson',body:[{type:'delta',text:'A barcode identifies a product. '},{type:'delta',text:'A scanner reads it.'},{type:'done',provider:'fixture'}].map(x=>JSON.stringify(x)).join('\n')+'\n'});
    if(body?.mode==='voice_help')return route.fulfill({status:200,headers:cors,contentType:'application/x-ndjson',body:[{type:'delta',text:'Open Stock In. '},{type:'delta',text:'Review the receipt.'},{type:'done',provider:'fixture'}].map(x=>JSON.stringify(x)).join('\n')+'\n'});
    if(body?.mode==='intent')return respond({kind:'command',command:'show inventory',provider:'fixture',actions:[],groq_usage:{provider:'groq',model:'openai/gpt-oss-120b',limit:100,remaining:76,observed_at:Date.now(),reset_at:Date.now()+3600000}});
@@ -60,7 +60,7 @@ async function setup(page){
  });
  await page.goto(WEB+'/#/saksh');
  await expect(page.getByRole('heading',{name:'SAKSH',exact:true})).toBeVisible({timeout:20000});
- return {mutations,errors};
+ return {mutations,errors,aiRequests};
 }
 async function send(page,value){await page.getByLabel('Saksh command',{exact:true}).fill(value);await page.locator('.saksh-input').getByRole('button',{name:'Send',exact:true}).click();}
 test('synthetic browser: reviewed drafts, isolated conversations, stock scan and mode switch',async({page})=>{
@@ -220,6 +220,44 @@ test('synthetic browser: silent live billing retains microphone and accepts corr
  expect(await page.evaluate(()=>window.__liveRecognizers.filter(r=>r.started).length)).toBe(0);
  expect(errors).toEqual([]);
  expect(mutations.filter(x=>/sale|adjust|expense|payroll_pay|telegram_send|purchase_order/i.test(x))).toEqual([]);
+});
+test('synthetic browser: scoped context IDs, continuation and cached quota',async({page})=>{
+ const {mutations,errors,aiRequests}=await setup(page);
+ const log=page.getByRole('log');
+ await send(page,'AI: Show my stock');
+ await expect(log.getByRole('button',{name:'Use reviewed command'})).toBeVisible();
+ const first=aiRequests.at(-1);
+ expect(first.session_id).toMatch(/^[0-9a-f-]{36}$/i);
+ expect(first.conversation_id).toMatch(/^[0-9a-f-]{36}$/i);
+ expect(first.history).toEqual([]);
+ await send(page,'AI: show those products again');
+ await expect.poll(()=>aiRequests.length).toBe(2);
+ await expect(log.getByRole('button',{name:'Use reviewed command'})).toHaveCount(2);
+ const second=aiRequests.at(-1);
+ expect(second.session_id).toBe(first.session_id);
+ expect(second.conversation_id).toBe(first.conversation_id);
+ expect(second.history).toEqual([{role:'user',content:'Show my stock'},{role:'assistant',content:'show inventory'}]);
+ await page.getByRole('button',{name:'Continue with context',exact:true}).click();
+ await send(page,'AI: show those again');
+ await expect(log.getByRole('button',{name:'Use reviewed command'})).toBeVisible();
+ const related=aiRequests.at(-1);
+ expect(related.session_id).toBe(first.session_id);
+ expect(related.conversation_id).not.toBe(first.conversation_id);
+ expect(related.history.length).toBe(4);
+ await page.getByRole('button',{name:'+ New conversation',exact:true}).click();
+ await send(page,'AI: show stock');
+ await expect(log.getByRole('button',{name:'Use reviewed command'})).toBeVisible();
+ const fresh=aiRequests.at(-1);
+ expect(fresh.session_id).toBe(first.session_id);
+ expect(fresh.conversation_id).not.toBe(related.conversation_id);
+ expect(fresh.history).toEqual([]);
+ await expect(page.getByLabel('Groq usage 24 percent',{exact:true})).toBeVisible();
+ const count=aiRequests.length;
+ await page.reload();
+ await expect(page.getByLabel('Groq usage 24 percent',{exact:true})).toBeVisible();
+ expect(aiRequests.length).toBe(count);
+ expect(errors).toEqual([]);
+ expect(mutations.filter(x=>/record_expense|telegram_send|complete_sale|adjust_stock/i.test(x))).toEqual([]);
 });
 test('real DEV: one synthetic AI inference using dedicated test credentials',async({page})=>{
  const email=process.env.DEV_E2E_EMAIL,password=process.env.DEV_E2E_PASSWORD;
