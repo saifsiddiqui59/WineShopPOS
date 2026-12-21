@@ -1,0 +1,33 @@
+name: SAKSH DEV browser acceptance
+on:
+  push:
+    branches: [dev]
+    paths: ['.github/workflows/saksh-dev-browser.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: saksh-dev-browser
+  cancel-in-progress: true
+jobs:
+  browser:
+    if: github.repository == 'saifsiddiqui59/WineShopPOS' && github.ref == 'refs/heads/dev'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      E2E_BASE_URL: https://wspv5qa3a5e8018.z29.web.core.windows.net/
+      DEV_E2E_EMAIL: ${{ secrets.DEV_E2E_EMAIL }}
+      DEV_E2E_PASSWORD: ${{ secrets.DEV_E2E_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install chromium --with-deps
+      - name: Synthetic browser tests and optional real DEV inference
+        run: |
+          npx playwright test tests/e2e/saksh-dev.spec.mjs --workers=1 --retries=0 --trace=off --timeout=60000

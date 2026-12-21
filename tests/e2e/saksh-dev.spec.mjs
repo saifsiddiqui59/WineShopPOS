@@ -1,0 +1,121 @@
+import {test,expect} from '@playwright/test';
+const WEB='https://wspv5qa3a5e8018.z29.web.core.windows.net';
+const DB='https://juhcypzoacauzmtzqnwd.supabase.co';
+const uid='10000000-0000-4000-8000-000000000001',shop='10000000-0000-4000-8000-000000000002',pid='10000000-0000-4000-8000-000000000003';
+const product={id:pid,product_name:'Synthetic Bottle A',sku:'TEST-A',barcode:'8901234567890',size_ml:650,selling_price:100,purchase_price:75,mrp:100,units_per_case:12,minimum_stock:2,active:true};
+const user={id:uid,aud:'authenticated',role:'authenticated',email:'fixture@example.invalid',app_metadata:{provider:'email'},user_metadata:{},created_at:'2026-01-01T00:00:00Z'};
+function token(){
+ const enc=x=>Buffer.from(JSON.stringify(x)).toString('base64url');
+ return enc({alg:'HS256',typ:'JWT'})+'.'+enc({sub:uid,role:'authenticated',exp:Math.floor(Date.now()/1000)+3600,aud:'authenticated'})+'.fixture';
+}
+const rpc={
+ my_profile:[{id:uid,user_id:uid,shop_id:shop,role:'ADMIN',active:true,full_name:'Synthetic owner',email:user.email,theme:'SYSTEM'}],
+ my_shop_access:[{allowed:true,shop_id:shop,shop_name:'Synthetic test shop'}],
+ my_saas_context:[{allowed:true,mode:'LIVE',plan_code:'LEGACY',subscription_status:'ACTIVE'}],
+ my_legal_notice:[{enabled:false,accepted:true}],
+ get_products:[product],get_product_images:[],
+ current_shift_state_v2:{status:'OPEN',id:'10000000-0000-4000-8000-000000000004'},
+ owner_center_summary:{revenue:1234,cogs:700,gross_profit:534,expenses:100,operating_profit:434,bills:7,trend:[],top_products:[],payment_mix:[]},
+ predictive_purchase_plan_v1:{items:[],summary:{},settings:{},owner_questions:[],upcoming_events:[]},
+ telegram_status_v1:{ready:false,chats:[],pending:[],recent:[]},
+ vision_samples_v1:[],vision_events_list_v1:[],vision_share_settings_v1:{share_photos:false,use_shared:false},
+};
+const cors={'access-control-allow-origin':'*','access-control-allow-headers':'*','access-control-allow-methods':'GET,HEAD,POST,OPTIONS'};
+async function setup(page){
+ const mutations=[],errors=[];
+ page.on('pageerror',e=>errors.push(e.message));
+ await page.addInitScript(({session})=>localStorage.setItem('sb-juhcypzoacauzmtzqnwd-auth-token',JSON.stringify(session)),{session:{access_token:token(),refresh_token:'synthetic-refresh',token_type:'bearer',expires_in:3600,expires_at:Math.floor(Date.now()/1000)+3600,user}});
+ await page.route('**/*',async route=>{
+  const req=route.request(),url=new URL(req.url()),method=req.method();
+  if(url.origin===WEB){if(method==='GET'||method==='HEAD')return route.continue();mutations.push(method+' '+url.pathname);return route.abort();}
+  if(url.origin!==DB)return route.abort();
+  const respond=(data,status=200)=>route.fulfill({status,headers:cors,contentType:'application/json',body:JSON.stringify(data)});
+  if(method==='OPTIONS'||method==='HEAD')return route.fulfill({status:200,headers:cors,body:''});
+  if(url.pathname==='/auth/v1/user')return respond(user);
+  if(url.pathname==='/functions/v1/saksh-dev'){
+   if(method==='GET')return respond({ok:true,configured:true,providers:[{name:'groq'}]});
+   const body=req.postDataJSON();
+   if(body?.mode==='intent')return respond({kind:'command',command:'show inventory',provider:'fixture',actions:[]});
+   if(body?.mode==='draft')return respond({kind:'draft',rows:[{query:product.product_name,quantity:2}],provider:'fixture',actions:[]});
+   if(body?.mode==='smoke')return respond({answer:'Revenue INR 1234; 7 bills.',synthetic:true});
+  }
+  if(url.pathname.startsWith('/rest/v1/rpc/')){
+   const name=url.pathname.split('/').at(-1);
+   if(Object.hasOwn(rpc,name))return respond(rpc[name]);
+   if(/^(?:get_|my_|list_|current_|owner_|purchase_alert|terminal_|counter_|pos_|vision_|shop_|payroll_month|payroll_employee)/.test(name)&&!/(?:record|insert|delete|update|save|add|set_|apply|open_shift|close_shift|confirm|approve|complete|send|sync)/.test(name))return respond([]);
+   mutations.push('RPC '+name);return respond({message:'Blocked in synthetic browser test'},403);
+  }
+  if(method==='GET'&&url.pathname.startsWith('/rest/v1/')){
+   const name=url.pathname.split('/').at(-1);
+   if(name==='inventory')return respond([{product_id:pid,quantity:12,reserved_quantity:0}]);
+   if(name==='products')return respond([product]);
+   if(name==='shops')return respond([{id:shop,name:'Synthetic test shop',active:true}]);
+   return respond([]);
+  }
+  if(method==='GET')return respond([]);
+  mutations.push(method+' '+url.pathname);return respond({message:'Blocked in synthetic browser test'},403);
+ });
+ await page.goto(WEB+'/#/saksh');
+ await expect(page.getByRole('heading',{name:'SAKSH',exact:true})).toBeVisible({timeout:20000});
+ return {mutations,errors};
+}
+async function send(page,value){await page.getByLabel('Saksh command').fill(value);await page.locator('.saksh-input').getByRole('button',{name:'Send',exact:true}).click();}
+test('synthetic browser: reviewed drafts, isolated conversations, stock scan and mode switch',async({page})=>{
+ const {mutations,errors}=await setup(page);
+ const log=page.getByRole('log');
+ await send(page,'prepare bill: 2 x Synthetic Bottle A');
+ await expect(log.getByRole('button',{name:'Review & add to cart'})).toBeVisible();
+ await log.getByRole('button',{name:'Edit Saksh reply'}).click();
+ await log.getByLabel('Correct Saksh’s reply').fill('3 x Synthetic Bottle A');
+ await log.getByRole('button',{name:'OK · Send as my reply'}).click();
+ await expect(log).toContainText('Replaced by correction');
+ await expect(log).toContainText('3 × Synthetic Bottle A');
+ await expect(log.getByRole('button',{name:'Review & add to cart'})).toHaveCount(1);
+ await page.getByRole('button',{name:'+ New conversation',exact:true}).click();
+ await expect(log).not.toContainText('Synthetic Bottle A');
+ await send(page,'show inventory');
+ await expect(page.getByRole('heading',{name:'Current stock',exact:true})).toBeVisible();
+ await expect(page.getByRole('cell',{name:'Synthetic Bottle A',exact:true})).toBeVisible();
+ await page.getByLabel('Saksh command').focus();
+ await page.keyboard.type(product.barcode,{delay:5});await page.keyboard.press('Enter');
+ await expect(log).toContainText('12 units in the current shop snapshot.');
+ await page.getByRole('button',{name:'Counter',exact:true}).click();
+ await expect(log).toContainText('3 × Synthetic Bottle A');
+ await page.getByRole('button',{name:'Normal app',exact:true}).click();
+ await expect(page.getByRole('navigation',{name:'Main navigation'})).toBeVisible();
+ await page.getByRole('button',{name:'SAKSH mode',exact:true}).click();
+ await expect(log).toContainText('3 × Synthetic Bottle A');
+ expect(errors).toEqual([]);
+ expect(mutations.filter(x=>/sale|adjust|expense|payroll_pay|telegram_send|purchase_order/i.test(x))).toEqual([]);
+});
+test('synthetic browser: AI interpretation requires review; finance and Telegram stay drafts',async({page})=>{
+ const {mutations,errors}=await setup(page);
+ const log=page.getByRole('log');
+ await send(page,'AI: Show my stock');
+ await expect(log.getByRole('button',{name:'Use reviewed command'})).toBeVisible();
+ await log.getByRole('button',{name:'Use reviewed command'}).click();
+ await expect(page.getByRole('heading',{name:'Current stock',exact:true})).toBeVisible();
+ await send(page,'expense: Rent | 1000 | CASH | Test rent');
+ await expect(log.getByRole('button',{name:'Review in expenses'})).toBeVisible();
+ await send(page,'telegram message: synthetic message');
+ await expect(log.getByRole('button',{name:'Review message and recipients'})).toBeVisible();
+ expect(errors).toEqual([]);
+ expect(mutations.filter(x=>/record_expense|telegram_send|complete_sale|adjust_stock/i.test(x))).toEqual([]);
+});
+test('real DEV: one synthetic AI inference using dedicated test credentials',async({page})=>{
+ const email=process.env.DEV_E2E_EMAIL,password=process.env.DEV_E2E_PASSWORD;
+ test.skip(!email||!password,'Dedicated DEV test account secrets are missing.');
+ // Explicitly restrict the browser to the DEV host. No recording of credentials or screen contents.
+ await page.route('**/*',route=>{const u=new URL(route.request().url());return [WEB,DB].includes(u.origin)?route.continue():route.abort()});
+ await page.goto(WEB+'/#/login');
+ await page.getByLabel('Email').fill(email);await page.getByLabel('Password').fill(password);
+ await page.getByRole('button',{name:'Login',exact:true}).click();
+ await page.waitForURL(u=>u.hash!=='#/login',{timeout:20000});
+ await page.goto(WEB+'/#/saksh');
+ await expect(page.getByRole('heading',{name:'SAKSH',exact:true})).toBeVisible({timeout:20000});
+ const result=page.waitForResponse(r=>r.url()===DB+'/functions/v1/saksh-dev'&&r.request().method()==='POST');
+ await page.getByRole('button',{name:'Test AI (synthetic)',exact:true}).click();
+ const res=await result;expect(res.status()).toBe(200);
+ const data=await res.json();expect(data.synthetic).toBe(true);expect(data.tools_called).toContain('get_sales_summary');expect(data.actions).toEqual([]);
+ expect(data.answer).toMatch(/1[,\s]?234/);
+});
