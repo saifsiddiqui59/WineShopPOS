@@ -214,6 +214,10 @@ test('synthetic browser: silent live billing retains microphone and accepts corr
  await expect(draft.getByRole('button',{name:'Review latest voice draft'})).toBeDisabled();
  await page.evaluate(()=>window.__liveRecognizers.at(-1).emit('no 4 bottles'));
  await expect(draft).toContainText('4 × Synthetic Bottle A');
+ await page.evaluate(()=>window.__liveRecognizers.at(-1).emit('नहीं तीन बोतल कर दो'));
+ await expect(draft).toContainText('3 × Synthetic Bottle A');
+ await page.evaluate(()=>window.__liveRecognizers.at(-1).emit('नको ४ बाटल्या करा'));
+ await expect(draft).toContainText('4 × Synthetic Bottle A');
  await draft.getByRole('button',{name:'Review latest voice draft'}).click();
  await expect(page.getByRole('log')).toContainText('4 × Synthetic Bottle A');
  await expect(page.getByRole('log').getByRole('button',{name:'Review & add to cart'})).toBeVisible();

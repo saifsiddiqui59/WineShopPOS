@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {emptyLiveBill,reviseLiveBill,resolveLiveBill} from '../src/lib/sakshLiveBill.mjs';
+import {emptyLiveBill,reviseLiveBill,resolveLiveBill,chooseLiveBillProduct} from '../src/lib/sakshLiveBill.mjs';
 const bill=()=>reviseLiveBill(emptyLiveBill(),'bill for 2 Tuborg cans');
 const catalog=[{active:true,name:'Tuborg Can'},{active:true,name:'Budweiser'},{active:true,name:'Kingfisher'}];
 test('correction overwrites quantity, not adds; same utterance also works',()=>{
@@ -35,4 +35,37 @@ test('stale snapshots cannot be reviewed and catalog matching is unique',()=>{
 
 test('unit mismatch cannot silently change a different pack type',()=>{
  const a=bill();const b=reviseLiveBill(a,'no 3 bottles');assert.equal(b.status,'clarify');assert.equal(b.rows[0].quantity,2);
+});
+
+test('Hindi and Marathi billing prefixes, numeric scripts, units and corrections',()=>{
+ let a=reviseLiveBill(emptyLiveBill(),'बिल बनाओ दो Tuborg कैन');
+ assert.equal(a.status,'ready');assert.equal(a.rows[0].quantity,2);
+ a=reviseLiveBill(a,'नहीं तीन कैन कर दो');
+ assert.equal(a.rows[0].quantity,3);
+ a=reviseLiveBill(a,'और एक जोड़ो');
+ assert.equal(a.rows[0].quantity,4);
+ a=reviseLiveBill(a,'एक कम करो');
+ assert.equal(a.rows[0].quantity,3);
+ assert.deepEqual(resolveLiveBill(a,catalog,a.revision),{ok:true,rows:[{query:'Tuborg Can',quantity:3}]});
+ let b=reviseLiveBill(emptyLiveBill(),'दोन Tuborg कॅनचे बिल बनवा');
+ assert.equal(b.status,'ready');assert.equal(b.rows[0].quantity,2);
+ b=reviseLiveBill(b,'नको ३ कॅन करा');
+ assert.equal(b.rows[0].quantity,3);
+ b=reviseLiveBill(b,'आणखी एक');
+ assert.equal(b.rows[0].quantity,4);
+ b=reviseLiveBill(b,'एक कमी करा');
+ assert.equal(b.rows[0].quantity,3);
+ assert.equal(reviseLiveBill(b,'बिल रद्द करा').rows.length,0);
+});
+test('mixed language corrections, ambiguous units and catalogue selection fail safely',()=>{
+ const a=reviseLiveBill(emptyLiveBill(),'bill for 2 Tuborg cans नहीं तीन कैन');
+ assert.equal(a.status,'ready');assert.equal(a.rows[0].quantity,3);
+ const b=reviseLiveBill(a,'नाही तीन बाटल्या');
+ assert.equal(b.status,'clarify');assert.equal(b.rows[0].quantity,3);
+ const transliterated=reviseLiveBill(emptyLiveBill(),'बिल बनाओ दो टुबॉर्ग कैन');
+ assert.equal(resolveLiveBill(transliterated,catalog,transliterated.revision).ok,false);
+ assert.equal(chooseLiveBillProduct(transliterated,0,'Tuborg Can',catalog,0),null);
+ const chosen=chooseLiveBillProduct(transliterated,0,'Tuborg Can',catalog,transliterated.revision);
+ assert.deepEqual(resolveLiveBill(chosen,catalog,chosen.revision),{ok:true,rows:[{query:'Tuborg Can',quantity:2}]});
+ assert.equal(chooseLiveBillProduct(b,0,'Tuborg Can',catalog,b.revision),null);
 });
