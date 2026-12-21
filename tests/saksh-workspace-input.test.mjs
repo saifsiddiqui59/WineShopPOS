@@ -62,3 +62,16 @@ test('expense form is locally validated and sent as private input without changi
  assert.ok(expenseDraftIssues({...row,amount:'0',date:'2026-02-30'},[category],'2026-12-22').length>=2);
  assert.equal(isExpenseStart("let's add an expense"),true);assert.equal(isExpenseStart('show expenses today'),false);
 });
+
+import {newCountWorkspace,applyCountText,chooseCountProduct,countIssues,isCountStart} from '../src/lib/sakshCountWorkspace.mjs';
+test('physical count input distinguishes unseen from explicit zero and does not mutate stock',()=>{
+ let d=newCountWorkspace(id());
+ d=chooseCountProduct(d,p.id,[p],id());
+ assert.equal(d.rows[0].quantity,'');assert.ok(countIssues(d,[p]).length);
+ d=applyCountText(d,'count: 0 x Synthetic A',[p],id());assert.equal(d.rows[0].quantity,'0');assert.deepEqual(countIssues(d,[p]),[]);
+ const old=d;d=applyCountText(d,'count: 7 x Synthetic A',[p],id());assert.equal(old.rows[0].quantity,'0');assert.equal(d.rows[0].quantity,'7');
+ const threads=send([{...makeThread('a'),view:'countSheet',countSheet:d}],'physicalCount',d);
+ assert.match(threads[0].turns[1].message,/7 units/);assert.match(threads[0].turns[1].message,/No transaction was executed/);
+ assert.equal(threads[0].countSheet,d);assert.deepEqual(threads[0].context,[]);
+ assert.equal(isCountStart("let's do stock count"),true);assert.equal(isCountStart("approve stock count"),false);
+});

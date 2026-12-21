@@ -1,4 +1,5 @@
 // Local structured user input, not a model prompt or transaction payload.
+import {countIssues,validCountQuantity} from "./sakshCountWorkspace.mjs";
 import {methods} from "./sakshFinance.mjs";
 import {appendTurn,patchThread} from "./sakshThreads.mjs";
 import {isEnteredRow} from "./bulkProductEntry.js";
@@ -10,9 +11,10 @@ const fields={
  productMaster:[["productName","Product"],["barcode","Barcode"],["brand","Brand"],["categoryId","Category"],["subcategory","Subcategory"],["sizeMl","Size ml"],["alcoholPercentage","ABV %"],["purchasePrice","Purchase price"],["mrp","MRP"],["sellingPrice","Selling price"],["unitsPerCase","Units/case"],["minimumStock","Minimum stock"]],
  receiveStock:[["name","Product"],["cases","Cases"],["pack","Units/case"],["loose","Loose"],["price","Price/case"],["mrp","MRP/unit"],["batch","Batch"],["expiry","Expiry"]],
  billing:[["query","Product"],["quantity","Quantity"]],
+ physicalCount:[["name","Product"],["quantity","Physical units"]],
  expense:[["date","Date"],["category","Category"],["amount","Amount"],["method","Payment method"],["description","Description"],["reference","Reference"]]
 };
-const names={productMaster:"Product entry sheet",receiveStock:"Purchase sheet",billing:"Billing draft",expense:"Expense form"};
+const names={productMaster:"Product entry sheet",receiveStock:"Purchase sheet",billing:"Billing draft",expense:"Expense form",physicalCount:"Physical stock count draft"};
 const str=(v,n=500)=>typeof v==="string"||typeof v==="number"?String(v).slice(0,n):"";
 export function isExpenseStart(raw){return /^(?:(?:let'?s|i (?:want|need) to|please|can you)\s+)?(?:add|record|enter|create|register|log)\s+(?:(?:a|an|new|some)\s+)*(?:expenses?)(?:[.!?])?$/i.test(String(raw||"").trim());}
 export function expenseDraftIssues(row,categories,today){
@@ -48,6 +50,7 @@ export function workspaceSnapshot(kind,draft,{products=[],categories=[],expenseC
   const qty=inputRows.map(rowQuantity),amounts=inputRows.map(rowAmount);
   totals={units:qty.reduce((n,x)=>n+(x??0),0),amount:Math.round(amounts.reduce((n,x)=>n+(x??0),0)*100)/100,partial:qty.some(x=>x===null)||amounts.some(x=>x===null)};
  }
+ if(kind==="physicalCount"){issues=countIssues(draft,products);totals={units:inputRows.reduce((n,r)=>n+(validCountQuantity(r.quantity)?Number(r.quantity):0),0),partial:inputRows.some(r=>!validCountQuantity(r.quantity))};}
  if(kind==="expense"){issues=expenseDraftIssues(inputRows[0],expenseCategories,today);}
  if(kind==="billing"){
   const parsed=parseBillDraft(formatBillDraft(draft.rows));
@@ -63,7 +66,7 @@ export function workspaceReply(snapshot){
  if(totals?.units!==null&&totals?.units!==undefined)text+=" "+(totals.partial?"Entered subtotal: ":"Total: ")+totals.units+" units.";
  if(kind==="receiveStock")text+=" Entered line value: ₹"+totals.amount.toLocaleString("en-IN")+(totals.partial?" (incomplete rows excluded).":" (before invoice adjustments).");
  if(issues.length)text+=" "+issues.length+" check(s) need attention: "+issues.slice(0,5).join(" · ")+(issues.length>5?" · See sheet for remaining checks.":"");
- else text+=" Current draft checks passed. Review before "+(kind==="productMaster"?"creating products":kind==="receiveStock"?"receiving stock":kind==="expense"?"recording the expense":"adding to cart")+".";
+ else text+=" Current draft checks passed. Review before "+(kind==="productMaster"?"creating products":kind==="receiveStock"?"receiving stock":kind==="expense"?"recording the expense":kind==="physicalCount"?"entering the official stock count":"adding to cart")+".";
  return text+" No transaction was executed.";
 }
 export function lastWorkspaceInput(thread,kind,draftId){
@@ -73,9 +76,9 @@ export function lastWorkspaceInput(thread,kind,draftId){
 export function submitWorkspaceInput(threads,{threadId,kind,draftId,revision,userTurnId,replyTurnId,catalogue,liveDraft,expenseDraft}){
  const thread=threads.find(t=>t.id===threadId);
  if(!thread)return threads;
- const draft=kind==="productMaster"?thread.productSheet:kind==="receiveStock"?thread.purchaseSheet:kind==="billing"?liveDraft:kind==="expense"?expenseDraft:null;
+ const draft=kind==="productMaster"?thread.productSheet:kind==="receiveStock"?thread.purchaseSheet:kind==="billing"?liveDraft:kind==="expense"?expenseDraft:kind==="physicalCount"?thread.countSheet:null;
  if(!draft||draft.revision!==revision||(draft.id||"billing")!==draftId)return threads;
- if(kind==="productMaster"&&thread.view!=="productSheet"||kind==="receiveStock"&&thread.view!=="purchaseSheet"||kind==="billing"&&thread.view!=="billing"||kind==="expense"&&thread.view!=="expenses")return threads;
+ if(kind==="productMaster"&&thread.view!=="productSheet"||kind==="receiveStock"&&thread.view!=="purchaseSheet"||kind==="billing"&&thread.view!=="billing"||kind==="expense"&&thread.view!=="expenses"||kind==="physicalCount"&&thread.view!=="countSheet")return threads;
  if(lastWorkspaceInput(thread,kind,draftId)?.revision===revision)return threads;
  const workspace=workspaceSnapshot(kind,draft,catalogue);
  if(!workspace)return threads;

@@ -549,6 +549,29 @@ test('synthetic browser: edit expense form and submit as local input without rec
  expect(aiRequests).toHaveLength(0);expect(errors).toEqual([]);
  expect(mutations.filter(x=>/record_expense|void_expense|complete_sale|adjust_stock/i.test(x))).toEqual([]);
 });
+test('synthetic browser: editable physical count is a local input and zero is explicit',async({page})=>{
+ const {mutations,errors,aiRequests}=await setup(page);
+ await send(page,"let's do stock count");
+ const sheet=page.getByLabel('Physical count draft sheet',{exact:true});
+ await expect(sheet).toBeVisible();
+ await sheet.getByLabel('Count product',{exact:true}).selectOption(pid);
+ await sheet.getByRole('button',{name:'Add count row',exact:true}).click();
+ await expect(sheet.getByLabel('Count row 1 quantity',{exact:true})).toHaveValue('');
+ await sheet.getByLabel('Count row 1 quantity',{exact:true}).fill('0');
+ await sheet.getByRole('button',{name:'Send to SAKSH',exact:true}).click();
+ const log=page.getByRole('log');
+ await expect(log).toContainText('Total: 0 units.');
+ await send(page,'count: 7 x Synthetic Bottle A');
+ await expect(sheet.getByLabel('Count row 1 quantity',{exact:true})).toHaveValue('7');
+ await sheet.getByRole('button',{name:'Send to SAKSH',exact:true}).click();
+ await expect(log).toContainText('Total: 7 units.');
+ await page.getByRole('button',{name:'+ New conversation',exact:true}).click();
+ await expect(sheet).not.toBeVisible();
+ await page.getByRole('button',{name:'Counter',exact:true}).click();
+ await expect(sheet.getByLabel('Count row 1 quantity',{exact:true})).toHaveValue('7');
+ expect(aiRequests).toHaveLength(0);expect(errors).toEqual([]);
+ expect(mutations.filter(x=>/stock_count|adjust_stock|complete_sale/i.test(x))).toEqual([]);
+});
 test('real DEV: one synthetic AI inference using dedicated test credentials',async({page})=>{
  const email=process.env.DEV_E2E_EMAIL,password=process.env.DEV_E2E_PASSWORD;
  test.skip(!email||!password,'Dedicated DEV test account secrets are missing.');
