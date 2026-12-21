@@ -1,4 +1,6 @@
-import { useEffect, useRef, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
+import {lazyPage} from "../lib/lazyPage";
+import {EXTRA_VIEWS,extraView,approvedIntentCommand} from "../../supabase/functions/saksh-dev/intent.mjs";
 import { useAuth } from "../context/AuthContext";
 import { useScanner } from "../context/ScannerContext";
 import POS from "./POS";
@@ -24,6 +26,16 @@ import {parseBillDraft,formatBillDraft} from "../lib/sakshBillDraft.mjs";
 import {voiceFinal} from "../lib/sakshVoice.mjs";
 import {makeThread,patchThread,appendTurn,addCorrection,MAX_THREADS} from "../lib/sakshThreads.mjs";
 
+const EXTRA_COMPONENTS={
+ "products":lazyPage(()=>import("./Products")),"receive stock":lazyPage(()=>import("./Purchases")),
+ "purchase orders":lazyPage(()=>import("./Procurement")),"suppliers":lazyPage(()=>import("./Suppliers")),
+ "bills":lazyPage(()=>import("./Sales")),"returns":lazyPage(()=>import("./Returns")),"shifts":lazyPage(()=>import("./Shifts")),
+ "physical count":lazyPage(()=>import("./StockCount")),"transfers":lazyPage(()=>import("./Transfers")),
+ "approvals":lazyPage(()=>import("./Approvals")),"daily closing":lazyPage(()=>import("./BusinessDayClose")),
+ "reports":lazyPage(()=>import("./ReportsConsolidated")),"invoice profit":lazyPage(()=>import("./OwnerInvoiceProfit")),
+ "stock health":lazyPage(()=>import("./InventoryIntelligence")),"excise register":lazyPage(()=>import("./ExciseRegister")),
+ "saved invoices":lazyPage(()=>import("./InvoiceInbox")),"users":lazyPage(()=>import("./Users")),"audit history":lazyPage(()=>import("./Audit"))
+};
 const DEV = "https://juhcypzoacauzmtzqnwd.supabase.co";
 const LANGS = {"en-IN":"English","hi-IN":"हिन्दी","mr-IN":"मराठी"};
 const tidy = value => String(value||"").trim().replace(/[।.!?]+$/u,"").trim();
@@ -71,6 +83,7 @@ function SakshWorkspace({active,onCounterState}){
   const visibleRef=useRef(active);
   visibleRef.current=active;
   const thread=threads.find(t=>t.id===activeId)||threads[0];
+  const ExtraComponent=Object.hasOwn(EXTRA_COMPONENTS,thread.view)?EXTRA_COMPONENTS[thread.view]:null;
   const [command,setCommand]=useState(null);
   const [language,setLanguage]=useState("en-IN");
   const [listening,setListening]=useState(false);
@@ -109,7 +122,7 @@ function SakshWorkspace({active,onCounterState}){
   useEffect(()=>{
     const controller=new AbortController();
     fetch(DEV+"/functions/v1/saksh-dev",{signal:controller.signal}).then(r=>r.ok?r.json():Promise.reject()).then(data=>{
-      setConnection(data.configured?"Groq secret configured · test mode":"Groq secret missing");
+      setConnection(data.configured?"AI configured: "+(data.providers||[]).map(p=>p.name+(p.synthetic_only?" (test only)":"")).join(" → "):"Groq secret missing");
     }).catch(()=>{if(!controller.signal.aborted)setConnection("Backend status unavailable");});
     return()=>controller.abort();
   },[]);
@@ -237,9 +250,32 @@ function SakshWorkspace({active,onCounterState}){
     }catch{if(!controller.signal.aborted)say(id,"Unable to verify the financial report. Open the existing profit screen.");}
     finally{if(requests.current.get(id)===controller)requests.current.delete(id);if(!controller.signal.aborted)patch(id,{pending:false});}
   }
+  function intentReply(id,command,provider){
+    const approved=approvedIntentCommand(command);
+    if(!approved){say(id,"AI proposed an unsupported command. Use an existing shop control.");return;}
+    append(id,"Saksh",approved,{kind:"intentDraft",draftStatus:"ready",provider});
+  }
+  async function interpret(id,text){
+    if(requests.current.has(id)||requests.current.size>=2||!session?.access_token||!profile?.shop_id){say(id,"AI request already running or sign-in required.");return;}
+    const controller=new AbortController();requests.current.set(id,controller);patch(id,{pending:true});
+    try{
+      const r=await fetch(DEV+"/functions/v1/saksh-dev",{method:"POST",signal:controller.signal,headers:{"Content-Type":"application/json",Authorization:"Bearer "+session.access_token},body:JSON.stringify({mode:"intent",message:text.slice(0,1500),selected_shop_id:profile.shop_id,scope:"SHOP",history:[]})});
+      const data=await r.json();if(controller.signal.aborted)return;
+      if(!r.ok)throw Error(data.error||"AI unavailable");
+      if(data.kind==="clarify"){say(id,data.question);return;}
+      if(data.kind!=="command")throw Error("Invalid command");
+      intentReply(id,data.command,data.provider);
+    }catch(e){if(!controller.signal.aborted)say(id,"AI interpretation unavailable: "+e.message+". Existing controls remain available.");}
+    finally{if(requests.current.get(id)===controller)requests.current.delete(id);if(!controller.signal.aborted)patch(id,{pending:false});}
+  }
+  function useIntent(id,turn){
+    if(turn.draftStatus!=="ready"||!approvedIntentCommand(turn.message))return;
+    patch(id,t=>({turns:t.turns.map(x=>x.id===turn.id?{...x,draftStatus:"applied"}:x)}));
+    submit(turn.message,id);
+  }
   function submit(raw,id=activeRef.current){
     if(!visibleRef.current)return;
-    const text=tidy(raw);if(!text)return;
+    const text=tidy(raw).replace(/^hey\s+saksh[,! ]*/i,"").trim();if(!text)return;
     patch(id,{draft:""});
     append(id,"You",text);
     if(/^(?:prepare|draft)\s+(?:a\s+)?bill\s*:/i.test(text)){
@@ -250,6 +286,10 @@ function SakshWorkspace({active,onCounterState}){
     }
     const aiPrefix=text.match(/^(?:ai bill|ai draft|ai बिल|एआई बिल)\s*:\s*(.+)$/isu);
     if(aiPrefix){void aiDraft(id,aiPrefix[1]);return;}
+    const ai=text.match(/^ai\s*:\s*(.+)$/isu);
+    if(ai){void interpret(id,ai[1]);return;}
+    const extra=extraView(text);
+    if(extra){patch(id,{view:extra});say(id,"Opening "+EXTRA_VIEWS[extra]+". Existing approval and transaction controls remain in place.");return;}
     const tg=telegramDraft(text);
     if(tg){messageReply(id,tg);return;}
     if(/^(?:what should i order|what to order|reorder recommendations|prepare purchase order|purchase recommendations)$/iu.test(text)){void forecast(id);return;}
@@ -287,7 +327,7 @@ function SakshWorkspace({active,onCounterState}){
       cartPending.current=event.id;
       patch(id,{view:"billing"});setCommand(event);return;
     }
-    say(id,"Full AI business commands are not enabled yet. Try dashboard, billing, search, add one exact product, or cash, UPI or card.");
+    say(id,"Try a shop command or type AI: followed by your request for a reviewed AI interpretation.");
   }
   function applyDraft(id,turn){
     if(!visibleRef.current||cartPending.current||turn.draftStatus!=="ready")return;
@@ -308,6 +348,10 @@ function SakshWorkspace({active,onCounterState}){
     const text=String(edit.text||"").trim();
     if(!original||!text||text===original.message||text.length>4000)return;
     setThreads(old=>addCorrection(old,id,edit.id,text,crypto.randomUUID()));
+    if(original.kind==="intentDraft"&&original.draftStatus==="ready"){
+      patch(id,t=>({turns:t.turns.map(x=>x.id===original.id?{...x,draftStatus:"superseded"}:x)}));
+      intentReply(id,text,"edited");return;
+    }
     if(original.kind==="financeDraft"&&original.draftStatus==="ready"){
       patch(id,t=>({turns:t.turns.map(x=>x.id===original.id?{...x,draftStatus:"superseded"}:x),financeImport:null}));
       const draft=parseFinanceDraft(text,indiaDateKey());
@@ -423,6 +467,9 @@ function SakshWorkspace({active,onCounterState}){
           <button type="button" className={thread.view==="billing"?"primary-button":"secondary-button"} onClick={()=>patch(thread.id,{view:"billing"})}>Billing</button>
           <button type="button" className={thread.view==="dashboard"?"primary-button":"secondary-button"} onClick={()=>patch(thread.id,{view:"dashboard"})}>Dashboard</button>
           {["inventory","purchasing","telegram","staff","payroll","expenses","profit","cameras","cameraSetup"].map(view=><button key={view} type="button" className={thread.view===view?"primary-button":"secondary-button"} onClick={()=>patch(thread.id,{view,lowOnly:false,stockFilter:""})}>{({inventory:"Inventory",purchasing:"Purchase planner",telegram:"Telegram",staff:"Staff",payroll:"Payroll",expenses:"Expenses",profit:"Profit",cameras:"Cameras",cameraSetup:"Camera setup"})[view]}</button>)}
+          <select aria-label="More shop operations" value={ExtraComponent?thread.view:""} onChange={e=>{if(e.target.value)patch(thread.id,{view:e.target.value});}}>
+            <option value="">More shop operations…</option>{Object.entries(EXTRA_VIEWS).map(([value,label])=><option key={value} value={value}>{label}</option>)}
+          </select>
           <button type="button" className="secondary-button" disabled={thread.pending||!profile?.shop_id} onClick={()=>smoke(thread.id)}>{thread.pending?"AI working…":"Test AI (synthetic)"}</button>
           <select aria-label="Voice language" value={language} disabled={listening||voiceMode==="checking"} onChange={e=>setLanguage(e.target.value)}>{Object.entries(LANGS).map(([id,name])=><option key={id} value={id}>{name}</option>)}</select>
           <label><input type="checkbox" checked={speechEnabled} onChange={e=>{setSpeechEnabled(e.target.checked);if(!e.target.checked)window.speechSynthesis?.cancel();}}/> Spoken replies</label>
@@ -446,6 +493,10 @@ function SakshWorkspace({active,onCounterState}){
             {t.kind==="financeDraft"&&<div className="saksh-controls">
               <small>{t.draftStatus==="superseded"?"Replaced by correction":"Financial draft · nothing recorded"}</small>
               {t.draftStatus==="ready"&&<button type="button" className="primary-button" disabled={Boolean(thread.edit)} onClick={()=>reviewTransfer(thread.id,t)}>Review in {t.finance.kind==="expense"?"expenses":"payroll"}</button>}
+            </div>}
+            {t.kind==="intentDraft"&&<div className="saksh-controls">
+              <small>{t.draftStatus==="ready"?"AI suggested command · review first":t.draftStatus==="superseded"?"Replaced":"Submitted to local command engine"}{t.provider?" · "+t.provider:""}</small>
+              {t.draftStatus==="ready"&&<button type="button" className="primary-button" disabled={Boolean(thread.edit)} onClick={()=>useIntent(thread.id,t)}>Use reviewed command</button>}
             </div>}
             {thread.edit?.id===t.id&&<form className="saksh-edit" onSubmit={e=>{e.preventDefault();correctReply(thread.id,thread.edit);}}>
               <label>Correct Saksh’s reply<textarea value={thread.edit.text} maxLength={4000} rows={4} onChange={e=>patch(thread.id,{edit:{id:t.id,text:e.target.value}})}/></label>
@@ -488,5 +539,6 @@ function SakshWorkspace({active,onCounterState}){
     {active&&thread.view==="profit"&&<OwnerProfit key={thread.id}/>}
     {active&&thread.view==="cameras"&&<VisionCameraWall/>}
     {active&&thread.view==="cameraSetup"&&<VisionCameras/>}
+    {active&&ExtraComponent&&<Suspense fallback={<p role="status">Loading existing shop workspace…</p>}><ExtraComponent key={thread.id+":"+thread.view}/></Suspense>}
   </div>;
 }

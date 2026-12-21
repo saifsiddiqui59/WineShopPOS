@@ -1,3 +1,4 @@
+import {validateIntentReply} from "./intent.mjs";
 // DEV-only SAKSH read-only milestone. Production modules copied from main unchanged.
 // No service-role credentials, no production access, no paid fallback.
 // Live business-data chat remains opt-in until DEV schema and data review.
@@ -1131,26 +1132,42 @@ async function generateBillDraft(router,question){
   return draft;
 }
 
+async function interpretCommand(router,question){
+  const response=await router.complete({json:true,messages:[
+    {role:"system",content:"Translate the owner's request in English, Hindi or Marathi into one proposed command. Do not execute anything, invent quantities or product names, or give financial advice. Return valid JSON with kind command and command string, or kind clarify and question. Allowed: show/open dashboard, billing, inventory, low stock, purchase planner, telegram, staff, payroll, expenses, profit, cameras, camera setup, products, receive stock, purchase orders, suppliers, bills, returns, shifts, physical count, transfers, approvals, daily closing, reports, invoice profit, stock health, excise register, saved invoices, users, audit history. Also: what should I order, business summary, profit today, today's sales, stock of EXACT PRODUCT, prepare bill: 2 x EXACT PRODUCT; 1 x EXACT PRODUCT, prepare purchase: 2 x EXACT PRODUCT (case quantities). Ask clarification if uncertain. No direct payment, message sending, stock change or deletion."},
+    {role:"user",content:question}
+  ]});
+  if(response.tool_calls?.length)throw err(503,"Invalid interpretation response.");
+  const intent=validateIntentReply(response.content);
+  if(!intent)throw err(503,"Unapproved command proposal.");
+  return intent;
+}
 Deno.serve(async req=>{
   if(req.method==="OPTIONS")return new Response(null,{status:204,headers:cors});
   try{
     const config=getConfig();
-    if(req.method==="GET")return response(200,{ok:true,service:"saksh-dev",provider:"groq",model:MODEL,configured:Boolean(config.groq),business_chat_enabled:Deno.env.get("SAKSH_DEV_ALLOW_BUSINESS_DATA")==="true",paid_fallback:false,ai_draft_enabled:true,providers:providerConfigs(k=>Deno.env.get(k),true).map(x=>({name:x.name,model:x.model,synthetic_only:x.name==="freellmapi"&&Deno.env.get("SAKSH_FREELLMAPI_BUSINESS_APPROVED")!=="true"}))});
+    if(req.method==="GET")return response(200,{ok:true,service:"saksh-dev",provider:"groq",model:MODEL,configured:Boolean(config.groq),business_chat_enabled:Deno.env.get("SAKSH_DEV_ALLOW_BUSINESS_DATA")==="true",paid_fallback:false,ai_draft_enabled:true,ai_intent_enabled:true,providers:providerConfigs(k=>Deno.env.get(k),true).map(x=>({name:x.name,model:x.model,synthetic_only:x.name==="freellmapi"&&Deno.env.get("SAKSH_FREELLMAPI_BUSINESS_APPROVED")!=="true"}))});
     if(req.method!=="POST")return response(405,{error:"Method not allowed."});
     const authorization=req.headers.get("Authorization")||"";
     if(!bearerToken(authorization))throw err(401,"Sign in again.");
     if(Number(req.headers.get("Content-Length")||0)>16000)throw err(413,"Request too large.");
     const raw=await req.text();if(raw.length>16000)throw err(413,"Request too large.");
     let input;try{input=JSON.parse(raw);}catch{throw err(400,"Invalid request.");}
-    const smoke=input?.mode==="smoke",draft=input?.mode==="draft";
-    if(!smoke&&!draft&&Deno.env.get("SAKSH_DEV_ALLOW_BUSINESS_DATA")!=="true")throw err(503,"DEV business chat is disabled pending data review.");
+    const smoke=input?.mode==="smoke",draft=input?.mode==="draft",intent=input?.mode==="intent";
+    if(!smoke&&!draft&&!intent&&Deno.env.get("SAKSH_DEV_ALLOW_BUSINESS_DATA")!=="true")throw err(503,"DEV business chat is disabled pending data review.");
     const body=normalizeChatBody(smoke?{...input,message:"What are today's synthetic sales?",scope:"SHOP",history:[]}:input);
     const caller=await callerContext(config,authorization,body);
     const requestId=crypto.randomUUID();
-    const log=(status,tools=[])=>caller.rpc("ai_log_activity",{p_request_id:requestId,...caller.scope,p_question_category:smoke?"SAKSH_SMOKE":draft?"SAKSH_DRAFT":classifyQuestion(tools),p_tools_called:tools,p_status:status,p_latency_ms:null});
+    const log=(status,tools=[])=>caller.rpc("ai_log_activity",{p_request_id:requestId,...caller.scope,p_question_category:smoke?"SAKSH_SMOKE":draft?"SAKSH_DRAFT":intent?"SAKSH_INTENT":classifyQuestion(tools),p_tools_called:tools,p_status:status,p_latency_ms:null});
     await log("STARTED");
     try{
       const router=createProviderRouter(providerConfigs(k=>Deno.env.get(k),smoke));
+      if(intent){
+        if(body.scope!=="SHOP")throw err(400,"Interpretation requires one shop.");
+        const proposal=await interpretCommand(router,body.message);
+        await log("SUCCEEDED").catch(()=>{});
+        return response(200,{...proposal,provider:router.provider(),answered_by:router.model(),request_id:requestId,actions:[]});
+      }
       if(draft){
         if(body.scope!=="SHOP")throw err(400,"Drafts require one shop.");
         const proposal=await generateBillDraft(router,body.message);

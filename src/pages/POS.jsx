@@ -386,6 +386,7 @@ export default function POS({sakshCommand=null,onSakshResult=null,onSakshCounter
   // Photo to bill: the cashier tapped a suggested product; add it exactly like a scan would.
   useEffect(()=>{
     function onPhotoPick(e){
+      if(!sakshScannerEnabled){e.detail?.respond?.(false);return;}
       const p=active.find((x)=>x.id===e.detail?.productId);
       const ok=p?add(p):false;
       e.detail?.respond?.(ok);

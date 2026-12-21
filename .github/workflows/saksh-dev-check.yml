@@ -23,6 +23,7 @@ jobs:
       - name: Mock model and authorization tests
         shell: bash
         run: |
+          node --test tests/saksh-intent.test.mjs
           node --experimental-strip-types --input-type=module <<'JS'
           import assert from 'node:assert/strict';
           let handler;
