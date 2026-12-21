@@ -1061,10 +1061,12 @@ export async function runModel({complete,tools,instructions,question,execute,max
 }
 // All provider settings are server-side. Free plan flags are operator attestations,
 // not proof of a provider's billing state. Internal business use is an explicit opt-in.
-export function providerConfigs(env,synthetic=false){
+export function providerConfigs(env,synthetic=false,allowOpenRouter=false){
   const configs=[];
   const groq=env("GROQ_API_KEY");
   if(groq)configs.push({name:"groq",model:MODEL,key:groq,url:"https://api.groq.com/openai/v1/chat/completions"});
+  const openrouter=env("OPENROUTER_API_KEY");
+  if(openrouter&&(synthetic||allowOpenRouter))configs.push({name:"openrouter",model:"openrouter/free",key:openrouter,url:"https://openrouter.ai/api/v1/chat/completions"});
   const account=env("CLOUDFLARE_ACCOUNT_ID"),token=env("CLOUDFLARE_API_TOKEN");
   if(env("SAKSH_CLOUDFLARE_FREE_ONLY")==="true"&&/^[a-f0-9]{32}$/i.test(account||"")&&token)
     configs.push({name:"cloudflare",model:"@cf/openai/gpt-oss-120b",key:token,url:"https://api.cloudflare.com/client/v4/accounts/"+account+"/ai/v1/chat/completions"});
@@ -1089,7 +1091,8 @@ export function createProviderRouter(configs,send=safeFetch,now=Date.now,cooldow
       const payload={model:config.model,messages,max_completion_tokens:json?1200:1600,temperature:0.2};
       if(config.name==="groq")payload.reasoning_effort="low";
       if(tools.length)Object.assign(payload,{tools,tool_choice:"auto"});
-      if(json&&config.name==="groq")payload.response_format={type:"json_object"};
+      if(json&&(config.name==="groq"||config.name==="openrouter"))payload.response_format={type:"json_object"};
+      if(config.name==="openrouter")Object.assign(payload,{provider:{data_collection:"deny",require_parameters:true,max_price:{prompt:0,completion:0}}});
       let r;
       try{r=await send(config.url,{method:"POST",headers:{Authorization:"Bearer "+config.key,"Content-Type":"application/json"},body:JSON.stringify(payload)},18000);}
       catch{if(selected)throw err(503,"Selected provider unavailable.");continue;}
@@ -1157,10 +1160,11 @@ async function interpretCommand(router,question,history=[]){
 // questions, identifiers, financial data and database tools never go upstream.
 async function openHelpStream(configs,messages,signal,onUsage=()=>{}){
   let limited=false;
-  for(const config of configs.filter(c=>c.name==="groq"||c.name==="cloudflare")){
+  for(const config of configs.filter(c=>c.name==="groq"||c.name==="cloudflare"||c.name==="openrouter")){
     if(signal.aborted)throw err(503,"Request cancelled.");
     if((providerCooldown.get(config.name)||0)>Date.now()){limited=true;continue;}
     const payload={model:config.model,messages,stream:true,max_completion_tokens:900,temperature:0.2,...(config.name==="groq"?{reasoning_effort:"low"}:{})};
+    if(config.name==="openrouter")Object.assign(payload,{provider:{data_collection:"deny",require_parameters:true,max_price:{prompt:0,completion:0}}});
     let upstream;
     try{upstream=await fetch(config.url,{method:"POST",headers:{Authorization:"Bearer "+config.key,"Content-Type":"application/json"},body:JSON.stringify(payload),redirect:"error",signal:AbortSignal.any([signal,AbortSignal.timeout(25000)])});}
     catch{if(signal.aborted)throw err(503,"Request cancelled.");continue;}
@@ -1197,7 +1201,7 @@ async function voiceHelpResponse(req,body,input,log,general=false,usageState){
     {role:"system",content:"Summarize the supplied static WineShopPOS app guidance in "+language+". Use short natural spoken sentences. Only describe documented app steps; never claim that you executed anything or know actual shop data. No tools, no fabricated facts, no financial or transaction instructions beyond the supplied guidance."},
     {role:"user",content:JSON.stringify(knowledge.matches.slice(0,2).map(({title,area,summary,steps,cautions})=>({title,area,summary,steps,cautions})))}
   ];
-  const upstream=(general||knowledge?.found)?await openHelpStream(providerConfigs(k=>Deno.env.get(k)),messages,signal,usageState.observe):null;
+  const upstream=(general||knowledge?.found)?await openHelpStream(providerConfigs(k=>Deno.env.get(k),false,true),messages,signal,usageState.observe):null;
   const output=new ReadableStream({
     async start(controller){
       let length=0;
@@ -1245,7 +1249,7 @@ Deno.serve(async req=>{
     await log("STARTED");
     try{
       if(voiceHelp||voiceChat)return await voiceHelpResponse(req,body,input,log,voiceChat,usageState);
-      const router=createProviderRouter(providerConfigs(k=>Deno.env.get(k),smoke),safeFetch,Date.now,providerCooldown,usageState.observe);
+      const router=createProviderRouter(providerConfigs(k=>Deno.env.get(k),smoke,intent||draft),safeFetch,Date.now,providerCooldown,usageState.observe);
       if(intent){
         if(body.scope!=="SHOP")throw err(400,"Interpretation requires one shop.");
         const proposal=await interpretCommand(router,body.message,body.history);
