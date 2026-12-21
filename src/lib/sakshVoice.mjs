@@ -25,3 +25,19 @@ export function canAutoSubmitVoice(value){
 export function joinVoiceSegments(segments){
   return segments.map(value=>String(value||"").trim()).filter(Boolean).join(" ").slice(0,500);
 }
+
+ // Interruption may stop playback only. It never submits a business command.
+export function isVoiceInterrupt(value){
+  const text=String(value||"").trim().replace(/[।.!?]+$/u,"").trim();
+  const wake=extractWakePhrase(text);
+  return wake.detected&&/^(?:stop|stop speaking|stop talking|रुको|रुक जाओ|थांब|थांबा)$/iu.test(wake.command);
+}
+export function voiceHelpQuery(value){
+  const text=String(value||"").trim();
+  const match=text.match(/^(?:ai help\s*:?\s+|help me with\s+|how (?:do|can|should) i\s+|how to\s+)(.+)$/iu);
+  if(!match)return null;
+  return text.length<=500?text:null;
+}
+export function canMonitorInterruption({enabled,visible,expired,speaking,recognizing,checking,localAvailable,blocked}){
+  return Boolean(enabled&&visible&&!expired&&speaking&&!recognizing&&!checking&&localAvailable&&!blocked);
+}
