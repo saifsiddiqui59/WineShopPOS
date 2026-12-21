@@ -1,4 +1,5 @@
 import {test,expect} from '@playwright/test';
+test.use({trace:'off',video:'off',screenshot:'off'});
 const WEB='https://wspv5qa3a5e8018.z29.web.core.windows.net';
 const DB='https://juhcypzoacauzmtzqnwd.supabase.co';
 const uid='10000000-0000-4000-8000-000000000001',shop='10000000-0000-4000-8000-000000000002',pid='10000000-0000-4000-8000-000000000003';
@@ -59,7 +60,7 @@ async function setup(page){
  await expect(page.getByRole('heading',{name:'SAKSH',exact:true})).toBeVisible({timeout:20000});
  return {mutations,errors};
 }
-async function send(page,value){await page.getByLabel('Saksh command').fill(value);await page.locator('.saksh-input').getByRole('button',{name:'Send',exact:true}).click();}
+async function send(page,value){await page.getByLabel('Saksh command',{exact:true}).fill(value);await page.locator('.saksh-input').getByRole('button',{name:'Send',exact:true}).click();}
 test('synthetic browser: reviewed drafts, isolated conversations, stock scan and mode switch',async({page})=>{
  const {mutations,errors}=await setup(page);
  const log=page.getByRole('log');
@@ -76,7 +77,7 @@ test('synthetic browser: reviewed drafts, isolated conversations, stock scan and
  await send(page,'show inventory');
  await expect(page.getByRole('heading',{name:'Current stock',exact:true})).toBeVisible();
  await expect(page.getByRole('cell',{name:'Synthetic Bottle A',exact:true})).toBeVisible();
- await page.getByLabel('Saksh command').focus();
+ await page.getByLabel('Saksh command',{exact:true}).focus();
  await page.keyboard.type(product.barcode,{delay:5});await page.keyboard.press('Enter');
  await expect(log).toContainText('12 units in the current shop snapshot.');
  await page.getByRole('button',{name:'Counter',exact:true}).click();
