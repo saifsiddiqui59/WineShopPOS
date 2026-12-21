@@ -148,3 +148,5 @@ html[data-theme="dark"] .saksh-dev-design .saksh-workspace .saksh-input input{ba
 .saksh-sheet-scroll td:nth-child(9) input{width:126px}.saksh-selected-row{background:var(--ws-accent-soft)}
 .saksh-row-select{border:0;background:transparent;color:var(--sk-text);cursor:pointer;padding:6px}
 .saksh-sheet-missing{font-size:12px;color:var(--ws-warning)}.saksh-sheet-missing p{line-height:1.6;margin:6px 0}
+
+.saksh-workspace-send{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.saksh-workspace-send small{display:block;color:var(--sk-muted);font-size:11px;line-height:1.4}.saksh-workspace-input-preview{margin-top:8px;font-size:12px;max-width:100%;min-width:0}.saksh-workspace-input-preview summary{cursor:pointer}.saksh-workspace-input-preview .saksh-sheet-scroll{margin-top:6px;max-height:250px}.saksh-workspace-input-preview td{white-space:nowrap}.saksh-workspace-input-preview table{min-width:600px}

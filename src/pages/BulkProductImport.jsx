@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import SakshWorkspaceSend from "../components/SakshWorkspaceSend";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { supabase } from "../lib/supabase";
 import { useShop } from "../context/ShopContext";
@@ -82,7 +83,7 @@ function rowsFromOcrReview(categories = []) {
     .filter((row) => row && row.productName);
 }
 
-export default function BulkProductImport({sakshDraft=null,sakshActive=true,sakshVoiceBusy=false,onSakshChange=null,onSakshStatus=null,onSakshNew=null,onSakshReceive=null}={}) {
+export default function BulkProductImport({sakshDraft=null,sakshActive=true,sakshVoiceBusy=false,onSakshChange=null,onSakshStatus=null,onSakshNew=null,onSakshReceive=null,onSakshSend=null,sakshSendStatus="",sakshSent=false}={}) {
   const { categories, products, refreshAll } = useShop();
   const { lastScan, successBeep } = useScanner();
   const navigate = useNavigate();
@@ -535,6 +536,7 @@ export default function BulkProductImport({sakshDraft=null,sakshActive=true,saks
         </div>
 
         <div className="button-row" style={{ marginTop: 16 }}>
+          {sakshDraft&&<SakshWorkspaceSend status={sakshSendStatus} disabled={!editable||busy||sakshVoiceBusy||sakshSent||!rowChecks.length} onSend={onSakshSend} saveNote="Send edits as input. Draft stays in this conversation; creation is separate."/>}
           <button
             type="button"
             className="primary-button"

@@ -13,7 +13,7 @@ function clean(threads){
     id:String(t.id).slice(0,80),
     title:String(t.title||"Conversation").slice(0,80),
     turns:(Array.isArray(t.turns)?t.turns:[]).slice(-60).filter(x=>x.role==="You"||x.role==="Saksh").map(x=>({
-      id:String(x.id).slice(0,80),role:x.role,message:String(x.message||"").slice(0,4000),kind:"archived"
+      id:String(x.id).slice(0,80),role:x.role,message:String(x.kind==="workspaceReceipt"?"Local workspace review received. Structured details are not saved in conversation history.":x.message||"").slice(0,4000),kind:"archived"
     })),
     context:cleanContext(t.context),reportTopic:safeReportTopic(t.reportTopic),
     draft:"",view:"home",pending:false,edit:null

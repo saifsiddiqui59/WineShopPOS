@@ -1,0 +1,36 @@
+import test from 'node:test';import assert from 'node:assert/strict';
+import {makeThread} from '../src/lib/sakshThreads.mjs';
+import {newProductWorkspace,applyProductText} from '../src/lib/sakshProductWorkspace.mjs';
+import {newWorkspace,applyPurchaseText,patchRow} from '../src/lib/sakshWorkspace.mjs';
+import {emptyLiveBill,reviseLiveBill} from '../src/lib/sakshLiveBill.mjs';
+import {submitWorkspaceInput,currentWorkspaceInput,lastWorkspaceReceipt,workspaceSnapshot} from '../src/lib/sakshWorkspaceInput.mjs';
+import {saveHistory,loadHistory} from '../src/lib/sakshHistory.mjs';
+let seq=0;const id=()=>String(++seq);
+const p={id:'p',name:'Synthetic A',active:true,sizeMl:650,unitsPerCase:12,mrp:150};
+const catalogue={products:[p],categories:[]};
+function send(threads,kind,draft,threadId='a'){return submitWorkspaceInput(threads,{threadId,kind,draftId:draft.id||'billing',revision:draft.revision,userTurnId:id(),replyTurnId:id(),catalogue,liveDraft:kind==='billing'?draft:null});}
+test('edited product sheet is user input with immutable snapshot, duplicate send guard and local validation',()=>{
+ let d=newProductWorkspace(id(),id());d=applyProductText(d,'add product: Synthetic New; size: 650; purchase price: 100; MRP: 150; selling price: 145',[],id);
+ let threads=[{...makeThread('a'),view:'productSheet',productSheet:d},makeThread('b')];
+ threads=send(threads,'productMaster',d);
+ assert.equal(threads[0].turns[0].role,'You');assert.equal(threads[0].turns[0].workspace.rows[0].values.sellingPrice,'145');
+ assert.match(threads[0].turns[1].message,/Current draft checks passed/);assert.equal(threads[1].turns.length,0);assert.deepEqual(threads[0].context,[]);
+ assert.equal(send(threads,'productMaster',d),threads);
+ const old=d;d=applyProductText(d,'selling price: 146',[],id);threads=[{...threads[0],productSheet:d},threads[1]];
+ assert.equal(send(threads,'productMaster',old),threads);
+ assert.match(currentWorkspaceInput(threads[0],'productMaster',d),/Edited since/);
+ threads=send(threads,'productMaster',d);assert.equal(threads[0].turns[0].workspace.rows[0].values.sellingPrice,'145');assert.equal(threads[0].turns[2].workspace.rows[0].values.sellingPrice,'146');
+ const map=new Map(),storage={getItem:k=>map.get(k),setItem:(k,v)=>map.set(k,v)};saveHistory(storage,'history',threads,'a',1000);
+ const archived=loadHistory(storage,'history',1001);assert.equal(archived.threads[0].turns[0].workspace,undefined);assert.ok(!JSON.stringify(archived).includes('Synthetic New'));
+});
+test('purchase snapshot captures current edited quantities and incomplete data, not execution',()=>{
+ let d=newWorkspace('receiveStock',id());d=applyPurchaseText(d,'supplier: Test Supplier',[p],id);d=applyPurchaseText(d,'add 2 cases of Synthetic A, at 1200 per case',[p],id);d=patchRow(d,d.rows[0].id,{cases:'3'});
+ const threads=send([{...makeThread('a'),view:'purchaseSheet',purchaseSheet:d}],'receiveStock',d);
+ assert.equal(threads[0].turns[0].workspace.rows[0].values.cases,'3');assert.match(lastWorkspaceReceipt(threads[0]),/36 units/);assert.match(lastWorkspaceReceipt(threads[0]),/Invoice number/);assert.match(lastWorkspaceReceipt(threads[0]),/No transaction was executed/);
+ assert.equal(threads[0].purchaseSheet,d);
+});
+test('billing send is a reviewed local snapshot only',()=>{
+ const d=reviseLiveBill(emptyLiveBill(),'bill for 2 Synthetic A');
+ const threads=send([{...makeThread('a'),view:'billing'}],'billing',d);
+ assert.equal(threads[0].turns[0].workspace.rows[0].values.quantity,'2');assert.match(threads[0].turns[1].message,/2 units/);assert.ok(!threads[0].turns[0].actions);
+});

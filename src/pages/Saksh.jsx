@@ -8,6 +8,9 @@ import POS from "./POS";
 import OwnerCenter from "./OwnerCenter";
 import PurchasePlanner from "./PurchasePlanner";
 import SakshPurchaseWorkspace from "../components/SakshPurchaseWorkspace";
+import SakshWorkspaceSend from "../components/SakshWorkspaceSend";
+import SakshWorkspaceInputPreview from "../components/SakshWorkspaceInputPreview";
+import {submitWorkspaceInput,currentWorkspaceInput,lastWorkspaceInput,isWorkspaceRecall,lastWorkspaceReceipt} from "../lib/sakshWorkspaceInput.mjs";
 import {newProductWorkspace,isProductStart,updateProductRows,applyProductText,flagProductInstruction,acknowledgeProductInstruction} from "../lib/sakshProductWorkspace.mjs";
 import {undoWorkspace} from "../lib/sakshWorkspace.mjs";
 import {purchaseRecoveryKey,tabRecoveryId,recoverySnapshot,restoreRecovery,reviewRecoveryKey,validReviewBackup} from "../lib/sakshPurchaseRecovery.mjs";
@@ -219,6 +222,7 @@ function SakshWorkspace({active,onCounterState}){
       if(!wake.command){setVoiceNotice("Listening. Say your command.");return true;}
       text=wake.command;
     }else text=raw;
+    if(recallWorkspace(id,text)){sessionState.until=renewLiveVoiceDeadline(sessionState,Date.now());return true;}
     if(captureProducts(id,text)){sessionState.until=renewLiveVoiceDeadline(sessionState,Date.now());setVoiceNotice("Product draft updated locally. Continue speaking or edit the sheet.");return true;}
     if(capturePurchase(id,text)){sessionState.productTarget=false;sessionState.until=renewLiveVoiceDeadline(sessionState,Date.now());setVoiceNotice("Purchase draft updated locally. Continue speaking or edit the sheet.");return true;}
     const state=liveBillsRef.current[id]||emptyLiveBill();
@@ -301,6 +305,16 @@ function SakshWorkspace({active,onCounterState}){
   voiceSettings.current={language,speechEnabled};
   const supported=Boolean(window.SpeechRecognition||window.webkitSpeechRecognition);
   const patch=(id,value)=>setThreads(old=>patchThread(old,id,value));
+  function sendWorkspace(id,kind,draftId,revision){
+    if(!visibleRef.current||activeRef.current!==id||document.hidden||liveSpeechBusy.current)return;
+    const liveDraft=kind==="billing"?liveBillsRef.current[id]:null;
+    const userTurnId=crypto.randomUUID(),replyTurnId=crypto.randomUUID();
+    setThreads(old=>submitWorkspaceInput(old,{threadId:id,kind,draftId,revision,userTurnId,replyTurnId,catalogue:{products,categories:categories||[]},liveDraft}));
+  }
+  function recallWorkspace(id,raw){
+    if(!isWorkspaceRecall(raw))return false;
+    append(id,"You",String(raw));say(id,lastWorkspaceReceipt(threadsRef.current.find(t=>t.id===id)));return true;
+  }
   function openProducts(id,reset=false){const draft=newProductWorkspace(crypto.randomUUID(),crypto.randomUUID());if(liveSession.current?.id===id){liveSession.current.productTarget=true;liveSession.current.purchaseTarget=false;}patch(id,t=>({view:"productSheet",productSheet:reset||!t.productSheet?draft:t.productSheet}));}
   function changeProducts(id,fn,action){patch(id,t=>{const d=t.productSheet;if(!d||d.status!=="editing")return {};if(action==="undo")return {productSheet:undoWorkspace(d)};if(action==="acknowledge")return {productSheet:acknowledgeProductInstruction(d)};if(action==="select")return {productSheet:{...d,selected:fn}};return {productSheet:updateProductRows(d,fn)};});}
   function flagProductSpeech(id,message){patch(id,t=>t.productSheet?.status==="editing"?{productSheet:flagProductInstruction(t.productSheet,message)}:{});}
@@ -610,6 +624,7 @@ function SakshWorkspace({active,onCounterState}){
   function submit(raw,id=activeRef.current,{internal=false}={}){
     if(!visibleRef.current)return;
     if(!internal&&liveSession.current?.id===id&&acceptLiveBillInput(id,raw,{spoken:false})){patch(id,{draft:""});return;}
+    if(recallWorkspace(id,raw)){patch(id,{draft:""});return;}
     if(captureProducts(id,raw)){patch(id,{draft:""});return;}
     if(capturePurchase(id,raw)){patch(id,{draft:""});return;}
     const original=tidy(raw).replace(/^hey\s+saksh[,! ]*/i,"").trim();if(!original)return;
@@ -1051,6 +1066,7 @@ function SakshWorkspace({active,onCounterState}){
           {thread.turns.length?thread.turns.map(t=><article className={"saksh-turn "+(t.role==="You"?"saksh-user":"saksh-assistant")} key={t.id}>
             <div className="saksh-turn-label">{t.role}{t.kind==="correction"?" · Corrected reply":t.kind==="archived"?" · Saved transcript":""}</div>
             {t.role==="Saksh"?<button disabled={t.streamState==="streaming"} type="button" className="saksh-reply-edit" aria-label="Edit Saksh reply" onClick={()=>patch(thread.id,{edit:{id:t.id,text:t.message}})}>{t.message||"Waiting for reply…"}<small>{t.streamState==="streaming"?"Receiving live reply…":"✎ Click to correct"}</small></button>:<div className="saksh-turn-text">{t.message}</div>}
+            {t.kind==="workspaceInput"&&<SakshWorkspaceInputPreview workspace={t.workspace}/>}
             {t.kind==="voiceHelp"&&<div className="saksh-controls"><small>{({streaming:t.general?"Streaming general chat":"Streaming app guidance",complete:t.general?"General chat complete":"App guidance complete",failed:"Incomplete reply · verify before use",cancelled:"Reply stopped"})[t.streamState]}{t.provider?" · "+t.provider:""}</small>{(Number.isFinite(t.firstTextMs)||Number.isFinite(t.firstSpeechMs))&&<small>First text: {Number.isFinite(t.firstTextMs)?(t.firstTextMs/1000).toFixed(2)+"s":"—"} · First spoken phrase: {Number.isFinite(t.firstSpeechMs)?(t.firstSpeechMs/1000).toFixed(2)+"s":"not measured"}{Number.isFinite(t.streamTotalMs)?" · Text complete: "+(t.streamTotalMs/1000).toFixed(2)+"s":""}</small>}{t.streamState==="streaming"&&<button type="button" className="secondary-button" onClick={()=>cancelVoiceReply(thread.id)}>Stop reply</button>}</div>}
             {t.kind==="billDraft"&&<div className="saksh-controls">
               <small>{({ready:"Draft · catalogue validation on apply",applying:"Checking cart…",applied:"Added to cart",superseded:"Replaced by correction",needs_review:"Interrupted · review the existing cart before creating another draft"})[t.draftStatus]}</small>
@@ -1121,6 +1137,7 @@ function SakshWorkspace({active,onCounterState}){
             </label>}
           </div>)}
           <div className="saksh-controls">
+            {Boolean(liveBill?.rows.length)&&<SakshWorkspaceSend status={currentWorkspaceInput(thread,"billing",liveBill)} disabled={Boolean(interim)||liveSpeechBusy.current||lastWorkspaceInput(thread,"billing","billing")?.revision===liveBill.revision} onSend={()=>sendWorkspace(thread.id,"billing","billing",liveBill.revision)}/>}
             <button type="button" className="primary-button" disabled={liveBill?.status!=="ready"||liveBill?.rows.some(row=>matchingLiveProducts(row.query,products).length!==1)||Boolean(interim)||Boolean(cartPending.current)||thread.pending||loadingData||Boolean(dataError)} onClick={()=>reviewLiveBill(thread.id,liveBill.revision)}>Add to cart</button>
             <button type="button" className="secondary-button" onClick={()=>{stopVoice();saveLiveBill(thread.id,{...emptyLiveBill(),revision:(liveBillsRef.current[thread.id]?.revision||0)+1});}}>Discard draft</button>
           </div>
@@ -1145,8 +1162,8 @@ function SakshWorkspace({active,onCounterState}){
       <p>For stock loss, type “broken: 2 x exact product name”. Supplier arrivals must use Receive Stock in the normal app.</p>
     </section>}
     {active&&recoveryNotice&&["purchaseSheet","purchaseReview"].includes(thread.view)&&<small role="status" className="saksh-privacy-note">{recoveryNotice}</small>}
-    {threads.filter(t=>t.productSheet).map(t=><div key={t.productSheet.id} hidden={!active||thread.id!==t.id||thread.view!=="productSheet"}><Suspense fallback={<p>Loading product entry…</p>}><ProductEntry sakshDraft={t.productSheet} sakshActive={active&&thread.id===t.id&&thread.view==="productSheet"} sakshVoiceBusy={Boolean(interim)||liveSpeechBusy.current} onSakshChange={(fn,action)=>changeProducts(t.id,fn,action)} onSakshStatus={status=>{if(status==="saving"&&activeRef.current===t.id)stopVoice();patch(t.id,x=>x.productSheet?.id===t.productSheet.id?{productSheet:{...x.productSheet,status}}:{});}} onSakshNew={()=>openProducts(t.id,true)} onSakshReceive={()=>{stopVoice();openPurchase(t.id);}}/></Suspense></div>)}
-    {active&&thread.view==="purchaseSheet"&&thread.purchaseSheet&&<SakshPurchaseWorkspace key={thread.id} draft={thread.purchaseSheet} products={products} suppliers={suppliers||[]} voiceBusy={liveSpeechBusy.current} catalogueUnavailable={loadingData||Boolean(dataError)} onChange={fn=>changePurchase(thread.id,fn)} onDiscard={()=>discardPurchase(thread.id)} onReview={(payload,rev)=>reviewPurchase(thread.id,payload,rev)}/>}
+    {threads.filter(t=>t.productSheet).map(t=><div key={t.productSheet.id} hidden={!active||thread.id!==t.id||thread.view!=="productSheet"}><Suspense fallback={<p>Loading product entry…</p>}><ProductEntry sakshDraft={t.productSheet} sakshSendStatus={currentWorkspaceInput(t,"productMaster",t.productSheet)} sakshSent={lastWorkspaceInput(t,"productMaster",t.productSheet.id)?.revision===t.productSheet.revision} onSakshSend={()=>sendWorkspace(t.id,"productMaster",t.productSheet.id,t.productSheet.revision)} sakshActive={active&&thread.id===t.id&&thread.view==="productSheet"} sakshVoiceBusy={Boolean(interim)||liveSpeechBusy.current} onSakshChange={(fn,action)=>changeProducts(t.id,fn,action)} onSakshStatus={status=>{if(status==="saving"&&activeRef.current===t.id)stopVoice();patch(t.id,x=>x.productSheet?.id===t.productSheet.id?{productSheet:{...x.productSheet,status}}:{});}} onSakshNew={()=>openProducts(t.id,true)} onSakshReceive={()=>{stopVoice();openPurchase(t.id);}}/></Suspense></div>)}
+    {active&&thread.view==="purchaseSheet"&&thread.purchaseSheet&&<SakshPurchaseWorkspace key={thread.id} draft={thread.purchaseSheet} sendStatus={currentWorkspaceInput(thread,"receiveStock",thread.purchaseSheet)} sent={lastWorkspaceInput(thread,"receiveStock",thread.purchaseSheet.id)?.revision===thread.purchaseSheet.revision} onSend={()=>sendWorkspace(thread.id,"receiveStock",thread.purchaseSheet.id,thread.purchaseSheet.revision)} products={products} suppliers={suppliers||[]} voiceBusy={liveSpeechBusy.current} catalogueUnavailable={loadingData||Boolean(dataError)} onChange={fn=>changePurchase(thread.id,fn)} onDiscard={()=>discardPurchase(thread.id)} onReview={(payload,rev)=>reviewPurchase(thread.id,payload,rev)}/>}
     {threads.filter(t=>t.receivingPayload).map(t=><div key={t.receivingPayload.receiveKey} hidden={!active||thread.id!==t.id||thread.view!=="purchaseReview"}><Suspense fallback={<p>Loading purchase review…</p>}><PurchaseReceiving sakshDraft={t.receivingPayload} sakshRecoveryKey={reviewRecoveryKey(recoveryKey,t.purchaseSheet?.id)} sakshRestored={Boolean(t.receivingRestored)} sakshActive={active&&thread.id===t.id&&thread.view==="purchaseReview"} onSakshReceived={receipt=>purchaseFinished(t.id,receipt)}/></Suspense></div>)}
     {active&&thread.view==="purchasing"&&<PurchasePlanner key={thread.id} sakshDraft={thread.purchaseImport||null}/> }
     {active&&thread.view==="telegram"&&<OwnerTelegram key={thread.id} sakshDraft={thread.telegramImport||null}/> }
