@@ -100,6 +100,21 @@ function SakshWorkspace({active,onCounterState}){
       cartPending.current=null;setCommand(null);
     }
   },[active]);
+  async function aiDraft(id,text){
+    if(requests.current.has(id)||!session?.access_token||!profile?.shop_id){say(id,"An AI request is already running or sign-in is required.");return;}
+    if(requests.current.size>=2){say(id,"Two AI requests are active. Local billing remains available.");return;}
+    const controller=new AbortController();requests.current.set(id,controller);patch(id,{pending:true});
+    try{
+      const r=await fetch(DEV+"/functions/v1/saksh-dev",{method:"POST",signal:controller.signal,headers:{"Content-Type":"application/json",Authorization:"Bearer "+session.access_token},body:JSON.stringify({mode:"draft",message:text.slice(0,2000),selected_shop_id:profile.shop_id,scope:"SHOP",history:[]})});
+      const data=await r.json();if(!r.ok)throw Error(data.error||"AI draft unavailable");
+      if(controller.signal.aborted)return;
+      if(data.kind==="clarify"){say(id,data.question);return;}
+      const rows=data.kind==="draft"&&Array.isArray(data.rows)?parseBillDraft(formatBillDraft(data.rows)):null;
+      if(!rows)throw Error("Invalid AI draft");
+      draftReply(id,rows);
+    }catch(e){if(!controller.signal.aborted)say(id,"AI draft failed: "+e.message+". You can use prepare bill: 2 x exact product name.");}
+    finally{if(requests.current.get(id)===controller)requests.current.delete(id);if(!controller.signal.aborted)patch(id,{pending:false});}
+  }
   function draftReply(id,rows){
     append(id,"Saksh",formatBillDraft(rows),{kind:"billDraft",rows,draftStatus:"ready"});
     patch(id,{view:"billing"});
@@ -115,6 +130,8 @@ function SakshWorkspace({active,onCounterState}){
       else say(id,"Use quantity x exact product name, separated by semicolons. Example: prepare bill: 2 x Product A; 1 x Product B.");
       return;
     }
+    const aiPrefix=text.match(/^(?:ai bill|ai draft|ai बिल|एआई बिल)\s*:\s*(.+)$/isu);
+    if(aiPrefix){void aiDraft(id,aiPrefix[1]);return;}
     const next=parseSakshCommand(text);
     if(next.type==="dashboard"){patch(id,{view:"dashboard"});say(id,"Opening the existing owner dashboard.");return;}
     if(next.type==="billing"){patch(id,{view:"billing"});say(id,"Billing workspace ready. Scan a product or say its exact catalogue name.");return;}
@@ -150,7 +167,7 @@ function SakshWorkspace({active,onCounterState}){
       patch(id,t=>({turns:t.turns.map(x=>x.id===original.id?{...x,draftStatus:"superseded"}:x)}));
       const rows=parseBillDraft(text);
       if(rows)draftReply(id,rows);
-      else say(id,"Correction saved. The old draft is superseded. To make a new draft, use quantity x exact product name on each line.");
+      else void aiDraft(id,text);
       return;
     }
     say(id,"Correction received as a new user message. No stock, payment or completed transaction has been changed.");
@@ -239,7 +256,7 @@ function SakshWorkspace({active,onCounterState}){
         <div className="saksh-controls">
           <button type="button" className={thread.view==="billing"?"primary-button":"secondary-button"} onClick={()=>patch(thread.id,{view:"billing"})}>Billing</button>
           <button type="button" className={thread.view==="dashboard"?"primary-button":"secondary-button"} onClick={()=>patch(thread.id,{view:"dashboard"})}>Dashboard</button>
-          <button type="button" className="secondary-button" disabled={thread.pending||!profile?.shop_id} onClick={()=>smoke(thread.id)}>{thread.pending?"Testing Groq…":"Test AI (synthetic)"}</button>
+          <button type="button" className="secondary-button" disabled={thread.pending||!profile?.shop_id} onClick={()=>smoke(thread.id)}>{thread.pending?"AI working…":"Test AI (synthetic)"}</button>
           <select aria-label="Voice language" value={language} disabled={listening||voiceMode==="checking"} onChange={e=>setLanguage(e.target.value)}>{Object.entries(LANGS).map(([id,name])=><option key={id} value={id}>{name}</option>)}</select>
           <label><input type="checkbox" checked={speechEnabled} onChange={e=>{setSpeechEnabled(e.target.checked);if(!e.target.checked)window.speechSynthesis?.cancel();}}/> Spoken replies</label>
         </div>
@@ -273,7 +290,7 @@ function SakshWorkspace({active,onCounterState}){
           <label>Review voice transcript<textarea rows={2} value={thread.voiceDraft} maxLength={500} onChange={e=>patch(thread.id,{voiceDraft:e.target.value})}/></label>
           <div className="saksh-controls"><button type="button" className="primary-button" disabled={!thread.voiceDraft.trim()} onClick={()=>{const text=thread.voiceDraft;patch(thread.id,{voiceDraft:null});submit(text,thread.id);}}>Send voice command</button><button type="button" className="secondary-button" onClick={()=>patch(thread.id,{voiceDraft:null})}>Discard</button></div>
         </div>}
-        <small>All conversations share one counter cart. Standby requires on-device recognition; push-to-talk may use the browser cloud service. Microphone stops on mode or tab switches. No automatic payments.</small>
+        <small>All conversations share one counter cart. Standby requires on-device recognition; push-to-talk may use the browser cloud service. Microphone stops on mode or tab switches. No automatic payments. To use Groq for a natural-language bill draft, type “AI bill: 2 bottles of exact product name”. Only the submitted text is sent; do not include customer or payment details. Review every draft before adding.</small>
       </section>
     </div>
     {active&&<div hidden={thread.view!=="billing"}><POS sakshCommand={command} onSakshResult={onCounterResult} onSakshCounterState={onCounterState}/></div>}
