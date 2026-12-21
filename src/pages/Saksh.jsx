@@ -24,7 +24,7 @@ import {purchaseDraftRows,formatPurchaseDraft,parsePurchaseDraft,telegramDraft} 
 import {purchaseSummaryLines} from "../lib/purchasePlan";
 import "./saksh.css";
 import {parseBillDraft,formatBillDraft} from "../lib/sakshBillDraft.mjs";
-import {voiceFinal} from "../lib/sakshVoice.mjs";
+import {voiceFinal,canAutoSubmitVoice,joinVoiceSegments} from "../lib/sakshVoice.mjs";
 import {canContinueVoice} from "../lib/sakshCounterVision.mjs";
 const LocalCounterVision=lazyPage(()=>import("../components/vision/SakshCounterVision"));
 const ProductPhotos=lazyPage(()=>import("./VisionProductPhotos"));
@@ -121,6 +121,9 @@ function SakshWorkspace({active,onCounterState}){
   const [voiceNotice,setVoiceNotice]=useState("");
   const voiceEpoch=useRef(0);
   const voiceTimer=useRef(null);
+  const voiceCommitTimer=useRef(null);
+  const submitRef=useRef(null);
+  submitRef.current=submit;
   const [speechEnabled,setSpeechEnabled]=useState(false);
   const [connection,setConnection]=useState("Checking backend…");
   const recognition=useRef(null);
@@ -134,6 +137,9 @@ function SakshWorkspace({active,onCounterState}){
   const append=(id,role,message,extra={})=>setThreads(old=>appendTurn(old,id,{id:crypto.randomUUID(),role,message,...extra}));
   function say(id,message){
     append(id,"Saksh",message);
+    speak(id,message);
+  }
+  function speak(id,message){
     const config=voiceSettings.current;
     if(visibleRef.current&&activeRef.current===id&&config.speechEnabled&&window.speechSynthesis&&!recognition.current){
       const utterance=new SpeechSynthesisUtterance(message);
@@ -143,7 +149,7 @@ function SakshWorkspace({active,onCounterState}){
         if(!local)return;
         utterance.voice=local;
       }
-      window.speechSynthesis.cancel();window.speechSynthesis.speak(utterance);
+      window.speechSynthesis.speak(utterance);
     }
   }
   function select(id){if(id!==activeRef.current){stopVoice();setVisionOpen(false);setMenu(null);}activeRef.current=id;setActiveId(id);window.speechSynthesis?.cancel();}
@@ -173,7 +179,7 @@ function SakshWorkspace({active,onCounterState}){
   useEffect(()=>{
     function onVisibility(){if(document.hidden)stopVoice();}
     document.addEventListener("visibilitychange",onVisibility);
-    return()=>{document.removeEventListener("visibilitychange",onVisibility);voiceEpoch.current++;clearTimeout(voiceTimer.current);recognition.current?.abort();recognition.current=null;window.speechSynthesis?.cancel();for(const controller of requests.current.values())controller.abort();requests.current.clear();};
+    return()=>{document.removeEventListener("visibilitychange",onVisibility);voiceEpoch.current++;clearTimeout(voiceTimer.current);clearTimeout(voiceCommitTimer.current);recognition.current?.abort();recognition.current=null;window.speechSynthesis?.cancel();for(const controller of requests.current.values())controller.abort();requests.current.clear();};
   },[]);
   useEffect(()=>{
     if(!active){
@@ -201,6 +207,7 @@ function SakshWorkspace({active,onCounterState}){
   }
   function draftReply(id,rows){
     append(id,"Saksh",formatBillDraft(rows),{kind:"billDraft",rows,draftStatus:"ready"});
+    speak(id,"Billing draft ready. Review the products and quantities before applying.");
   }
   function showStock(id,query){
     const p=findStockProduct(products,query);
@@ -287,6 +294,7 @@ function SakshWorkspace({active,onCounterState}){
     const approved=approvedIntentCommand(command);
     if(!approved){say(id,"AI proposed an unsupported command. Use an existing shop control.");return;}
     append(id,"Saksh",approved,{kind:"intentDraft",draftStatus:"ready",provider});
+    speak(id,"Proposed command ready. Review it before continuing.");
   }
   async function interpret(id,text){
     if(requests.current.has(id)||requests.current.size>=2||!session?.access_token||!profile?.shop_id){say(id,"AI request already running or sign-in required.");return;}
@@ -425,7 +433,8 @@ function SakshWorkspace({active,onCounterState}){
     if(!keepSession){voiceSessionUntil.current=0;setVoiceSession(false);window.speechSynthesis?.cancel();}
     voiceEpoch.current++;
     clearTimeout(voiceTimer.current);
-    voiceTimer.current=null;
+    clearTimeout(voiceCommitTimer.current);
+    voiceTimer.current=null;voiceCommitTimer.current=null;
     const r=recognition.current;recognition.current=null;
     try{r?.abort();}catch{}
     setListening(false);setVoiceMode("off");setInterim("");
@@ -438,6 +447,7 @@ function SakshWorkspace({active,onCounterState}){
     const epoch=++voiceEpoch.current;
     const r=new Speech();
     let state=followup?"awake":wake?"standby":"push",finished=false;
+    const segments=[];
     setVoiceNotice("");setInterim("");
     if(wake||followup){
       // No cloud fallback for standby microphone. Require browser on-device recognition.
@@ -459,25 +469,40 @@ function SakshWorkspace({active,onCounterState}){
     const valid=()=>recognition.current===r&&epoch===voiceEpoch.current&&visibleRef.current&&!document.hidden&&activeRef.current===origin;
     const timeout=(ms)=>{clearTimeout(voiceTimer.current);voiceTimer.current=setTimeout(()=>{if(valid()){stopVoice();setVoiceNotice("Voice session ended. Enable listening again when ready.");}},ms);};
     r.onstart=()=>{if(!valid())return;setListening(true);setVoiceMode(state);timeout(followup?Math.min(30000,Math.max(1000,voiceSessionUntil.current-Date.now())):wake?600000:30000);};
+    function finishTranscript(){
+      if(!valid()||finished)return;
+      const command=joinVoiceSegments(segments);
+      if(!command)return;
+      finished=true;
+      const sessionActive=voiceSessionUntil.current>Date.now();
+      const handsFree=sessionActive&&(wake||followup)&&canAutoSubmitVoice(command)&&!requests.current.has(origin)&&!cartPending.current&&!lossPending.current;
+      stopVoice(sessionActive);
+      if(handsFree){
+        setVoiceNotice("Read-only voice command submitted.");
+        submitRef.current(command,origin);
+      }else{
+        patch(origin,{voiceDraft:command});
+        setVoiceNotice("Voice captured. Check the transcription and send it when ready.");
+        if(sessionActive)speak(origin,"Please review the captured command before sending.");
+      }
+    }
     r.onresult=e=>{
       if(!valid()||finished)return;
+      clearTimeout(voiceCommitTimer.current);
       let partial="";
       for(let i=e.resultIndex;i<e.results.length;i++){
         const result=e.results[i],text=result[0]?.transcript||"";
-        if(!result.isFinal){if(state!=="standby")partial+=text;continue;}
+        if(!result.isFinal){if(state!=="standby")partial+=text+" ";continue;}
+        if(state==="review"){segments.push(text);continue;}
         const next=voiceFinal(state,text);state=next.state;
         if(state==="awake"){setVoiceMode("awake");setVoiceNotice("I am listening. Say your command.");timeout(20000);}
-        if(state==="review"&&next.command){
-          finished=true;
-          patch(origin,{voiceDraft:next.command});
-          setVoiceNotice("Voice captured. Check the transcription and send it when ready.");
-          stopVoice(voiceSessionUntil.current>Date.now());return;
-        }
+        if(state==="review"&&next.command){segments.push(next.command);setVoiceMode("awake");}
       }
-      setInterim(partial.slice(0,500));
+      setInterim(joinVoiceSegments([...segments,partial]));
+      if(segments.length&&!partial.trim())voiceCommitTimer.current=setTimeout(finishTranscript,850);
     };
     r.onerror=e=>{if(valid()){stopVoice();if(e.error!=="aborted")setVoiceNotice("Speech recognition stopped: "+e.error);}};
-    r.onend=()=>{if(recognition.current===r){stopVoice();if(!finished)setVoiceNotice("Listening ended. Enable again to continue.");}};
+    r.onend=()=>{if(recognition.current===r){if(segments.length&&valid()){finishTranscript();return;}stopVoice();if(!finished)setVoiceNotice("Listening ended. Enable again to continue.");}};
     try{r.start();}catch{stopVoice();setVoiceNotice("Could not start microphone.");}
   }
   function beginVoiceSession(){
@@ -545,7 +570,7 @@ function SakshWorkspace({active,onCounterState}){
             <button type="button" className="secondary-button" onClick={()=>{if(window.confirm("Delete saved device history and stop saving? Current conversation messages stay open.")){setRetainHistory(false);clearHistory(window.localStorage,archiveKey);setHistoryNotice("Saved device history removed.");}}}>Clear saved history</button>
             {historyNotice&&<small role="status">{historyNotice}</small>}
             <button type="button" className="secondary-button" disabled={thread.pending||!profile?.shop_id} onClick={()=>{setMenu(null);void smoke(thread.id);}}>Test AI (synthetic)</button>
-            <details><summary>Commands and privacy</summary><p>All conversations share one counter cart. Voice commands require review. Standby is on-device; push-to-talk may use the browser cloud service. To interpret a request with AI, type “AI: show today's sales” or “AI bill: 2 bottles of exact product name”. Submitted AI text goes to a configured provider; omit customer and payment details. Local examples: “prepare bill: 2 x Product A”, “show inventory”, “expense: Rent | 1000 | CASH | December rent”.</p></details>
+            <details><summary>Commands and privacy</summary><p>All conversations share one counter cart. Exact read-only commands can run hands-free during a local voice session. Other voice commands require review. Standby is on-device; push-to-talk may use the browser cloud service. To interpret a request with AI, type “AI: show today's sales” or “AI bill: 2 bottles of exact product name”. Submitted AI text goes to a configured provider; omit customer and payment details. Local examples: “prepare bill: 2 x Product A”, “show inventory”, “expense: Rent | 1000 | CASH | December rent”.</p></details>
           </div>}
         </div>
       </div>
