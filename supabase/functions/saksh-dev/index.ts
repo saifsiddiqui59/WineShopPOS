@@ -1,6 +1,7 @@
 import {providerTextDeltas,generalVoicePromptAllowed} from "./voiceStream.mjs";
 import {validateIntentReply} from "./intent.mjs";
 import {parseContextIds,responseContext,sanitizeModelHistory} from "./context.mjs";
+import {groqUsage,mergeGroqUsage} from "./usage.mjs";
 // DEV-only SAKSH read-only milestone. Production modules copied from main unchanged.
 // No service-role credentials, no production access, no paid fallback.
 // Live business-data chat remains opt-in until DEV schema and data review.
@@ -1077,7 +1078,7 @@ export function providerConfigs(env,synthetic=false){
   return configs;
 }
 const providerCooldown=new Map();
-export function createProviderRouter(configs,send=safeFetch,now=Date.now,cooldowns=providerCooldown){
+export function createProviderRouter(configs,send=safeFetch,now=Date.now,cooldowns=providerCooldown,onUsage=()=>{}){
   let selected=null;
   async function complete({messages,tools=[],json=false}){
     const candidates=selected?[selected]:configs;
@@ -1091,6 +1092,7 @@ export function createProviderRouter(configs,send=safeFetch,now=Date.now,cooldow
       let r;
       try{r=await send(config.url,{method:"POST",headers:{Authorization:"Bearer "+config.key,"Content-Type":"application/json"},body:JSON.stringify(payload)},18000);}
       catch{if(selected)throw err(503,"Selected provider unavailable.");continue;}
+      if(config.name==="groq"){const usage=groqUsage(r.headers,config.model,now());if(usage)onUsage(usage);}
       if(r.status===429||r.status===402){
         const retry=r.headers.get("Retry-After");
         const seconds=retry&&Number.isFinite(Number(retry))?Number(retry)*1000:retry?Date.parse(retry)-now():60000;
@@ -1152,7 +1154,7 @@ async function interpretCommand(router,question,history=[]){
 
 // Streaming help is limited to verified static app documentation. Raw user
 // questions, identifiers, financial data and database tools never go upstream.
-async function openHelpStream(configs,messages,signal){
+async function openHelpStream(configs,messages,signal,onUsage=()=>{}){
   let limited=false;
   for(const config of configs.filter(c=>c.name==="groq"||c.name==="cloudflare")){
     if(signal.aborted)throw err(503,"Request cancelled.");
@@ -1161,6 +1163,7 @@ async function openHelpStream(configs,messages,signal){
     let upstream;
     try{upstream=await fetch(config.url,{method:"POST",headers:{Authorization:"Bearer "+config.key,"Content-Type":"application/json"},body:JSON.stringify(payload),redirect:"error",signal:AbortSignal.any([signal,AbortSignal.timeout(25000)])});}
     catch{if(signal.aborted)throw err(503,"Request cancelled.");continue;}
+    if(config.name==="groq"){const usage=groqUsage(upstream.headers,config.model);if(usage)onUsage(usage);}
     if(upstream.status===429||upstream.status===402){
       const retry=upstream.headers.get("Retry-After");
       const ms=retry&&Number.isFinite(Number(retry))?Number(retry)*1000:retry?Date.parse(retry)-Date.now():60000;
@@ -1176,7 +1179,7 @@ async function openHelpStream(configs,messages,signal){
   }
   throw err(limited?429:503,limited?"Available streaming provider quota exhausted.":"No streaming provider available.");
 }
-async function voiceHelpResponse(req,body,input,log,general=false){
+async function voiceHelpResponse(req,body,input,log,general=false,usageState){
   if(body.scope!=="SHOP")throw err(400,"Voice help requires one shop.");
   if(general&&!generalVoicePromptAllowed(body.message))throw err(400,"General chat must not contain shop records or sensitive information.");
   const knowledge=general?null:searchAppKnowledge(body.message);
@@ -1193,12 +1196,13 @@ async function voiceHelpResponse(req,body,input,log,general=false){
     {role:"system",content:"Summarize the supplied static WineShopPOS app guidance in "+language+". Use short natural spoken sentences. Only describe documented app steps; never claim that you executed anything or know actual shop data. No tools, no fabricated facts, no financial or transaction instructions beyond the supplied guidance."},
     {role:"user",content:JSON.stringify(knowledge.matches.slice(0,2).map(({title,area,summary,steps,cautions})=>({title,area,summary,steps,cautions})))}
   ];
-  const upstream=(general||knowledge?.found)?await openHelpStream(providerConfigs(k=>Deno.env.get(k)),messages,signal):null;
+  const upstream=(general||knowledge?.found)?await openHelpStream(providerConfigs(k=>Deno.env.get(k)),messages,signal,usageState.observe):null;
   const output=new ReadableStream({
     async start(controller){
       let length=0;
       const emit=value=>controller.enqueue(encoder.encode(JSON.stringify(value)+"\n"));
       try{
+        if(usageState.snapshot)emit({type:"usage",groq_usage:usageState.snapshot});
         if(!upstream){emit({type:"delta",text:"I do not have verified app guidance for that request. Please name the screen or feature in English."});}
         else for await(const text of providerTextDeltas(upstream.body)){
           if(signal.aborted)throw Error("Cancelled");
@@ -1207,7 +1211,7 @@ async function voiceHelpResponse(req,body,input,log,general=false){
         }
         if(upstream&&!length)throw Error("Empty response");
         await log("SUCCEEDED").catch(()=>{});
-        emit({type:"done",provider:upstream?.provider||"local",...responseContext(body)});
+        emit({type:"done",provider:upstream?.provider||"local",...responseContext(body),groq_usage:usageState.snapshot});
         controller.close();
       }catch{
         await log("FAILED").catch(()=>{});
@@ -1221,6 +1225,7 @@ async function voiceHelpResponse(req,body,input,log,general=false){
 
 Deno.serve(async req=>{
   if(req.method==="OPTIONS")return new Response(null,{status:204,headers:cors});
+  const usageState={snapshot:null,observe:u=>{usageState.snapshot=mergeGroqUsage(usageState.snapshot,u);}};
   try{
     const config=getConfig();
     if(req.method==="GET")return response(200,{ok:true,service:"saksh-dev",provider:"groq",model:MODEL,configured:Boolean(config.groq),business_chat_enabled:Deno.env.get("SAKSH_DEV_ALLOW_BUSINESS_DATA")==="true",paid_fallback:false,ai_draft_enabled:true,ai_intent_enabled:true,providers:providerConfigs(k=>Deno.env.get(k),true).map(x=>({name:x.name,model:x.model,synthetic_only:x.name==="freellmapi"&&Deno.env.get("SAKSH_FREELLMAPI_BUSINESS_APPROVED")!=="true"}))});
@@ -1238,19 +1243,19 @@ Deno.serve(async req=>{
     const log=(status,tools=[])=>caller.rpc("ai_log_activity",{p_request_id:requestId,...caller.scope,p_question_category:smoke?"SAKSH_SMOKE":draft?"SAKSH_DRAFT":intent?"SAKSH_INTENT":voiceHelp?"SAKSH_VOICE_HELP":voiceChat?"SAKSH_VOICE_CHAT":classifyQuestion(tools),p_tools_called:tools,p_status:status,p_latency_ms:null});
     await log("STARTED");
     try{
-      if(voiceHelp||voiceChat)return await voiceHelpResponse(req,body,input,log,voiceChat);
-      const router=createProviderRouter(providerConfigs(k=>Deno.env.get(k),smoke));
+      if(voiceHelp||voiceChat)return await voiceHelpResponse(req,body,input,log,voiceChat,usageState);
+      const router=createProviderRouter(providerConfigs(k=>Deno.env.get(k),smoke),safeFetch,Date.now,providerCooldown,usageState.observe);
       if(intent){
         if(body.scope!=="SHOP")throw err(400,"Interpretation requires one shop.");
         const proposal=await interpretCommand(router,body.message,body.history);
         await log("SUCCEEDED").catch(()=>{});
-        return response(200,{...proposal,...responseContext(body),provider:router.provider(),answered_by:router.model(),request_id:requestId,actions:[]});
+        return response(200,{...proposal,...responseContext(body),provider:router.provider(),answered_by:router.model(),request_id:requestId,groq_usage:usageState.snapshot,actions:[]});
       }
       if(draft){
         if(body.scope!=="SHOP")throw err(400,"Drafts require one shop.");
         const proposal=await generateBillDraft(router,body.message,body.history);
         await log("SUCCEEDED").catch(()=>{});
-        return response(200,{...proposal,...responseContext(body),provider:router.provider(),answered_by:router.model(),request_id:requestId,actions:[]});
+        return response(200,{...proposal,...responseContext(body),provider:router.provider(),answered_by:router.model(),request_id:requestId,groq_usage:usageState.snapshot,actions:[]});
       }
       const result=await runModel({
         complete:router.complete,
@@ -1266,10 +1271,10 @@ Deno.serve(async req=>{
       });
       if(smoke&&!result.tools_called.includes("get_sales_summary"))throw err(503,"Synthetic tool call was not completed.");
       await log("SUCCEEDED",result.tools_called).catch(()=>{});
-      return response(200,{...result,...responseContext(body),provider:router.provider(),answered_by:router.model(),request_id:requestId,synthetic:smoke});
+      return response(200,{...result,...responseContext(body),provider:router.provider(),answered_by:router.model(),request_id:requestId,groq_usage:usageState.snapshot,synthetic:smoke});
     }catch(e){await log("FAILED").catch(()=>{});throw e;}
   }catch(e){
     const status=[400,401,403,413,429,503].includes(e?.statusCode)?e.statusCode:503;
-    return response(status,{error:status===503?"SAKSH temporarily unavailable or not enabled.":String(e?.message||"Request failed.")});
+    return response(status,{groq_usage:usageState.snapshot,error:status===503?"SAKSH temporarily unavailable or not enabled.":String(e?.message||"Request failed.")});
   }
 });

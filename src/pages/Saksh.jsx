@@ -25,6 +25,8 @@ import {purchaseDraftRows,formatPurchaseDraft,parsePurchaseDraft,telegramDraft} 
 import {purchaseSummaryLines} from "../lib/purchasePlan";
 import "./saksh.css";
 import SakshInkBackground from "../components/SakshInkBackground";
+import SakshUsage from "../components/SakshUsage";
+import {mergeGroqUsage} from "../../supabase/functions/saksh-dev/usage.mjs";
 import {parseBillDraft,formatBillDraft} from "../lib/sakshBillDraft.mjs";
 import {voiceFinal,canAutoSubmitVoice,joinVoiceSegments,isVoiceInterrupt,voiceHelpQuery,canMonitorInterruption,detectVoiceLanguage,isBareVoiceStop,prepareRecognitionAudio,releaseAudioStream} from "../lib/sakshVoice.mjs";
 import {readLines,splitSpeakable} from "../../supabase/functions/saksh-dev/voiceStream.mjs";
@@ -150,6 +152,8 @@ function SakshWorkspace({active,onCounterState}){
   submitRef.current=submit;
   const [speechEnabled,setSpeechEnabled]=useState(false);
   const [connection,setConnection]=useState("Checking backend…");
+  const [groqQuota,setGroqQuota]=useState(null);
+  function observeQuota(data){if(data?.groq_usage)setGroqQuota(old=>mergeGroqUsage(old,data.groq_usage));}
   const recognition=useRef(null);
   const requests=useRef(new Map());
   const streams=useRef(new Map());
@@ -254,7 +258,7 @@ function SakshWorkspace({active,onCounterState}){
     const controller=new AbortController();requests.current.set(id,controller);patch(id,{pending:true});
     try{
       const r=await fetch(DEV+"/functions/v1/saksh-dev",{method:"POST",signal:controller.signal,headers:{"Content-Type":"application/json",Authorization:"Bearer "+session.access_token},body:JSON.stringify({mode:"draft",message:text.slice(0,2000),selected_shop_id:profile.shop_id,scope:"SHOP",...aiContext(id,"draft")})});
-      const data=await r.json();if(!r.ok)throw Error(data.error||"AI draft unavailable");
+      const data=await r.json();observeQuota(data);if(!r.ok)throw Error(data.error||"AI draft unavailable");
       if(controller.signal.aborted)return;
       if(data.kind==="clarify"){rememberExchange(id,"draft",text,data.question);say(id,data.question);return;}
       const rows=data.kind==="draft"&&Array.isArray(data.rows)?parseBillDraft(formatBillDraft(data.rows)):null;
@@ -379,7 +383,7 @@ function SakshWorkspace({active,onCounterState}){
     const controller=new AbortController();requests.current.set(id,controller);patch(id,{pending:true});
     try{
       const r=await fetch(DEV+"/functions/v1/saksh-dev",{method:"POST",signal:controller.signal,headers:{"Content-Type":"application/json",Authorization:"Bearer "+session.access_token},body:JSON.stringify({mode:"intent",message:text.slice(0,1500),selected_shop_id:profile.shop_id,scope:"SHOP",...aiContext(id,"intent")})});
-      const data=await r.json();if(controller.signal.aborted)return;
+      const data=await r.json();observeQuota(data);if(controller.signal.aborted)return;
       if(!r.ok)throw Error(data.error||"AI unavailable");
       if(data.kind==="clarify"){rememberExchange(id,"intent",text,data.question);say(id,data.question);return;}
       if(data.kind!=="command")throw Error("Invalid command");
@@ -414,11 +418,12 @@ function SakshWorkspace({active,onCounterState}){
     };
     try{
       const r=await fetch(DEV+"/functions/v1/saksh-dev",{method:"POST",signal:controller.signal,headers:{"Content-Type":"application/json",Authorization:"Bearer "+session.access_token},body:JSON.stringify({mode:general?"voice_chat":"voice_help",message:question.slice(0,500),language:audioPreferences.current.autoReplyLanguage?detectVoiceLanguage(question,voiceSettings.current.language):voiceSettings.current.language,selected_shop_id:profile.shop_id,scope:"SHOP",...aiContext(id,general?"voice_chat":"voice_help")})});
-      if(!r.ok||!r.headers.get("Content-Type")?.includes("application/x-ndjson"))throw Error("Streaming help unavailable");
+      if(!r.ok){const data=await r.json().catch(()=>null);observeQuota(data);throw Error("Streaming help unavailable");}
+      if(!r.headers.get("Content-Type")?.includes("application/x-ndjson"))throw Error("Streaming help unavailable");
       for await(const line of readLines(r.body)){
         if(controller.signal.aborted)throw Error("Cancelled");
         if(!line.trim())continue;
-        const event=JSON.parse(line);
+        const event=JSON.parse(line);observeQuota(event);
         if(event.type==="delta"&&typeof event.text==="string"){
           if(firstTextMs===null){firstTextMs=Math.round(performance.now()-started);update({firstTextMs});}
           answer+=event.text;if(answer.length>4000)throw Error("Reply too long");
@@ -716,7 +721,7 @@ function SakshWorkspace({active,onCounterState}){
     append(id,"You","Run synthetic Groq connectivity test");
     try{
       const res=await fetch(DEV+"/functions/v1/saksh-dev",{method:"POST",signal:controller.signal,headers:{"Content-Type":"application/json",Authorization:"Bearer "+session.access_token},body:JSON.stringify({mode:"smoke",selected_shop_id:profile.shop_id,...aiContext(id,"smoke")})});
-      const result=await res.json();
+      const result=await res.json();observeQuota(result);
       if(!res.ok)throw Error(result.error||"Synthetic test failed");
       if(!controller.signal.aborted)say(id,"Synthetic AI test: "+result.answer);
     }catch(e){if(!controller.signal.aborted)say(id,"Synthetic AI test failed: "+e.message);}
@@ -800,6 +805,7 @@ function SakshWorkspace({active,onCounterState}){
         <form className="saksh-input" onSubmit={e=>{e.preventDefault();submit(thread.draft,thread.id);}}>
           <input ref={composerRef} value={thread.draft} onChange={e=>patch(thread.id,{draft:e.target.value})} maxLength={500} aria-label="Saksh command" placeholder="Ask SAKSH anything"/>
           <div className="saksh-composer-actions">
+            <SakshUsage usage={groqQuota} context={thread.context}/>
             <button type="button" className="saksh-icon" title={listening||voiceMode==="checking"?"Stop listening":"Speak"} aria-label={listening||voiceMode==="checking"?"Stop listening":"Speak"} disabled={!supported} onClick={()=>startVoice(false)}>{listening||voiceMode==="checking"?<MicOff size={20}/>:<Mic size={20}/>}</button>
             <button type="submit" className="saksh-send" aria-label="Send" title="Send" disabled={!thread.draft.trim()}><ArrowUp size={20}/></button>
           </div>
