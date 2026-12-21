@@ -13,6 +13,7 @@ import {
   paydayText, dailyEmailText,
 } from "../lib/purchasePlan";
 import { telegramShareLink } from "../lib/purchasePlan";
+import {resolvePurchaseDraft} from "../lib/sakshPurchase.mjs";
 import { Send } from "lucide-react";
 
 const FILTERS = [
@@ -22,7 +23,7 @@ const FILTERS = [
 const emptyEvent = () => ({ id: null, title: "", type: "DRY_DAY", start: "", end: "", level: "UNKNOWN", notes: "" });
 const emptyDry = () => ({ open: false, title: "Dry day", date: "", level: "NORMAL" });
 
-export default function PurchasePlanner() {
+export default function PurchasePlanner({sakshDraft=null}={}) {
   const { profile } = useAuth();
   const isAdmin = profile?.role === "ADMIN";
   const [plan, setPlan] = useState(null);
@@ -43,6 +44,7 @@ export default function PurchasePlanner() {
   const [dailyEmail, setDailyEmail] = useState(null);
   const [params, setParams] = useSearchParams();
   const eventFormRef = useRef(null);
+  const importedDraft = useRef(null);
 
   const say = (ok, text) => setMessage({ ok, text });
   const [tgSuppliers, setTgSuppliers] = useState(() => new Set());
@@ -101,6 +103,15 @@ export default function PurchasePlanner() {
 
   const items = useMemo(() => (Array.isArray(plan?.items) ? plan.items : []), [plan]);
   const visible = useMemo(() => filterItems(items, filter, query), [items, filter, query]);
+  function importSakshDraft(){
+    if(!sakshDraft?.id||importedDraft.current===sakshDraft.id||loading||busy)return;
+    const result=resolvePurchaseDraft(sakshDraft.rows,items);
+    if(!result.ok){say(false,result.error);return;}
+    if(!window.confirm("Replace the current purchase planner selection with this reviewed SAKSH draft? No purchase order is created yet."))return;
+    importedDraft.current=sakshDraft.id;
+    setSelected(result.selected);setCases(result.cases);setFilter("ALL");setQuery("");
+    say(true,"SAKSH case quantities loaded. Check current supplier, cost, pack size and delivery date before creating a draft PO.");
+  }
   const orders = useMemo(() => supplierOrders(items, selected, cases), [items, selected, cases]);
   const summary = plan?.summary || {};
   // Remember ticks and edited cases for today's plan, so a refresh or a phone lock doesn't lose them.
@@ -289,6 +300,7 @@ export default function PurchasePlanner() {
       <div className="button-row"><button className="primary-button" disabled={busy || !quickDry.date}>Add dry day</button>
         <button type="button" className="secondary-button" onClick={() => setQuickDry(emptyDry())}>Cancel</button></div>
     </form> : null}
+    {sakshDraft?.id&&importedDraft.current!==sakshDraft.id&&<div className="panel"><strong>Reviewed SAKSH purchase draft</strong><p>{sakshDraft.rows.length} product line(s). Import only replaces the planner selection.</p><button type="button" className="primary-button" disabled={loading||busy} onClick={importSakshDraft}>Load reviewed case quantities</button></div>}
     {message.text ? <div className={message.ok ? "purchase-message" : "purchase-message error"} role="status">{message.text}</div> : null}
     {noRecentSales(items) ? <div className="purchase-message" role="status">No sales were billed in the last 30 days, so every product shows as not selling and there is nothing to forecast yet. Bill through POS and the plan fills in automatically.</div> : null}
     {!noRecentSales(items) && Number(plan?.history_days || 0) < 21 ? <div className="purchase-message" role="status">Sales history is short ({plan?.history_days || 0} days), so forecasts are rough. They improve automatically as you bill.</div> : null}
