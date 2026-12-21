@@ -25,6 +25,7 @@ import {purchaseSummaryLines} from "../lib/purchasePlan";
 import "./saksh.css";
 import {parseBillDraft,formatBillDraft} from "../lib/sakshBillDraft.mjs";
 import {voiceFinal,canAutoSubmitVoice,joinVoiceSegments} from "../lib/sakshVoice.mjs";
+import {readLines,splitSpeakable} from "../../supabase/functions/saksh-dev/voiceStream.mjs";
 import {canContinueVoice} from "../lib/sakshCounterVision.mjs";
 const LocalCounterVision=lazyPage(()=>import("../components/vision/SakshCounterVision"));
 const ProductPhotos=lazyPage(()=>import("./VisionProductPhotos"));
@@ -102,7 +103,7 @@ function SakshWorkspace({active,onCounterState}){
   const openWorkspace=view=>{patch(thread.id,{view,lowOnly:false,stockFilter:""});setMenu(null);setMenuSearch("");};
   const reportCounterState=useRef(onCounterState);reportCounterState.current=onCounterState;
   const counterStateHandler=useRef(value=>{setCounterHasWork(value);reportCounterState.current?.(value);}).current;
-  useEffect(()=>{const el=logRef.current;if(el)el.scrollTop=el.scrollHeight;},[thread.id,thread.turns.length,thread.pending]);
+  useEffect(()=>{const el=logRef.current;if(el)el.scrollTop=el.scrollHeight;},[thread.id,thread.turns.length,thread.turns.at(-1)?.message,thread.pending]);
   useEffect(()=>{if(active&&home)composerRef.current?.focus({preventScroll:true});},[active,thread.id,home]);
   useEffect(()=>{
     if(!menu)return;
@@ -128,6 +129,7 @@ function SakshWorkspace({active,onCounterState}){
   const [connection,setConnection]=useState("Checking backend…");
   const recognition=useRef(null);
   const requests=useRef(new Map());
+  const streams=useRef(new Map());
   const cartPending=useRef(null);
   const lastScanId=useRef(lastScan?.id);
   const voiceSettings=useRef({language,speechEnabled});
@@ -151,6 +153,10 @@ function SakshWorkspace({active,onCounterState}){
       }
       window.speechSynthesis.speak(utterance);
     }
+  }
+  function interruptSpeech(id=activeRef.current){
+    const stream=streams.current.get(id);if(stream)stream.muted=true;
+    window.speechSynthesis?.cancel();
   }
   function select(id){if(id!==activeRef.current){stopVoice();setVisionOpen(false);setMenu(null);}activeRef.current=id;setActiveId(id);window.speechSynthesis?.cancel();}
   function newConversation(){
@@ -314,6 +320,41 @@ function SakshWorkspace({active,onCounterState}){
     patch(id,t=>({turns:t.turns.map(x=>x.id===turn.id?{...x,draftStatus:"applied"}:x)}));
     submit(turn.message,id);
   }
+  async function voiceHelp(id,question){
+    if(requests.current.has(id)||requests.current.size>=2||!session?.access_token||!profile?.shop_id){say(id,"AI request already running or sign-in required.");return;}
+    const controller=new AbortController(),turnId=crypto.randomUUID(),stream={controller,muted:false};
+    requests.current.set(id,controller);streams.current.set(id,stream);
+    patch(id,{pending:true});
+    setThreads(old=>appendTurn(old,id,{id:turnId,role:"Saksh",message:"",kind:"voiceHelp",streamState:"streaming"}));
+    const update=value=>patch(id,t=>({turns:t.turns.map(x=>x.id===turnId?{...x,...value}:x)}));
+    let answer="",speechBuffer="",completed=false;
+    const speakPhrases=(flush=false)=>{
+      const next=splitSpeakable(speechBuffer,flush);speechBuffer=next.rest;
+      if(!stream.muted)for(const phrase of next.phrases)speak(id,phrase);
+    };
+    try{
+      const r=await fetch(DEV+"/functions/v1/saksh-dev",{method:"POST",signal:controller.signal,headers:{"Content-Type":"application/json",Authorization:"Bearer "+session.access_token},body:JSON.stringify({mode:"voice_help",message:question.slice(0,500),language:voiceSettings.current.language,selected_shop_id:profile.shop_id,scope:"SHOP",history:[]})});
+      if(!r.ok||!r.headers.get("Content-Type")?.includes("application/x-ndjson"))throw Error("Streaming help unavailable");
+      for await(const line of readLines(r.body)){
+        if(controller.signal.aborted)throw Error("Cancelled");
+        if(!line.trim())continue;
+        const event=JSON.parse(line);
+        if(event.type==="delta"&&typeof event.text==="string"){
+          answer+=event.text;if(answer.length>4000)throw Error("Reply too long");
+          update({message:answer});speechBuffer+=event.text;speakPhrases();
+        }else if(event.type==="done"){
+          completed=true;speakPhrases(true);update({streamState:"complete",provider:event.provider});break;
+        }else if(event.type==="error")throw Error("Stream interrupted");
+      }
+      if(!completed)throw Error("Incomplete stream");
+    }catch{
+      stream.muted=true;if(activeRef.current===id)window.speechSynthesis?.cancel();
+      update({message:answer||"Voice help unavailable.",streamState:controller.signal.aborted?"cancelled":"failed"});
+    }finally{
+      if(requests.current.get(id)===controller){requests.current.delete(id);patch(id,{pending:false});}
+      if(streams.current.get(id)===stream)streams.current.delete(id);
+    }
+  }
   function submit(raw,id=activeRef.current){
     if(!visibleRef.current)return;
     const text=tidy(raw).replace(/^hey\s+saksh[,! ]*/i,"").trim();if(!text)return;
@@ -325,6 +366,8 @@ function SakshWorkspace({active,onCounterState}){
       else say(id,"Use quantity x exact product name, separated by semicolons. Example: prepare bill: 2 x Product A; 1 x Product B.");
       return;
     }
+    const help=text.match(/^ai help\s*:\s*(.+)$/isu);
+    if(help){void voiceHelp(id,help[1]);return;}
     const aiPrefix=text.match(/^(?:ai bill|ai draft|ai बिल|एआई बिल)\s*:\s*(.+)$/isu);
     if(aiPrefix){void aiDraft(id,aiPrefix[1]);return;}
     const ai=text.match(/^ai\s*:\s*(.+)$/isu);
@@ -430,7 +473,7 @@ function SakshWorkspace({active,onCounterState}){
     say(id,"Correction received as a new user message. No stock, payment or completed transaction has been changed.");
   }
   function stopVoice(keepSession=false){
-    if(!keepSession){voiceSessionUntil.current=0;setVoiceSession(false);window.speechSynthesis?.cancel();}
+    if(!keepSession){voiceSessionUntil.current=0;setVoiceSession(false);interruptSpeech();}
     voiceEpoch.current++;
     clearTimeout(voiceTimer.current);
     clearTimeout(voiceCommitTimer.current);
@@ -563,14 +606,14 @@ function SakshWorkspace({active,onCounterState}){
           {menu==="settings"&&<div className="saksh-popover saksh-settings" aria-label="SAKSH settings panel">
             <h3>Settings</h3><small role="status">{connection}</small>
             <label>Voice language<select aria-label="Voice language" value={language} disabled={listening||voiceMode==="checking"} onChange={e=>setLanguage(e.target.value)}>{Object.entries(LANGS).map(([id,name])=><option key={id} value={id}>{name}</option>)}</select></label>
-            <label className="saksh-check"><input type="checkbox" checked={speechEnabled} onChange={e=>{setSpeechEnabled(e.target.checked);if(!e.target.checked)window.speechSynthesis?.cancel();}}/> Spoken replies</label>
+            <label className="saksh-check"><input type="checkbox" checked={speechEnabled} onChange={e=>{setSpeechEnabled(e.target.checked);if(!e.target.checked)interruptSpeech();}}/> Spoken replies</label>
             <button type="button" className="secondary-button" disabled={!supported} onClick={()=>startVoice(true)}>{voiceMode!=="off"?"Stop microphone":"Enable Hey Saksh (on-device preview)"}</button>
             <button type="button" className="secondary-button" disabled={!supported} onClick={beginVoiceSession}>{voiceSession?"End voice conversation":"Start local voice conversation (5 min)"}</button>
             <label className="saksh-check"><input type="checkbox" checked={retainHistory} onChange={e=>toggleHistory(e.target.checked)}/> Remember on this device (7 days)</label>
             <button type="button" className="secondary-button" onClick={()=>{if(window.confirm("Delete saved device history and stop saving? Current conversation messages stay open.")){setRetainHistory(false);clearHistory(window.localStorage,archiveKey);setHistoryNotice("Saved device history removed.");}}}>Clear saved history</button>
             {historyNotice&&<small role="status">{historyNotice}</small>}
             <button type="button" className="secondary-button" disabled={thread.pending||!profile?.shop_id} onClick={()=>{setMenu(null);void smoke(thread.id);}}>Test AI (synthetic)</button>
-            <details><summary>Commands and privacy</summary><p>All conversations share one counter cart. Exact read-only commands can run hands-free during a local voice session. Other voice commands require review. Standby is on-device; push-to-talk may use the browser cloud service. To interpret a request with AI, type “AI: show today's sales” or “AI bill: 2 bottles of exact product name”. Submitted AI text goes to a configured provider; omit customer and payment details. Local examples: “prepare bill: 2 x Product A”, “show inventory”, “expense: Rent | 1000 | CASH | December rent”.</p></details>
+            <details><summary>Commands and privacy</summary><p>All conversations share one counter cart. Exact read-only commands can run hands-free during a local voice session. Other voice commands require review. Standby is on-device; push-to-talk may use the browser cloud service. To interpret a request with AI, type “AI: show today's sales” or “AI bill: 2 bottles of exact product name”. For streaming spoken app guidance try “AI help: how to receive stock”. Only matching static help documentation goes to the provider; no shop records or raw help question. Other submitted AI text goes to a configured provider; omit customer and payment details. Local examples: “prepare bill: 2 x Product A”, “show inventory”, “expense: Rent | 1000 | CASH | December rent”.</p></details>
           </div>}
         </div>
       </div>
@@ -579,7 +622,8 @@ function SakshWorkspace({active,onCounterState}){
         <div ref={logRef} className="saksh-log" role="log" aria-live="polite">
           {thread.turns.length?thread.turns.map(t=><article className={"saksh-turn "+(t.role==="You"?"saksh-user":"saksh-assistant")} key={t.id}>
             <div className="saksh-turn-label">{t.role}{t.kind==="correction"?" · Corrected reply":t.kind==="archived"?" · Saved transcript":""}</div>
-            {t.role==="Saksh"?<button type="button" className="saksh-reply-edit" aria-label="Edit Saksh reply" onClick={()=>patch(thread.id,{edit:{id:t.id,text:t.message}})}>{t.message}<small>✎ Click to correct</small></button>:<div className="saksh-turn-text">{t.message}</div>}
+            {t.role==="Saksh"?<button disabled={t.streamState==="streaming"} type="button" className="saksh-reply-edit" aria-label="Edit Saksh reply" onClick={()=>patch(thread.id,{edit:{id:t.id,text:t.message}})}>{t.message||"Waiting for reply…"}<small>{t.streamState==="streaming"?"Receiving live reply…":"✎ Click to correct"}</small></button>:<div className="saksh-turn-text">{t.message}</div>}
+            {t.kind==="voiceHelp"&&<div className="saksh-controls"><small>{({streaming:"Streaming app guidance",complete:"App guidance complete",failed:"Incomplete reply · verify before use",cancelled:"Reply stopped"})[t.streamState]}{t.provider?" · "+t.provider:""}</small>{t.streamState==="streaming"&&<button type="button" className="secondary-button" onClick={()=>{interruptSpeech(thread.id);streams.current.get(thread.id)?.controller.abort();}}>Stop reply</button>}</div>}
             {t.kind==="billDraft"&&<div className="saksh-controls">
               <small>{({ready:"Draft · catalogue validation on apply",applying:"Checking cart…",applied:"Added to cart",superseded:"Replaced by correction",needs_review:"Interrupted · review the existing cart before creating another draft"})[t.draftStatus]}</small>
               {t.draftStatus==="ready"&&<button type="button" className="primary-button" disabled={Boolean(cartPending.current)||Boolean(thread.edit)} onClick={()=>applyDraft(thread.id,t)}>Review & add to cart</button>}
@@ -616,7 +660,7 @@ function SakshWorkspace({active,onCounterState}){
         </form>
         {(voiceMode!=="off"||voiceSession)&&<div className="saksh-voice-status">
           <span role="status">{({off:"Paused for review or reply",checking:"Checking local language support…",standby:"Waiting for Hey Saksh",awake:"Listening for command",push:"Listening"})[voiceMode]}</span>
-          {voiceSession&&<button type="button" className="saksh-icon" onClick={()=>window.speechSynthesis?.cancel()} title="Interrupt spoken reply" aria-label="Interrupt spoken reply">Ⅱ</button>}
+          {voiceSession&&<button type="button" className="saksh-icon" onClick={()=>interruptSpeech()} title="Interrupt spoken reply" aria-label="Interrupt spoken reply">Ⅱ</button>}
           <button type="button" className="saksh-icon" onClick={()=>stopVoice()} title="Stop microphone" aria-label="Stop microphone"><MicOff size={17}/></button>
         </div>}
         {voiceNotice&&(listening||voiceSession||menu==="settings"||voiceMode!=="off")&&<small role="status">{voiceNotice}</small>}
