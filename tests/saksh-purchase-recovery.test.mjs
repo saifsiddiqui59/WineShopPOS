@@ -26,3 +26,19 @@ test('final review manifest references scoped encrypted backup without storing a
  assert.equal(snap.sheets[0].review,true);assert.equal(snap.sheets[0].sheet.unresolved,true);assert.equal(snap.sheets[0].receivingPayload,undefined);
  assert.equal(restoreRecovery({sakshRecovery:snap},1001).sheets[0].review,true);
 });
+import {localRecoveryEntries,restoreLocalEntries} from '../src/lib/sakshPurchaseRecovery.mjs';
+import {newProductWorkspace,applyProductText} from '../src/lib/sakshProductWorkspace.mjs';
+import {newCountWorkspace,applyCountText} from '../src/lib/sakshCountWorkspace.mjs';
+import {newExtraSheet,extraText} from '../src/lib/sakshExtraSheets.mjs';
+test('local sheets recover as non-executable verified drafts and transferred sheets are excluded',()=>{
+ const p={id:id(70),name:'Synthetic item',active:true};
+ let product=newProductWorkspace(id(71),id(72));product=applyProductText(product,'product name: Synthetic product',[],()=>id(73));
+ let count=newCountWorkspace(id(74));count=applyCountText(count,'count: 4 x Synthetic item',[p],id(75));
+ let pay=newExtraSheet('payroll',id(76),id(77),'2026-12-22');pay=extraText(pay,'employee: Synthetic employee',[],[]);
+ const thread={id:id(78),title:'Counter',productSheet:product,countSheet:count,payrollSheet:pay};
+ const entries=localRecoveryEntries([thread]);assert.equal(entries.length,3);
+ const restored=restoreLocalEntries(entries);assert.ok(restored.every(e=>e.sheet.unresolved&&e.sheet.undo.length===0));
+ assert.equal(restored.find(e=>e.view==='countSheet').sheet.rows[0].quantity,'4');
+ assert.equal(localRecoveryEntries([{...thread,countImport:{},financeImport:{}}]).length,1);
+ assert.equal(localRecoveryEntries([{...thread,productSheet:{...product,status:'submitted'}}]).some(e=>e.view==='productSheet'),false);
+});

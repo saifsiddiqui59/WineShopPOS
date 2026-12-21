@@ -596,6 +596,26 @@ test('synthetic browser: payroll and purchase order draft opening and local inpu
  expect(aiRequests).toHaveLength(0);expect(errors).toEqual([]);
  expect(mutations.filter(x=>/payroll_pay|payroll_add_advance|create_purchase_order|record_expense/i.test(x))).toEqual([]);
 });
+test('synthetic browser: count transfer verifies a mocked open session and never adjusts inventory',async({page})=>{
+ const {mutations,errors}=await setup(page);
+ const countId='10000000-0000-4000-8000-000000000019';
+ let counted=null;const writes=[];
+ const respond=(route,data)=>route.fulfill({status:200,headers:cors,contentType:'application/json',body:JSON.stringify(data)});
+ await page.route('**/rest/v1/stock_counts?*',route=>respond(route,[{id:countId,status:'OPEN',count_number:'TEST-COUNT'}]));
+ await page.route('**/rest/v1/stock_count_items?*',route=>respond(route,[{id:'item',product_id:pid,expected_quantity:12,counted_quantity:counted}]));
+ await page.route('**/rest/v1/rpc/set_stock_count_quantity',route=>{const data=route.request().postDataJSON();writes.push(data);counted=data.p_quantity;return respond(route,null);});
+ await send(page,"let's do stock count");const sheet=page.getByLabel('Physical count draft sheet',{exact:true});
+ await send(page,'count: 7 x Synthetic Bottle A');
+ await expect(sheet.getByLabel('Count row 1 quantity',{exact:true})).toHaveValue('7');
+ await sheet.getByRole('button',{name:'Review transfer to stock count',exact:true}).click();
+ const confirm=page.getByRole('button',{name:'Confirm transfer to count session',exact:true});
+ await expect(confirm).toBeEnabled();expect(writes).toHaveLength(0);
+ page.once('dialog',d=>d.accept());await confirm.click();
+ await expect(page.getByText('Transfer verified.',{exact:true})).toBeVisible();
+ expect(writes).toEqual([{p_stock_count_id:countId,p_product_id:pid,p_quantity:7}]);
+ await expect(confirm).toBeDisabled();expect(errors).toEqual([]);
+ expect(mutations.filter(x=>/approve_stock_count|submit_stock_count|adjust_stock/i.test(x))).toEqual([]);
+});
 test('real DEV: one synthetic AI inference using dedicated test credentials',async({page})=>{
  const email=process.env.DEV_E2E_EMAIL,password=process.env.DEV_E2E_PASSWORD;
  test.skip(!email||!password,'Dedicated DEV test account secrets are missing.');

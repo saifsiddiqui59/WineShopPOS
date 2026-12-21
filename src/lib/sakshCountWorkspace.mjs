@@ -5,6 +5,7 @@ export const newCountWorkspace=id=>({kind:"physicalCount",id,revision:0,status:"
 export const validCountQuantity=value=>/^\d{1,7}$/.test(String(value))&&Number(value)<=1000000;
 export function countIssues(draft,products){
  const issues=[],seen=new Set();
+ if(draft.unresolved)issues.push("Verify the recovered count sheet first.");
  if(!draft.rows.length)issues.push("Choose at least one product.");
  draft.rows.forEach((row,i)=>{
   const prefix="Row "+(i+1)+": ";

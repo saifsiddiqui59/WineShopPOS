@@ -7,7 +7,7 @@ export default function SakshCountWorkspace({draft,products,onChange,onSend,send
  const issues=countIssues(draft,products);
  return <section className="panel saksh-purchase-sheet" aria-label="Physical count draft sheet">
  <h2>Physical stock count draft</h2><small>Local draft · Revision {draft.revision} · No inventory changes</small>
- <p role="status">{draft.notice}</p>
+ <p role="status">{draft.notice}</p>{draft.unresolved&&<button type="button" className="secondary-button" onClick={()=>onChange(d=>reviseWorkspace(d,{unresolved:false}))}>I verified the draft</button>}
  <div className="saksh-sheet-actions"><label>Choose product<select aria-label="Count product" value={selected} onChange={e=>setSelected(e.target.value)}><option value="">Select exact product</option>{products.filter(p=>p.active===true).map(p=><option key={p.id} value={p.id}>{p.name} {p.barcode?"("+p.barcode+")":""}</option>)}</select></label>
  <button type="button" className="secondary-button" disabled={!selected||draft.rows.length>=MAX_ROWS||catalogueUnavailable} onClick={()=>{const id=crypto.randomUUID();onChange(d=>chooseCountProduct(d,selected,products,id));setSelected("");}}>Add count row</button>
  <button type="button" className="secondary-button" disabled={!draft.undo.length} onClick={()=>onChange(undoWorkspace)}>Undo</button></div>
