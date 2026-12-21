@@ -166,7 +166,10 @@ export default function AddProduct() {
       );
       navigate("/purchasing/ocr");
     } else {
-      navigate("/products");
+      navigate("/products", {
+        replace: true,
+        state: { createdProduct: { id: result.productId, name: form.name || "Product", barcode: form.barcode || "" } },
+      });
     }
     return result;
   }
