@@ -324,6 +324,30 @@ test('synthetic browser: one live recognition event can open and populate purcha
  expect(errors).toEqual([]);
  expect(mutations.filter(x=>/receive_stock|purchase_receive|complete_sale|adjust_stock/i.test(x))).toEqual([]);
 });
+test('synthetic browser: unfinished purchase sheet recovers after tab refresh',async({page})=>{
+ const {mutations,errors,aiRequests}=await setup(page);
+ await send(page,'new purchase');
+ const sheet=page.getByLabel('Purchase draft sheet',{exact:true});
+ await expect(sheet).toBeVisible();
+ await send(page,'supplier: Synthetic Supplier');
+ await send(page,'invoice number: RECOVERY-1');
+ await send(page,'invoice date: 2026-12-21');
+ await send(page,'add five cases of Synthetic Bottle A, at 1200 per case');
+ await expect(sheet.getByLabel('Row 1 Cases',{exact:true})).toHaveValue('5');
+ await expect(page.getByText('Purchase draft saved on this device.',{exact:true})).toBeVisible();
+ // Wait for the encrypted latest write, not just an earlier header save.
+ await expect.poll(()=>page.evaluate(async()=>{const db=await new Promise((resolve,reject)=>{const q=indexedDB.open('wineshoppos_purchase_drafts_v1');q.onsuccess=()=>resolve(q.result);q.onerror=reject;});try{const rows=await new Promise((resolve,reject)=>{const q=db.transaction('purchase_drafts').objectStore('purchase_drafts').getAll();q.onsuccess=()=>resolve(q.result);q.onerror=reject;});const r=rows.find(x=>x.id.startsWith('saksh-sheet:'));if(!r)return false;const key=await new Promise((resolve,reject)=>{const q=db.transaction('crypto_keys').objectStore('crypto_keys').get('purchase-draft-aes-key');q.onsuccess=()=>resolve(q.result.key);q.onerror=reject;});const bytes=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));const plain=await crypto.subtle.decrypt({name:'AES-GCM',iv:bytes(r.iv)},key,bytes(r.cipher));return JSON.parse(new TextDecoder().decode(plain)).sakshRecovery.sheets[0].sheet.rows[0]?.cases==='5';}finally{db.close();}})).toBe(true);
+ await page.reload();
+ await expect(sheet.getByLabel('Purchase invoice',{exact:true})).toHaveValue('RECOVERY-1');
+ await expect(sheet.getByLabel('Row 1 Cases',{exact:true})).toHaveValue('5');
+ await expect(sheet.getByRole('button',{name:'Review receiving',exact:true})).toBeDisabled();
+ await expect(sheet.getByRole('button',{name:'I checked the unclear instruction',exact:true})).toBeVisible();
+ page.once('dialog',d=>d.accept());
+ await sheet.getByRole('button',{name:'Discard draft',exact:true}).click();
+ await expect(sheet).toHaveCount(0);
+ expect(aiRequests).toHaveLength(0);expect(errors).toEqual([]);
+ expect(mutations.filter(x=>/receive_stock|purchase_receive|complete_sale|adjust_stock/i.test(x))).toEqual([]);
+});
 test('real DEV: one synthetic AI inference using dedicated test credentials',async({page})=>{
  const email=process.env.DEV_E2E_EMAIL,password=process.env.DEV_E2E_PASSWORD;
  test.skip(!email||!password,'Dedicated DEV test account secrets are missing.');
