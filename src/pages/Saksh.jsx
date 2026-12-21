@@ -8,7 +8,7 @@ import POS from "./POS";
 import OwnerCenter from "./OwnerCenter";
 import PurchasePlanner from "./PurchasePlanner";
 import SakshPurchaseWorkspace from "../components/SakshPurchaseWorkspace";
-import {purchaseRecoveryKey,tabRecoveryId,recoverySnapshot,restoreRecovery} from "../lib/sakshPurchaseRecovery.mjs";
+import {purchaseRecoveryKey,tabRecoveryId,recoverySnapshot,restoreRecovery,reviewRecoveryKey,validReviewBackup} from "../lib/sakshPurchaseRecovery.mjs";
 import {saveOfflinePurchaseDraft,loadOfflinePurchaseDraft,removeOfflinePurchaseDraft} from "../lib/offlinePurchaseDraft";
 import {newWorkspace,isPurchaseStart,applyPurchaseText,addRows,newPurchaseRow,selectProduct,matchProduct,flagPurchaseInstruction} from "../lib/sakshWorkspace.mjs";
 const PurchaseReceiving=lazyPage(()=>import("./Purchases"));
@@ -17,7 +17,7 @@ import OwnerStaff from "./OwnerStaff";
 import OwnerPayroll from "./OwnerPayroll";
 import Expenses from "./Expenses";
 import OwnerProfit from "./OwnerProfit";
-import {localNaturalCommand,isAutomaticReadOnly,requiresLocalFinancialReview,summarizeInventory} from "../lib/sakshNatural.mjs";
+import {localNaturalCommand,correctedReadRequest,isAutomaticReadOnly,requiresLocalFinancialReview,summarizeInventory} from "../lib/sakshNatural.mjs";
 import VisionCameraWall from "./VisionCameraWall";
 import VisionCameras from "./VisionCameras";
 import {parseFinanceDraft,formatFinanceDraft,reportIntent} from "../lib/sakshFinance.mjs";
@@ -55,7 +55,7 @@ const EXTRA_COMPONENTS={
 };
 const WORKSPACES={purchaseSheet:"New purchase",purchaseReview:"Purchase review",billing:"Billing",dashboard:"Dashboard",inventory:"Inventory",purchasing:"Purchase planner",telegram:"Telegram",staff:"Staff",payroll:"Payroll",expenses:"Expenses",profit:"Profit",cameras:"Cameras",cameraSetup:"Camera setup",productPhotos:"Product photos",...EXTRA_VIEWS};
 const DEV = "https://juhcypzoacauzmtzqnwd.supabase.co";
-const LANGS = {"en-IN":"English","hi-IN":"हिन्दी","mr-IN":"मराठी"};
+const LANGS = {"en-IN":"English (India)","en-US":"English (US)","hi-IN":"हिन्दी","mr-IN":"मराठी"};
 const tidy = value => String(value||"").trim().replace(/[।.!?]+$/u,"").trim();
 export function parseSakshCommand(raw) {
   const text=tidy(raw).replace(/^hey\s+saksh[,! ]*/i,"").trim();
@@ -103,12 +103,52 @@ function SakshWorkspace({active,onCounterState}){
   }
   const [recoveryKey]=useState(()=>{try{return purchaseRecoveryKey(session?.user?.id,profile?.shop_id,tabRecoveryId(window.sessionStorage,()=>crypto.randomUUID()));}catch{return null;}});
   const [recoveryReady,setRecoveryReady]=useState(!recoveryKey);
+  const [recoveryWritable,setRecoveryWritable]=useState(Boolean(recoveryKey));
   const [recoveryNotice,setRecoveryNotice]=useState("");
   const recoveryWrites=useRef(Promise.resolve());
   const recoveryFingerprint=useRef(null);
+  const reviewPreparing=useRef(new Set());
   const activeRef=useRef(activeId);
-  useEffect(()=>{if(!recoveryKey)return;let alive=true;(async()=>{try{const stored=await loadOfflinePurchaseDraft(recoveryKey);if(!alive)return;const restored=restoreRecovery(stored?.payload);if(restored?.sheets.length){const recovered=restored.sheets.map(({threadId,title,sheet})=>({...makeThread(threadId,title||"Recovered purchase"),view:"purchaseSheet",purchaseSheet:sheet}));setThreads(old=>{const byId=new Map(recovered.map(t=>[t.id,t]));const merged=old.map(t=>byId.has(t.id)?{...t,...byId.get(t.id),turns:t.turns,context:t.context}:t);return [...merged,...recovered.filter(t=>!old.some(o=>o.id===t.id))].slice(0,12);});const first=restored.sheets.find(s=>s.threadId===restored.activeId)||restored.sheets[0];activeRef.current=first.threadId;setActiveId(first.threadId);setRecoveryNotice("Unfinished purchase restored. Verify the sheet before proceeding.");}else if(stored)await removeOfflinePurchaseDraft(recoveryKey);}catch{if(alive)setRecoveryNotice("Encrypted purchase recovery unavailable. Keep this tab open.");}finally{if(alive)setRecoveryReady(true);}})();return()=>{alive=false;};},[recoveryKey]);
-  useEffect(()=>{if(!recoveryReady||!recoveryKey)return;const snapshot=recoverySnapshot(threads,activeId);const fingerprint=JSON.stringify([snapshot.activeId,snapshot.sheets]);if(fingerprint===recoveryFingerprint.current)return;recoveryFingerprint.current=fingerprint;recoveryWrites.current=recoveryWrites.current.catch(()=>{}).then(async()=>{try{if(snapshot.sheets.length){const result=await saveOfflinePurchaseDraft(recoveryKey,{items:snapshot.sheets.map(s=>({id:s.sheet.id})),sakshRecovery:snapshot});if(!result.saved)throw Error("Recovery not saved");}else await removeOfflinePurchaseDraft(recoveryKey);setRecoveryNotice(snapshot.sheets.length?"Purchase draft saved on this device.":"");}catch{setRecoveryNotice("Purchase recovery could not be saved. Keep this tab open.");}});},[recoveryReady,recoveryKey,threads,activeId]);
+  useEffect(()=>{
+    if(!recoveryKey)return;let alive=true;
+    (async()=>{try{
+      const stored=await loadOfflinePurchaseDraft(recoveryKey);
+      const restored=restoreRecovery(stored?.payload);
+      const recovered=[];let unavailable=0;
+      for(const {threadId,title,sheet,review} of restored?.sheets||[]){
+        if(review){
+          const backup=await loadOfflinePurchaseDraft(reviewRecoveryKey(recoveryKey,sheet.id));
+          if(!validReviewBackup(backup?.payload,sheet.id)){unavailable++;continue;}
+          recovered.push({...makeThread(threadId,title||"Recovered purchase review"),view:"purchaseReview",purchaseSheet:{...sheet,status:"review"},receivingPayload:backup.payload,receivingRestored:true});
+        }else recovered.push({...makeThread(threadId,title||"Recovered purchase"),view:"purchaseSheet",purchaseSheet:sheet});
+      }
+      if(!alive)return;
+      if(recovered.length){
+        setThreads(old=>[...recovered.map(t=>{const existing=old.find(o=>o.id===t.id);return existing?{...existing,...t,turns:existing.turns,context:existing.context}:t;}),...old.filter(t=>!recovered.some(r=>r.id===t.id))].slice(0,12));
+        const first=recovered.find(t=>t.id===restored?.activeId)||recovered[0];
+        activeRef.current=first.id;setActiveId(first.id);
+        setRecoveryNotice("Unfinished purchase restored. Verify it before proceeding.");
+      }
+      if(unavailable){setRecoveryWritable(false);setRecoveryNotice("A saved receiving review is unavailable. Check existing receipts before re-entering the purchase. Other saved records were preserved.");}
+      else if(stored&&!restored)await removeOfflinePurchaseDraft(recoveryKey);
+    }catch{if(alive){setRecoveryWritable(false);setRecoveryNotice("Encrypted purchase recovery unavailable. Existing records preserved. Keep this tab open.");}}
+    finally{if(alive)setRecoveryReady(true);}})();
+    return()=>{alive=false;};
+  },[recoveryKey]);
+  useEffect(()=>{
+    if(!recoveryReady||!recoveryKey||!recoveryWritable)return;
+    const snapshot=recoverySnapshot(threads,activeId),fingerprint=JSON.stringify([snapshot.activeId,snapshot.sheets]);
+    if(fingerprint===recoveryFingerprint.current)return;
+    recoveryFingerprint.current=fingerprint;
+    if(snapshot.sheets.length)setRecoveryNotice("Saving purchase draft…");
+    recoveryWrites.current=recoveryWrites.current.catch(()=>{}).then(async()=>{
+      try{
+        if(snapshot.sheets.length){const result=await saveOfflinePurchaseDraft(recoveryKey,{items:snapshot.sheets.map(s=>({id:s.sheet.id})),sakshRecovery:snapshot});if(!result.saved)throw Error("Recovery not saved");}
+        else await removeOfflinePurchaseDraft(recoveryKey);
+        if(recoveryFingerprint.current===fingerprint)setRecoveryNotice(snapshot.sheets.length?"Purchase draft saved on this device.":"");
+      }catch{if(recoveryFingerprint.current===fingerprint){recoveryFingerprint.current=null;setRecoveryNotice("Purchase recovery could not be saved. Keep this tab open.");}}
+    });
+  },[recoveryReady,recoveryKey,recoveryWritable,threads,activeId]);
   const visibleRef=useRef(active);
   visibleRef.current=active;
   const thread=threads.find(t=>t.id===activeId)||threads[0];
@@ -138,6 +178,15 @@ function SakshWorkspace({active,onCounterState}){
     return()=>{document.removeEventListener("keydown",escape);document.removeEventListener("pointerdown",outside);};
   },[menu]);
   const [language,setLanguage]=useState("en-IN");
+  const [smartSpelling,setSmartSpelling]=useState(()=>{try{return localStorage.getItem("saksh-smart-spelling")!=="off";}catch{return true;}});
+  const [packInstalling,setPackInstalling]=useState(false);
+  const [packStatus,setPackStatus]=useState("");
+  async function installLocalPack(){
+    const Speech=window.SpeechRecognition||window.webkitSpeechRecognition;
+    if(typeof Speech?.install!=="function"||typeof Speech?.available!=="function"){setPackStatus("This browser does not support local pack installation. Try an updated Chrome or Edge.");return;}
+    setPackInstalling(true);setPackStatus("Checking "+LANGS[language]+"…");
+    try{const options={langs:[language],processLocally:true};const state=await Speech.available(options);if(state==="available"){setPackStatus("Language pack ready.");return;}if(state==="unavailable"){setPackStatus("Local recognition is unavailable for this language on this browser. Try English (US) or another supported language.");return;}setPackStatus("Downloading language pack…");const installed=await Speech.install(options);setPackStatus(installed?"Language pack installed. Press Speak again.":"Language pack installation failed. Check browser support and permissions.");if(installed)setVoiceNotice("");}catch{setPackStatus("Could not install local language pack. Check browser permissions and try again.");}finally{setPackInstalling(false);}
+  }
   const [listening,setListening]=useState(false);
   const [voiceMode,setVoiceMode]=useState("off");
   const [voiceSession,setVoiceSession]=useState(false);
@@ -249,9 +298,19 @@ function SakshWorkspace({active,onCounterState}){
   const patch=(id,value)=>setThreads(old=>patchThread(old,id,value));
   function openPurchase(id){if(!recoveryReady){setRecoveryNotice("Checking saved purchase drafts. Try again when ready.");return;}const draftId=crypto.randomUUID();patch(id,t=>({view:t.receivingPayload?"purchaseReview":"purchaseSheet",purchaseSheet:!t.purchaseSheet||t.purchaseSheet.status==="complete"?newWorkspace("receiveStock",draftId):t.purchaseSheet}));}
   function changePurchase(id,fn){patch(id,t=>t.purchaseSheet?.status==="editing"?{purchaseSheet:fn(t.purchaseSheet)}:{});}
-  function capturePurchase(id,raw){if(!recoveryReady&&isPurchaseStart(raw)){setRecoveryNotice("Checking saved purchase drafts. Try again when ready.");return true;}const t=threadsRef.current.find(t=>t.id===id);const live=liveSession.current?.id===id?liveSession.current:null;if(isPurchaseStart(raw)){if(live)live.purchaseTarget=true;openPurchase(id);append(id,"You",String(raw).slice(0,500));say(id,t?.receivingPayload?"Your existing purchase review is open.":"Purchase sheet ready. Tell me the supplier, invoice number, date and products. You can keep speaking or edit any cell.");return true;}if(t?.view==="purchaseReview"&&t.receivingPayload){if(!/^(?:show|open)\s+/i.test(String(raw)))say(id,"Your purchase is in final review. Edit the receiving form directly or open another conversation.");else return false;return true;}if(!live?.purchaseTarget&&(t?.view!=="purchaseSheet"||t.purchaseSheet?.status!=="editing"))return false;const ids=Array.from({length:201},()=>crypto.randomUUID());changePurchase(id,d=>{let i=0;return applyPurchaseText(d,raw,products,()=>ids[i++]);});return true;}
+  function capturePurchase(id,raw){if(!recoveryReady&&isPurchaseStart(raw)){say(id,"Checking saved purchase drafts. Please repeat the purchase request when recovery is ready.");return true;}const t=threadsRef.current.find(t=>t.id===id);const live=liveSession.current?.id===id?liveSession.current:null;if(isPurchaseStart(raw)){if(live)live.purchaseTarget=true;openPurchase(id);append(id,"You",String(raw).slice(0,500));say(id,t?.receivingPayload?"Your existing purchase review is open.":"Purchase sheet ready. Tell me the supplier, invoice number, date and products. You can keep speaking or edit any cell.");return true;}if(t?.view==="purchaseReview"&&t.receivingPayload){if(!/^(?:show|open)\s+/i.test(String(raw)))say(id,"Your purchase is in final review. Edit the receiving form directly or open another conversation.");else return false;return true;}if(!live?.purchaseTarget&&(t?.view!=="purchaseSheet"||t.purchaseSheet?.status!=="editing"))return false;const ids=Array.from({length:201},()=>crypto.randomUUID());changePurchase(id,d=>{let i=0;return applyPurchaseText(d,raw,products,()=>ids[i++]);});return true;}
   function discardPurchase(id){if(!window.confirm("Discard this unfinished purchase sheet? No stock has been received."))return;stopVoice();patch(id,t=>t.purchaseSheet?.status==="editing"?{purchaseSheet:null,view:"home"}:{});}
-  function reviewPurchase(id,payload,revision){if(activeRef.current!==id||liveSpeechBusy.current)return;stopVoice();patch(id,t=>t.purchaseSheet?.revision===revision&&t.purchaseSheet.status==="editing"?{purchaseSheet:{...t.purchaseSheet,status:"review"},receivingPayload:payload,view:"purchaseReview"}:{});}
+  async function reviewPurchase(id,payload,revision){
+    if(activeRef.current!==id||liveSpeechBusy.current||loadingData||dataError||reviewPreparing.current.has(id))return;
+    const current=threadsRef.current.find(t=>t.id===id)?.purchaseSheet;
+    if(!current||current.revision!==revision||current.status!=="editing")return;
+    reviewPreparing.current.add(id);stopVoice();
+    try{
+      const key=reviewRecoveryKey(recoveryKey,current.id);
+      if(key&&recoveryWritable){try{const saved=await saveOfflinePurchaseDraft(key,payload);if(!saved.saved)throw Error("No saved review");}catch{setRecoveryWritable(false);setRecoveryNotice("Could not save receiving review locally. Keep this tab open.");}}
+      patch(id,t=>t.purchaseSheet?.id===current.id&&t.purchaseSheet.revision===revision&&t.purchaseSheet.status==="editing"?{purchaseSheet:{...t.purchaseSheet,status:"review"},receivingPayload:payload,receivingRestored:false,view:"purchaseReview"}:{});
+    }finally{reviewPreparing.current.delete(id);}
+  }
   function purchaseFinished(id,receipt){patch(id,t=>({purchaseSheet:t.purchaseSheet?{...t.purchaseSheet,status:"complete"}:null,receivingPayload:null,view:"home"}));say(id,"Purchase received. Receipt ID: "+receipt);}
   const append=(id,role,message,extra={})=>setThreads(old=>appendTurn(old,id,{id:crypto.randomUUID(),role,message,...extra}));
   function say(id,message){
@@ -492,7 +551,7 @@ function SakshWorkspace({active,onCounterState}){
         patch(id,{pending:false});
         submit(approved,id,{internal:true});
       }else intentReply(id,approved,data.provider);
-    }catch(e){if(!controller.signal.aborted)say(id,"AI interpretation unavailable: "+e.message+". Existing controls remain available.");}
+    }catch(e){if(!controller.signal.aborted)say(id,"I could not interpret that request. "+String(e.message||"AI unavailable").replace(/[.]+$/,"")+". Try “show dashboard”, “show inventory”, or open a workspace from the menu. No transaction was executed.");}
     finally{if(requests.current.get(id)===controller){requests.current.delete(id);if(!controller.signal.aborted)patch(id,{pending:false});}}
   }
   function useIntent(id,turn){
@@ -546,7 +605,9 @@ function SakshWorkspace({active,onCounterState}){
     const original=tidy(raw).replace(/^hey\s+saksh[,! ]*/i,"").trim();if(!original)return;
     if(!internal){patch(id,{draft:""});append(id,"You",original);}
     if(/^(?:ai|saksh|hello|hi|hey)$/iu.test(original)){say(id,"I'm here. What would you like to know about your shop?");return;}
-    const text=localNaturalCommand(original)||original;
+    const corrected=smartSpelling?correctedReadRequest(original):null;
+    const text=localNaturalCommand(original,{spelling:smartSpelling})||original;
+    if(corrected&&text!==original&&!internal)append(id,"Saksh","Understood as: "+corrected+".");
     if(/^(?:prepare|draft)\s+(?:a\s+)?bill\s*:/i.test(text)){
       const rows=parseBillDraft(text);
       if(rows)draftReply(id,rows);
@@ -692,7 +753,7 @@ function SakshWorkspace({active,onCounterState}){
     if(!("processLocally" in r)||typeof Speech.available!=="function"){stopVoice();setVoiceNotice("Continuous listening requires on-device speech recognition. Use text if unavailable; no cloud fallback.");return;}
     setVoiceMode("checking");
     try{
-      if(await Speech.available({langs:[sessionState.language],processLocally:true})!=="available"){if(valid()){stopVoice();setVoiceNotice("Install the selected on-device language pack to use continuous listening.");}return;}
+      if(await Speech.available({langs:[sessionState.language],processLocally:true})!=="available"){if(valid()){stopVoice();setVoiceNotice("Local language pack missing. Open SAKSH settings → Install local language pack, or try English (US).");}return;}
     }catch{if(valid()){stopVoice();setVoiceNotice("Could not verify the local language pack.");}return;}
     if(!valid())return;
     recognition.current=r;r.processLocally=true;r.lang=sessionState.language;r.continuous=true;r.interimResults=true;r.maxAlternatives=1;
@@ -935,8 +996,10 @@ function SakshWorkspace({active,onCounterState}){
           {menu==="settings"&&<div className="saksh-popover saksh-settings" aria-label="SAKSH settings panel">
             <h3>Settings</h3><small role="status">{connection}</small>
             <label className="saksh-check"><input type="checkbox" checked={inkEnabled} onChange={e=>toggleInk(e.target.checked)}/> Ink background</label>
-            <label>Voice language<select aria-label="Voice language" value={language} disabled={liveBilling||voiceSession||listening||voiceMode==="checking"} onChange={e=>setLanguage(e.target.value)}>{Object.entries(LANGS).map(([id,name])=><option key={id} value={id}>{name}</option>)}</select></label>
+            <label className="saksh-check"><input type="checkbox" checked={smartSpelling} onChange={e=>{setSmartSpelling(e.target.checked);try{localStorage.setItem("saksh-smart-spelling",e.target.checked?"on":"off");}catch{}}}/> Smart spelling correction (read-only commands)</label>
+            <label>Voice language<select aria-label="Voice language" value={language} disabled={liveBilling||voiceSession||listening||voiceMode==="checking"} onChange={e=>{setLanguage(e.target.value);setPackStatus("");}}>{Object.entries(LANGS).map(([id,name])=><option key={id} value={id}>{name}</option>)}</select></label>
             <label className="saksh-check"><input type="checkbox" disabled={liveBilling} checked={speechEnabled} onChange={e=>{setSpeechEnabled(e.target.checked);if(!e.target.checked)interruptSpeech();}}/> Spoken replies</label>
+            <button type="button" className="secondary-button" disabled={packInstalling||liveBilling||listening||voiceMode==="checking"} onClick={installLocalPack}>{packInstalling?"Installing language pack…":"Install local language pack"}</button>{packStatus&&<small role="status">{packStatus}</small>}
             <button type="button" className="secondary-button" disabled={!supported} onClick={()=>beginLiveBilling(true)}>{voiceMode!=="off"?"Stop microphone":"Enable Hey Saksh (optional local wake word)"}</button>
             <label className="saksh-check"><input type="checkbox" checked={bargeEnabled} disabled={!supported} onChange={e=>{setBargeEnabled(e.target.checked);if(!e.target.checked){stopBarge();setBargeStatus("");}}}/> Interrupt with Hey Saksh, stop (local preview)</label>
             <label className="saksh-check"><input type="checkbox" checked={bareStop} disabled={!bargeEnabled} onChange={e=>setBareStop(e.target.checked)}/> Also interrupt with just “stop” (headphones recommended)</label>
@@ -986,7 +1049,7 @@ function SakshWorkspace({active,onCounterState}){
           </article>):null}
           {thread.pending&&<div><p role="status">Saksh is working on this conversation. You can switch to another or correct your request.</p><button type="button" className="secondary-button" onClick={()=>{if(cancelPendingRequest(thread.id))setVoiceNotice("Previous request cancelled.");}}>Cancel active request</button></div>}
         </div>
-        <form className="saksh-input" onSubmit={e=>{e.preventDefault();submit(thread.draft,thread.id);}}>
+        <form data-purchase-recovery-ready={recoveryReady?"yes":"no"} className="saksh-input" onSubmit={e=>{e.preventDefault();submit(thread.draft,thread.id);}}>
           <input ref={composerRef} value={thread.draft} onChange={e=>patch(thread.id,{draft:e.target.value})} maxLength={500} aria-label="Saksh command" placeholder="Ask SAKSH anything"/>
           <div className="saksh-composer-actions">
             <SakshUsage usage={groqQuota} context={thread.context}/>
@@ -1046,9 +1109,9 @@ function SakshWorkspace({active,onCounterState}){
       {loadingData||dataError?<p role="status">Inventory loading or unavailable. Do not rely on unverified stock.</p>:<div className="data-table-wrapper"><table className="data-table"><thead><tr><th>Product</th><th>Barcode</th><th>Stock</th><th>Minimum</th></tr></thead><tbody>{products.filter(p=>p.active&&(!thread.lowOnly||getStock(p.id)<=p.minimumStock)&&[p.name,p.barcode,p.sku].some(v=>String(v||"").toLowerCase().includes(String(thread.stockFilter||"").toLowerCase()))).slice(0,100).map(p=><tr key={p.id}><td>{p.name}</td><td>{p.barcode||"—"}</td><td>{Object.hasOwn(inventory,p.id)?getStock(p.id):"Unverified"}</td><td>{p.minimumStock}</td></tr>)}</tbody></table><small>Showing up to 100 matching products. Filter to find more.</small></div>}
       <p>For stock loss, type “broken: 2 x exact product name”. Supplier arrivals must use Receive Stock in the normal app.</p>
     </section>}
-    {active&&recoveryNotice&&thread.view==="purchaseSheet"&&<small role="status" className="saksh-privacy-note">{recoveryNotice}</small>}
-    {active&&thread.view==="purchaseSheet"&&thread.purchaseSheet&&<SakshPurchaseWorkspace key={thread.id} draft={thread.purchaseSheet} products={products} suppliers={suppliers||[]} voiceBusy={liveSpeechBusy.current||loadingData||Boolean(dataError)} onChange={fn=>changePurchase(thread.id,fn)} onDiscard={()=>discardPurchase(thread.id)} onReview={(payload,rev)=>reviewPurchase(thread.id,payload,rev)}/>}
-    {threads.filter(t=>t.receivingPayload).map(t=><div key={t.receivingPayload.receiveKey} hidden={!active||thread.id!==t.id||thread.view!=="purchaseReview"}><Suspense fallback={<p>Loading purchase review…</p>}><PurchaseReceiving sakshDraft={t.receivingPayload} sakshActive={active&&thread.id===t.id&&thread.view==="purchaseReview"} onSakshReceived={receipt=>purchaseFinished(t.id,receipt)}/></Suspense></div>)}
+    {active&&recoveryNotice&&["purchaseSheet","purchaseReview"].includes(thread.view)&&<small role="status" className="saksh-privacy-note">{recoveryNotice}</small>}
+    {active&&thread.view==="purchaseSheet"&&thread.purchaseSheet&&<SakshPurchaseWorkspace key={thread.id} draft={thread.purchaseSheet} products={products} suppliers={suppliers||[]} voiceBusy={liveSpeechBusy.current} catalogueUnavailable={loadingData||Boolean(dataError)} onChange={fn=>changePurchase(thread.id,fn)} onDiscard={()=>discardPurchase(thread.id)} onReview={(payload,rev)=>reviewPurchase(thread.id,payload,rev)}/>}
+    {threads.filter(t=>t.receivingPayload).map(t=><div key={t.receivingPayload.receiveKey} hidden={!active||thread.id!==t.id||thread.view!=="purchaseReview"}><Suspense fallback={<p>Loading purchase review…</p>}><PurchaseReceiving sakshDraft={t.receivingPayload} sakshRecoveryKey={reviewRecoveryKey(recoveryKey,t.purchaseSheet?.id)} sakshRestored={Boolean(t.receivingRestored)} sakshActive={active&&thread.id===t.id&&thread.view==="purchaseReview"} onSakshReceived={receipt=>purchaseFinished(t.id,receipt)}/></Suspense></div>)}
     {active&&thread.view==="purchasing"&&<PurchasePlanner key={thread.id} sakshDraft={thread.purchaseImport||null}/> }
     {active&&thread.view==="telegram"&&<OwnerTelegram key={thread.id} sakshDraft={thread.telegramImport||null}/> }
     {active&&thread.view==="staff"&&<OwnerStaff key={thread.id}/>}

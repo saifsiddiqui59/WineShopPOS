@@ -29,11 +29,14 @@ async function key(){
     throw new Error("Secure offline purchase drafts are unavailable in this browser.");
   const db=await openDb();
   try{
-    const tx=db.transaction(KEY_STORE,"readwrite"),s=tx.objectStore(KEY_STORE),old=await reqPromise(s.get(KEY_ID));
+    const old=await reqPromise(db.transaction(KEY_STORE,"readonly").objectStore(KEY_STORE).get(KEY_ID));
     if(old?.key)return old.key;
-    const k=await crypto.subtle.generateKey({name:"AES-GCM",length:256},false,["encrypt","decrypt"]);
-    s.put({id:KEY_ID,key:k});
-    return k;
+    // Generate outside IndexedDB transactions; a crypto await can auto-close a transaction.
+    const candidate=await crypto.subtle.generateKey({name:"AES-GCM",length:256},false,["encrypt","decrypt"]);
+    const tx=db.transaction(KEY_STORE,"readwrite"),done=txPromise(tx),store=tx.objectStore(KEY_STORE);
+    // Recheck under the exclusive write transaction so concurrent tabs use one key.
+    const k=await new Promise((resolve,reject)=>{const req=store.get(KEY_ID);req.onerror=()=>reject(req.error);req.onsuccess=()=>{try{if(req.result?.key){resolve(req.result.key);return;}store.put({id:KEY_ID,key:candidate});resolve(candidate);}catch(e){reject(e);}};});
+    await done;return k;
   }finally{db.close();}
 }
 

@@ -13,3 +13,16 @@ test('recovery scopes and non-executable restore',()=>{
  assert.equal(recoverySnapshot([{id:id(6),purchaseSheet:{...d,status:'complete'}}],id(6),1000).sheets.length,0);
 });
 test('tab identity survives refresh',()=>{const map=new Map(),s={getItem:k=>map.get(k),setItem:(k,v)=>map.set(k,v)};assert.equal(tabRecoveryId(s,()=>id(1)),id(1));assert.equal(tabRecoveryId(s,()=>id(2)),id(1));});
+
+import {reviewRecoveryKey,validReviewBackup} from '../src/lib/sakshPurchaseRecovery.mjs';
+test('final review manifest references scoped encrypted backup without storing an action',()=>{
+ let d=newWorkspace('receiveStock',id(4));d=patchHeader(d,'supplier','Test supplier');d=addRows(d,[newPurchaseRow(id(5),'Test item')]);
+ const payload={version:2,receiveKey:'saksh-'+d.id,supplierName:'Test supplier',invoiceNumber:'INV-1',items:[{lineKey:id(5)}]};
+ const scope=purchaseRecoveryKey(id(1),id(2),id(3));
+ assert.ok(reviewRecoveryKey(scope,d.id).startsWith('saksh-review:'));
+ assert.notEqual(reviewRecoveryKey(scope,d.id),reviewRecoveryKey(purchaseRecoveryKey(id(1),id(9),id(3)),d.id));
+ assert.ok(validReviewBackup(payload,d.id));assert.equal(validReviewBackup({...payload,ingestionId:'unexpected'},d.id),false);
+ const snap=recoverySnapshot([{id:id(6),purchaseSheet:{...d,status:'review'},receivingPayload:payload}],id(6),1000);
+ assert.equal(snap.sheets[0].review,true);assert.equal(snap.sheets[0].sheet.unresolved,true);assert.equal(snap.sheets[0].receivingPayload,undefined);
+ assert.equal(restoreRecovery({sakshRecovery:snap},1001).sheets[0].review,true);
+});

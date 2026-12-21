@@ -60,6 +60,7 @@ async function setup(page){
  });
  await page.goto(WEB+'/#/saksh');
  await expect(page.getByRole('heading',{name:'SAKSH',exact:true})).toBeVisible({timeout:20000});
+ await expect(page.locator('.saksh-input')).toHaveAttribute('data-purchase-recovery-ready','yes');
  return {mutations,errors,aiRequests};
 }
 async function send(page,value){await page.getByLabel('Saksh command',{exact:true}).fill(value);await page.locator('.saksh-input').getByRole('button',{name:'Send',exact:true}).click();}
@@ -133,12 +134,18 @@ test('synthetic browser: AI interpretation requires review; finance and Telegram
  expect(mutations.filter(x=>/record_expense|telegram_send|complete_sale|adjust_stock/i.test(x))).toEqual([]);
 });
 test('synthetic browser: natural language dashboard and automatic fallback',async({page})=>{
- const {mutations,errors}=await setup(page);
+ const {mutations,errors,aiRequests}=await setup(page);
  const log=page.getByRole('log');
  await send(page,'Ai');
  await expect(log).toContainText("I'm here.");
  await send(page,'show me the dashboards');
  await expect(log).toContainText('Opening dashboard.');
+ await send(page,'show me dashboprd');
+ await expect(log).toContainText('Understood as: show me dashboard.');
+ expect(aiRequests).toHaveLength(0);
+ await send(page,'hi can you show me any dashobard');
+ await expect(log).toContainText('Understood as: can you show me any dashboard.');
+ expect(aiRequests).toHaveLength(0);
  await send(page,'Which items are sitting on the shelves right now?');
  await expect(page.getByRole('heading',{name:'Current stock',exact:true})).toBeVisible();
  await expect(log.getByRole('button',{name:'Use reviewed command'})).toHaveCount(0);
@@ -381,6 +388,26 @@ test('synthetic browser: unfinished purchase sheet recovers after tab refresh',a
  page.once('dialog',d=>d.accept());
  await sheet.getByRole('button',{name:'Discard draft',exact:true}).click();
  await expect(sheet).toHaveCount(0);
+ expect(aiRequests).toHaveLength(0);expect(errors).toEqual([]);
+ expect(mutations.filter(x=>/receive_stock|purchase_receive|complete_sale|adjust_stock/i.test(x))).toEqual([]);
+});
+test('synthetic browser: reviewed purchase draft restores safely after refresh',async({page})=>{
+ const {mutations,errors,aiRequests}=await setup(page);
+ await send(page,'new purchase');
+ const sheet=page.getByLabel('Purchase draft sheet',{exact:true});
+ await send(page,'supplier: Synthetic Supplier');
+ await send(page,'invoice number: REVIEW-RECOVERY-1');
+ await send(page,'invoice date: 2026-12-21');
+ await send(page,'add five cases of Synthetic Bottle A, at 1200 per case');
+ await sheet.getByRole('button',{name:'Review receiving',exact:true}).click();
+ await expect(page.getByRole('heading',{name:'Purchase Receiving Workspace',exact:true})).toBeVisible();
+ await page.getByLabel('Invoice Number',{exact:true}).fill('REVIEW-RECOVERY-2');
+ await expect.poll(()=>page.evaluate(async()=>{const db=await new Promise((resolve,reject)=>{const r=indexedDB.open('wineshoppos_purchase_drafts_v1');r.onsuccess=()=>resolve(r.result);r.onerror=reject;});try{const records=await new Promise((resolve,reject)=>{const r=db.transaction('purchase_drafts').objectStore('purchase_drafts').getAll();r.onsuccess=()=>resolve(r.result);r.onerror=reject;});const key=await new Promise((resolve,reject)=>{const r=db.transaction('crypto_keys').objectStore('crypto_keys').get('purchase-draft-aes-key');r.onsuccess=()=>resolve(r.result?.key);r.onerror=reject;});if(!key)return false;const bytes=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));const read=async r=>JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:bytes(r.iv)},key,bytes(r.cipher))));const manifest=records.find(r=>r.id.startsWith('saksh-sheet:')),review=records.find(r=>r.id.startsWith('saksh-review:'));return !!manifest&&!!review&&(await read(manifest)).sakshRecovery.sheets[0]?.review===true&&(await read(review)).invoiceNumber==='REVIEW-RECOVERY-2';}finally{db.close();}}),{timeout:15000}).toBe(true);
+ await page.reload();
+ await expect(page.getByRole('heading',{name:'Purchase Receiving Workspace',exact:true})).toBeVisible();
+ await expect(page.getByLabel('Invoice Number',{exact:true})).toHaveValue('REVIEW-RECOVERY-2');
+ await expect(page.getByLabel('I verified this recovered receiving draft against the invoice and checked previous receipts.',{exact:true})).not.toBeChecked();
+ await expect(page.getByRole('button',{name:'Approve & Receive Stock',exact:true})).toBeDisabled();
  expect(aiRequests).toHaveLength(0);expect(errors).toEqual([]);
  expect(mutations.filter(x=>/receive_stock|purchase_receive|complete_sale|adjust_stock/i.test(x))).toEqual([]);
 });

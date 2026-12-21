@@ -2,7 +2,7 @@ import {useState} from "react";
 import {addRows,patchHeader,patchRow,removeRow,newPurchaseRow,selectProduct,undoWorkspace,missingFields,rowAmount,rowQuantity,pastePurchaseRows,receivingPayload,matchProduct,MAX_ROWS,acknowledgePurchaseInstruction} from "../lib/sakshWorkspace.mjs";
 const money=new Intl.NumberFormat("en-IN",{style:"currency",currency:"INR"});
 const columns=[["cases","Cases"],["pack","Units/case"],["loose","Loose"],["price","₹/case"],["mrp","MRP/unit"],["batch","Batch"],["expiry","Expiry"]];
-export default function SakshPurchaseWorkspace({draft,products,suppliers,onChange,onReview,onDiscard,voiceBusy}){
+export default function SakshPurchaseWorkspace({draft,products,suppliers,onChange,onReview,onDiscard,voiceBusy,catalogueUnavailable=false}){
  const [paste,setPaste]=useState(""),[pasteOpen,setPasteOpen]=useState(false),[pasteError,setPasteError]=useState(""),[filter,setFilter]=useState("");
  const missing=missingFields(draft,products),editing=draft.status==="editing";
  const rows=draft.rows.map((r,i)=>({r,i})).filter(({r})=>!filter||r.name.toLowerCase().includes(filter.toLowerCase()));
@@ -20,7 +20,7 @@ export default function SakshPurchaseWorkspace({draft,products,suppliers,onChang
  {columns.map(([k,l])=><td key={k}><input aria-label={"Row "+(i+1)+" "+l} type={k==="expiry"?"date":["batch"].includes(k)?"text":"number"} min={["batch","expiry"].includes(k)?undefined:0} step={["price","mrp"].includes(k)?"0.01":"1"} disabled={!editing} value={r[k]} onChange={e=>update(r,k,e.target.value)}/></td>)}<td>{rowQuantity(r)??"—"}</td><td>{rowAmount(r)===null?"—":money.format(rowAmount(r))}</td><td><button type="button" className="secondary-button" aria-label={"Remove row "+(i+1)} disabled={!editing} onClick={()=>onChange(d=>removeRow(d,r.id))}>×</button></td></tr>)}
  </tbody></table><datalist id={"products-"+draft.id}>{products.filter(p=>p.active!==false).map(p=><option key={p.id} value={p.name}>{p.barcode}</option>)}</datalist></div>
  {!draft.rows.length&&<p className="muted-text">Say the products one at a time, paste rows, or add a blank row. Prices are not guessed from past purchases.</p>}
- <div className="saksh-sheet-footer"><div><strong>{money.format(draft.rows.reduce((a,r)=>a+(rowAmount(r)??0),0))}</strong><small>Entered line total · excludes invoice adjustments</small></div><button type="button" className="primary-button" disabled={!editing||missing.length>0||voiceBusy} onClick={()=>{const payload=receivingPayload(draft,products,suppliers);if(payload)onReview(payload,draft.revision);}}>Review receiving</button></div>
- {missing.length>0&&<details className="saksh-sheet-missing" open><summary>{missing.length} required details missing</summary><p>{missing.slice(0,8).join(" · ")}{missing.length>8?" · and "+(missing.length-8)+" more":""}</p></details>}
+ <div className="saksh-sheet-footer"><div><strong>{money.format(draft.rows.reduce((a,r)=>a+(rowAmount(r)??0),0))}</strong><small>Entered line total · excludes invoice adjustments</small></div><button type="button" className="primary-button" disabled={!editing||missing.length>0||voiceBusy||catalogueUnavailable} onClick={()=>{const payload=receivingPayload(draft,products,suppliers);if(payload)onReview(payload,draft.revision);}}>Review receiving</button></div>
+ {catalogueUnavailable&&<small role="status">Catalogue unavailable. You can edit or discard this local draft; receiving review is blocked until shop data is available.</small>}{missing.length>0&&<details className="saksh-sheet-missing" open><summary>{missing.length} required details missing</summary><p>{missing.slice(0,8).join(" · ")}{missing.length>8?" · and "+(missing.length-8)+" more":""}</p></details>}
  </section>;
 }
