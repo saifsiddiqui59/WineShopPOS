@@ -440,7 +440,7 @@ const TOPICS = [
     keywords: ["add stock","increase stock","opening stock","new product stock","stock shows 0","stock zero","stock adjustment","stock correction","broken bottles","damaged stock","correct stock","minimum stock","low-stock alert"],
     summary: "New bottles come in only through Stock In → Receive Stock (a supplier purchase). Creating or editing a product never changes stock, so a new product shows 0 until its purchase is received. Stock → Current Stock is for corrections: damage, broken, missing, customer/supplier return or a count correction.",
     steps: [
-      "New product: after Create Product the app opens Stock In → Receive Stock with a line for that product; enter supplier, invoice, cases/bottles and cost, then receive.",
+      "New product: Create Product saves the barcode and product details with zero stock and returns to Products. When stock arrives, use Products → Edit → Receive purchase to prefill a line, enter supplier, invoice, cases/bottles and cost, then receive.",
       "Existing product: open Stock In → Receive Stock (or Products → Edit → Receive purchase).",
       "Correction: open Stock → Current Stock, pick the product in Stock Adjustment, choose Damage / Broken / Missing / Stock Correction / return, enter the quantity (negative removes bottles) and a reason.",
       "To match the shelf, use Stock → Physical Count.",
