@@ -288,6 +288,13 @@ function SakshWorkspace({active,onCounterState}){
     if(aiPrefix){void aiDraft(id,aiPrefix[1]);return;}
     const ai=text.match(/^ai\s*:\s*(.+)$/isu);
     if(ai){void interpret(id,ai[1]);return;}
+    const openView=text.match(/^(?:open|show)\s+(dashboard|billing|inventory|low stock|purchase planner|telegram|staff|payroll|expenses|profit|cameras|camera setup)$/iu);
+    if(openView){
+      const name=openView[1].toLowerCase();
+      const view=({"low stock":"inventory","purchase planner":"purchasing","camera setup":"cameraSetup"})[name]||name;
+      patch(id,{view,stockFilter:"",lowOnly:name==="low stock"});
+      say(id,"Opening "+name+". Existing shop controls remain in place.");return;
+    }
     const extra=extraView(text);
     if(extra){patch(id,{view:extra});say(id,"Opening "+EXTRA_VIEWS[extra]+". Existing approval and transaction controls remain in place.");return;}
     const tg=telegramDraft(text);
