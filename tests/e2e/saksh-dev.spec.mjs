@@ -80,7 +80,9 @@ test('synthetic browser: reviewed drafts, isolated conversations, stock scan and
  await expect(log).toContainText('3 × Synthetic Bottle A');
  await expect(log.getByRole('button',{name:'Review & add to cart'})).toHaveCount(1);
  await page.getByRole('button',{name:'+ New conversation',exact:true}).click();
- await expect(log).not.toContainText('Synthetic Bottle A');
+ await expect(page.getByRole('heading',{name:'How can I help?',exact:true})).toBeVisible();
+ await expect(log).toHaveCount(0);
+ await expect(page.locator('.saksh-log')).toBeEmpty();
  await send(page,'show inventory');
  await expect(page.getByRole('heading',{name:'Current stock',exact:true})).toBeVisible();
  await expect(page.getByRole('cell',{name:'Synthetic Bottle A',exact:true})).toBeVisible();
