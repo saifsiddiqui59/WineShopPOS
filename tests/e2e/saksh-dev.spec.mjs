@@ -21,7 +21,7 @@ const rpc={
  telegram_status_v1:{ready:false,chats:[],pending:[],recent:[]},
  vision_samples_v1:[],vision_events_list_v1:[],vision_share_settings_v1:{share_photos:false,use_shared:false},
 };
-const cors={'access-control-allow-origin':'*','access-control-allow-headers':'*','access-control-allow-methods':'GET,HEAD,POST,OPTIONS'};
+const cors={'access-control-allow-origin':'*','access-control-allow-headers':'authorization,apikey,x-client-info,content-type,accept,accept-profile,content-profile,prefer,range,range-unit,x-supabase-api-version,x-retry-count','access-control-allow-methods':'GET,HEAD,POST,OPTIONS','access-control-expose-headers':'content-range,content-profile'};
 async function setup(page,{catalog=[product]}={}){
  const mutations=[],errors=[],aiRequests=[];
  page.on('pageerror',e=>errors.push(e.message));
@@ -271,6 +271,32 @@ test('synthetic browser: silent live billing retains microphone and accepts corr
  expect(await page.evaluate(()=>window.__liveRecognizers.filter(r=>r.started).length)).toBe(0);
  expect(errors).toEqual([]);
  expect(mutations.filter(x=>/sale|adjust|expense|payroll_pay|telegram_send|purchase_order/i.test(x))).toEqual([]);
+});
+test('synthetic browser: wake word opens billing and corrections use zero AI requests',async({page})=>{
+ await page.addInitScript(()=>{
+  class RecognitionFixture{
+   constructor(){this.processLocally=false;this.results=[];window.__wakeRecognizer=this;}
+   static async available(){return 'available';}
+   start(){this.started=true;this.onstart?.();}
+   abort(){this.started=false;this.onend?.();}
+   emit(text){const index=this.results.length,item=[{transcript:text}];item.isFinal=true;this.results.push(item);this.onresult?.({resultIndex:index,results:this.results});}
+  }
+  Object.defineProperty(window,'SpeechRecognition',{configurable:true,value:RecognitionFixture});
+ });
+ const {mutations,errors,aiRequests}=await setup(page);
+ await page.getByRole('button',{name:'SAKSH settings',exact:true}).click();
+ await page.getByRole('button',{name:'Enable Hey Saksh (optional local wake word)',exact:true}).click();
+ await expect.poll(()=>page.evaluate(()=>!!window.__wakeRecognizer?.started)).toBe(true);
+ await page.evaluate(()=>window.__wakeRecognizer.emit('ambient bill for 9 Synthetic Bottle A'));
+ expect(aiRequests).toHaveLength(0);
+ await page.evaluate(()=>window.__wakeRecognizer.emit('Hey Saksh, start billing'));
+ await page.evaluate(()=>window.__wakeRecognizer.emit('bill for 2 Synthetic Bottle A'));
+ const draft=page.getByLabel('Live billing draft',{exact:true});
+ await expect(draft).toContainText('2 × Synthetic Bottle A');
+ await page.evaluate(()=>window.__wakeRecognizer.emit('no, make it three'));
+ await expect(draft).toContainText('3 × Synthetic Bottle A');
+ expect(aiRequests).toHaveLength(0);expect(errors).toEqual([]);
+ expect(mutations.filter(x=>/complete_sale|adjust_stock|record_expense/i.test(x))).toEqual([]);
 });
 test('synthetic browser: shortened catalogue names and explicit duplicate-pack selection reach the cart',async({page})=>{
  await page.addInitScript(()=>{
@@ -566,7 +592,7 @@ test('synthetic browser: add products opens editable Product Master sheet withou
 });
 test('synthetic browser: edit expense form and submit as local input without recording',async({page})=>{
  const {mutations,errors,aiRequests}=await setup(page);
- await page.route(url=>url.origin===DB&&url.pathname==='/rest/v1/expense_categories',route=>{const method=route.request().method();if(method==='OPTIONS'||method==='HEAD')return route.fulfill({status:200,headers:cors,body:''});if(method!=='GET')return route.fallback();return route.fulfill({status:200,headers:cors,contentType:'application/json',body:JSON.stringify([{id:'10000000-0000-4000-8000-000000000009',name:'Rent',active:true}])});});
+ await page.route(url=>url.origin===DB&&url.pathname==='/rest/v1/expense_categories',route=>route.request().method()==='OPTIONS'?route.fulfill({status:204,headers:cors}):route.fulfill({status:200,headers:cors,contentType:'application/json',body:JSON.stringify([{id:'10000000-0000-4000-8000-000000000009',name:'Rent',active:true}])}));
  await send(page,"let's add an expense");
  const form=page.locator('form.panel').filter({has:page.getByRole('heading',{name:'Record Expense',exact:true})});
  await expect(form).toBeVisible();
@@ -641,8 +667,8 @@ test('synthetic browser: count transfer verifies a mocked open session and never
  const countId='10000000-0000-4000-8000-000000000019';
  let counted=null;const writes=[];
  const respond=(route,data)=>route.fulfill({status:200,headers:cors,contentType:'application/json',body:JSON.stringify(data)});
- await page.route('**/rest/v1/stock_counts?*',route=>respond(route,[{id:countId,status:'OPEN',count_number:'TEST-COUNT'}]));
- await page.route('**/rest/v1/stock_count_items?*',route=>respond(route,[{id:'item',product_id:pid,expected_quantity:12,counted_quantity:counted}]));
+ await page.route(url=>url.origin===DB&&url.pathname==='/rest/v1/stock_counts',route=>route.request().method()==='OPTIONS'?route.fulfill({status:204,headers:cors}):respond(route,route.request().headers().accept?.includes('vnd.pgrst.object')?{id:countId,status:'OPEN',count_number:'TEST-COUNT'}:[{id:countId,status:'OPEN',count_number:'TEST-COUNT'}]));
+ await page.route(url=>url.origin===DB&&url.pathname==='/rest/v1/stock_count_items',route=>route.request().method()==='OPTIONS'?route.fulfill({status:204,headers:cors}):respond(route,[{id:'item',product_id:pid,expected_quantity:12,counted_quantity:counted}]));
  await page.route('**/rest/v1/rpc/set_stock_count_quantity',route=>{const data=route.request().postDataJSON();writes.push(data);counted=data.p_quantity;return respond(route,null);});
  await send(page,"let's do stock count");const sheet=page.getByLabel('Physical count draft sheet',{exact:true});
  await send(page,'count: 7 x Synthetic Bottle A');

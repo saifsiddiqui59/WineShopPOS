@@ -63,3 +63,9 @@ test('enhanced local capture stops stale microphone tracks and requests audio co
  const ready=await prepareRecognitionAudio(devices,()=>true);
  assert.equal(ready.track,track);releaseAudioStream(ready.stream);assert.equal(stopped,2);
 });
+
+import {isBillingWakeCommand} from '../src/lib/sakshVoice.mjs';
+test('billing wake navigation is exact and does not imply execution',()=>{
+ for(const text of ['Hey SAKSH, billing','start billing','bill','बिलिंग शुरू करो','बिल करा'])assert.equal(isBillingWakeCommand(text),true);
+ for(const text of ['Hey SAKSH','bill for 2 bottles','pay bill','complete billing','show bill 123'])assert.equal(isBillingWakeCommand(text),false);
+});

@@ -64,3 +64,9 @@ export async function prepareRecognitionAudio(mediaDevices,valid){
  if(!track||track.readyState!=="live"){releaseAudioStream(stream);throw Error("No live microphone track");}
  return {stream,track};
 }
+
+// Navigation only. Product names, quantities and payment instructions are not inferred here.
+export function isBillingWakeCommand(value){
+ const wake=extractWakePhrase(value),text=String(wake.detected?wake.command:value||"").trim().replace(/[।.!?]+$/u,"").replace(/’/g,"'");
+ return /^(?:bill|billing|(?:open|show|start|begin|do|let'?s (?:do|start)) (?:a )?(?:new )?(?:bill|billing)|बिल बनाओ|बिलिंग शुरू करो|बिलिंग चालू करा|बिल करा)$/iu.test(text);
+}
