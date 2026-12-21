@@ -139,3 +139,14 @@ export function chooseLiveBillProduct(state,index,name,products,expectedRevision
  const rows=state.rows.map((r,i)=>i===index?{...r,query:matches[0].name}:r);
  return result(state,rows,"Catalogue product selected. Verify the quantity before review.");
 }
+
+// Identify only explicit billing instructions and bounded correction prefixes.
+// Unknown speech must never automatically dispatch a transactional command.
+export function isLiveBillInstruction(raw,hasDraft=false){
+ const text=normalizeLiveInstruction(raw);
+ if(initial.test(text))return true;
+ return Boolean(hasDraft&&(cancel.test(text)||/^(?:no(?:[, ]|$)|actually(?:[, ]|$)|make it\s+|change it to\s+|set it to\s+|add\s+|remove\s+|subtract\s+|replace it with\s+|change product to\s+)/iu.test(text)));
+}
+export function renewLiveVoiceDeadline(session,now){
+ return Math.min(session.hardUntil,now+300000);
+}

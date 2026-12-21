@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {emptyLiveBill,reviseLiveBill,resolveLiveBill,chooseLiveBillProduct} from '../src/lib/sakshLiveBill.mjs';
+import {emptyLiveBill,reviseLiveBill,resolveLiveBill,chooseLiveBillProduct,isLiveBillInstruction,renewLiveVoiceDeadline} from '../src/lib/sakshLiveBill.mjs';
 const bill=()=>reviseLiveBill(emptyLiveBill(),'bill for 2 Tuborg cans');
 const catalog=[{active:true,name:'Tuborg Can'},{active:true,name:'Budweiser'},{active:true,name:'Kingfisher'}];
 test('correction overwrites quantity, not adds; same utterance also works',()=>{
@@ -68,4 +68,17 @@ test('mixed language corrections, ambiguous units and catalogue selection fail s
  const chosen=chooseLiveBillProduct(transliterated,0,'Tuborg Can',catalog,transliterated.revision);
  assert.deepEqual(resolveLiveBill(chosen,catalog,chosen.revision),{ok:true,rows:[{query:'Tuborg Can',quantity:2}]});
  assert.equal(chooseLiveBillProduct(b,0,'Tuborg Can',catalog,b.revision),null);
+});
+
+test('default voice routing distinguishes explicit billing from general requests',()=>{
+ for(const q of ['bill for 2 Tuborg cans','बिल बनाओ दो Tuborg कैन','दोन Tuborg कॅनचे बिल बनवा'])assert.equal(isLiveBillInstruction(q),true);
+ for(const q of ['show dashboard','show inventory','confirm payment','add 2 Budweiser','cancel that'])assert.equal(isLiveBillInstruction(q),false);
+ for(const q of ['no three cans','add 2 Budweiser','नहीं तीन कैन कर दो','बिल रद्द करा'])assert.equal(isLiveBillInstruction(q,true),true);
+ assert.equal(isLiveBillInstruction('show inventory',true),false);
+});
+test('listening deadline renews after commands but never exceeds the hard limit',()=>{
+ const s={hardUntil:1800000};
+ assert.equal(renewLiveVoiceDeadline(s,0),300000);
+ assert.equal(renewLiveVoiceDeadline(s,250000),550000);
+ assert.equal(renewLiveVoiceDeadline(s,1750000),1800000);
 });
