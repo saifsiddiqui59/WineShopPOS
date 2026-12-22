@@ -41,6 +41,17 @@ try {
   await page.locator('#file').setInputFiles(model);
   await page.waitForFunction(()=>document.querySelector('#status').textContent.startsWith('Model loaded'),{},{timeout:60000});
   const opts=await page.locator('#clip option').allTextContents();
+  const poseMeta=JSON.parse(await page.locator('#meta').textContent());
+  assert(!poseMeta.poseEvidence?.error,JSON.stringify(poseMeta.poseEvidence));
+  assert(poseMeta.poseEvidence?.wristError < poseMeta.poseEvidence?.armLength*.03);
+  const fashion=opts.findIndex(n=>/fashion.pose/i.test(n));assert(fashion>=0,'Fashion pose missing');
+  await page.locator('#clip').selectOption(String(fashion));
+  const seekPose=async time=>{await page.locator('#seek').evaluate((el,t)=>{el.value=String(t);el.dispatchEvent(new Event('input',{bubbles:true}));},time);await page.waitForTimeout(200)};
+  await seekPose(0);const poseStart=await page.locator('#stage canvas').screenshot();
+  await seekPose(1.5);const poseHold=await page.locator('#stage canvas').screenshot({path:join(evidence,'fashion-pose.png')});
+  assert(!poseStart.equals(poseHold),'Fashion pose did not change the rendered image');
+  console.log('Fashion pose IK evidence:',JSON.stringify(poseMeta.poseEvidence));
+  await writeFile(join(evidence,'pose-evidence.json'),JSON.stringify(poseMeta.poseEvidence,null,2));
   const walk=opts.findIndex(n=>/model.walk|catwalk/i.test(n));
   assert(walk>=0);
   await page.locator('#clip').selectOption(String(walk));
@@ -58,7 +69,7 @@ try {
   await page.waitForFunction(()=>+document.querySelector('#seek').value>0.15,{},{timeout:15000});
   await page.locator('#play').click();
   await page.locator('#conciergeDemo').click();
-  const expected=['Entrance · model walk','Showcase · full turn','Welcome · greeting','Ready · relaxed idle'];
+  const expected=['Entrance · model walk','Showcase · fashion pose','Showcase · full turn','Welcome · greeting','Ready · relaxed idle'];
   for(let i=0;i<expected.length;i++){
     await page.waitForFunction(label=>document.querySelector('#sequenceStatus').textContent===label,expected[i],{timeout:30000});
     await page.waitForFunction(()=>+document.querySelector('#seek').value>0.18,{},{timeout:15000});
@@ -68,7 +79,7 @@ try {
   await page.locator('#clear').click();
   assert.equal(await page.locator('#status').textContent(),'Model unloaded.');
   assert.deepEqual(errors,[]);
-  console.log('PASS: exported concierge GLB rendered; catwalk, scrub, full turn, welcome, idle sequence and cleanup.');
+  console.log('PASS: exported concierge GLB rendered; catwalk, fashion pose, scrub, full turn, welcome, idle sequence and cleanup.');
   const video=page.video();
   await context.close();
   if(video)await video.saveAs(join(evidence,'concierge-preview.webm'));
