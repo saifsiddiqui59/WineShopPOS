@@ -1166,6 +1166,10 @@ test('synthetic browser: risk-ranked count opens selected snapshot without inven
  await expect(panel).toContainText('Targeted session:');
  expect(selections).toEqual([{p_product_ids:[pid]}]);
  await expect(page.getByRole('button',{name:'Mark Unseen = 0',exact:true})).toBeDisabled();
+ await page.getByRole('button',{name:'Submit Count',exact:true}).click();
+ await expect(page.getByText('Some products have not been counted. Enter actual quantities, including explicit zero for physically absent products.',{exact:true})).toBeVisible();
+ await expect(page.getByRole('button',{name:'Uncounted only (1)',exact:true})).toHaveAttribute('aria-pressed','true');
+ await expect(page.getByLabel('Actual count for Synthetic Bottle A',{exact:true})).toHaveValue('');
  expect(mutations.filter(x=>/approve_stock_count|submit_stock_count|adjust_stock/i.test(x))).toEqual([]);
  expect(errors).toEqual([]);
 });
@@ -1342,4 +1346,19 @@ test('synthetic browser: optional expense reference stays editable and preserves
  await expect(form.getByLabel('Reference',{exact:true})).toHaveValue('SYNTH-REF');
  expect(aiRequests).toHaveLength(0);expect(errors).toEqual([]);
  expect(mutations.filter(x=>/record_expense|void_expense/i.test(x))).toEqual([]);
+});
+
+test('synthetic browser: purchase draft optional batch fields expand without losing entered data',async({page})=>{
+ const {errors,mutations,aiRequests}=await setup(page);
+ await send(page,'new purchase');
+ await send(page,'add five cases of Synthetic Bottle A, at 1200 per case');
+ const sheet=page.getByLabel('Purchase draft sheet',{exact:true});
+ await expect(sheet.getByLabel('Row 1 Cases',{exact:true})).toHaveValue('5');
+ await expect(sheet.getByLabel('Row 1 Batch',{exact:true})).toHaveCount(0);
+ await sheet.getByRole('button',{name:'Show batch and expiry',exact:true}).click();
+ await sheet.getByLabel('Row 1 Batch',{exact:true}).fill('SYN-BATCH');
+ await expect(sheet.getByLabel('Row 1 Cases',{exact:true})).toHaveValue('5');
+ await expect(sheet.getByLabel('Row 1 Batch',{exact:true})).toHaveValue('SYN-BATCH');
+ expect(aiRequests).toHaveLength(0);expect(errors).toEqual([]);
+ expect(mutations.filter(x=>/receive_stock|purchase_receive|complete_sale|adjust_stock/i.test(x))).toEqual([]);
 });
