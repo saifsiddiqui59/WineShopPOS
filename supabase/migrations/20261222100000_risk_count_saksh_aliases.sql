@@ -17,7 +17,7 @@ create policy saksh_alias_read on public.saksh_billing_aliases for select to aut
 create policy saksh_alias_insert on public.saksh_billing_aliases for insert to authenticated with check (
   shop_id=public.current_shop_id() and public.current_user_role()='ADMIN' and public.shop_access_allowed(shop_id)
   and created_by=auth.uid()
-  and exists(select 1 from public.products p where p.id=product_id and p.shop_id=saksh_billing_aliases.shop_id and p.active)
+  and exists(select 1 from public.get_products() p where p.id=saksh_billing_aliases.product_id and p.shop_id=saksh_billing_aliases.shop_id and p.active and coalesce(p.sku,'') not like 'WSP-SNACK-%')
 );
 create policy saksh_alias_delete on public.saksh_billing_aliases for delete to authenticated using (
   shop_id=public.current_shop_id() and public.current_user_role()='ADMIN' and public.shop_access_allowed(shop_id)
@@ -49,10 +49,10 @@ with scope as (
   select p.id,p.product_name,coalesce(i.quantity,0) as qty,
     greatest(coalesce(i.quantity,0),0)*greatest(coalesce(p.purchase_price,0),0) as val,
     coalesce(v.n,0) as n,coalesce(a.prior,0) as prior,coalesce(a.recent,0) as recent
-  from public.products p join scope s on s.shop=p.shop_id
+  from public.get_products() p join scope s on s.shop=p.shop_id
   left join public.inventory i on i.shop_id=p.shop_id and i.product_id=p.id
   left join variances v on v.product_id=p.id left join activity a on a.product_id=p.id
-  where p.active and p.quick_snack_price is null and coalesce(p.sku,'') not like 'WSP-SNACK-%'
+  where p.active and coalesce(p.sku,'') not like 'WSP-SNACK-%'
 ), ranked as (
   select *, (least(n,3)*25 + case when qty>0 and prior>=8 and recent=0 then 30 else 0 end
     + case when val>=10000 then 20 when val>=3000 then 10 when val>=1000 then 5 else 0 end)::integer as points
@@ -63,6 +63,10 @@ order by points desc,val desc,id limit greatest(1,least(coalesce(p_limit,20),50)
 $$;
 revoke all on function public.stock_count_risk_v1(integer) from public,anon,authenticated;
 grant execute on function public.stock_count_risk_v1(integer) to authenticated;
+-- Existing full-count creation and the new targeted creator share this invariant.
+-- A simultaneous full and targeted count must not both succeed.
+create unique index if not exists stock_counts_one_active_per_shop
+  on public.stock_counts(shop_id) where status in ('OPEN','SUBMITTED');
 -- Reuse the official session creation, scanning, submission, approval and audit lifecycle.
 -- The subset is fixed in the same transaction; only selected snapshot rows can ever be counted.
 create or replace function public.create_risk_stock_count_v1(p_product_ids uuid[])
