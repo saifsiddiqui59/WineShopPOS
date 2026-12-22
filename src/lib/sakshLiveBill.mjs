@@ -41,6 +41,10 @@ export function normalizeLiveInstruction(raw){
  if(extra)return "add "+extra[1]+" "+(extra[2]||"more");
  const explicitSet=s.match(new RegExp("^("+NUM+")(?:\\s+(.+?))?\\s+(?:कर दो|करो|करा|करून द्या|ठेवा|रखो|kar do|karo|kara)$","iu"));
  if(explicitSet)return "make it "+explicitSet[1]+(explicitSet[2]?" "+explicitSet[2]:"");
+ const englishMore=s.match(new RegExp("^("+NUM+")\\s+more(?:\\s+(.+))?$","iu"));
+ if(englishMore)return "add "+englishMore[1]+" "+(englishMore[2]||"more");
+ const nounFirst=s.match(new RegExp("^(.+?)\\s+("+NUM+")\\s+(?:कर दो|करो|करा|करून द्या|ठेवा|रखो|kar do|karo|kara)$","iu"));
+ if(nounFirst&&!new RegExp("^"+NUM+"(?:\\s|$)","iu").test(nounFirst[1]))return "make it "+nounFirst[2]+" "+nounFirst[1];
  return s;
 }
 export const emptyLiveBill=()=>({revision:0,rows:[],status:"empty",notice:"Say: bill for 2 Tuborg cans."});
@@ -72,7 +76,49 @@ function mergeAdd(rows,line,products,aliases){
  if(i>=0)next[i].quantity+=line.quantity;else next.push(line);
  return next;
 }
+// Recognize bounded operation boundaries without splitting a product name on
+// an ordinary "and". The quantity/command must actually follow the connector.
+function compoundParts(raw){
+ const text=clean(raw);
+ const marker="(?:no|actually|make it|change it to|set it to|add|remove|subtract|replace it with|change product to|cancel|discard|start over|नहीं|नही|नाही|नको|nahi|nako|आणखी|aankhi|aur|और)";
+ const next="(?=(?:"+marker+"|"+NUM+")(?:[\\s,;]|$))";
+ const separator=new RegExp("(?:\\s*[,;]\\s*(?:(?:and|then|और|आणि|मग|फिर)\\s+)?|\\s+(?:and then|and|then|और|आणि|मग|फिर)\\s+)"+next+"|\\s+(?=(?:no|actually|नहीं|नही|नाही|नको|nahi|nako)(?:[\\s,]|$))","giu");
+ const parts=[];let from=0;
+ for(const match of text.matchAll(separator)){
+   const prefix=text.slice(from,match.index).trim();
+   // "No, make it three" is one correction, not two instructions.
+   if(!prefix||/^(?:no|actually|नहीं|नही|नाही|नको|nahi|nako)$/iu.test(prefix))continue;
+   parts.push(prefix);from=match.index+match[0].length;
+ }
+ parts.push(text.slice(from).trim());
+ return parts;
+}
 export function reviseLiveBill(previous,raw,products=[],aliases=[]){
+ const state=previous||emptyLiveBill(),input=clean(raw);
+ if(!input||input.length>500)return fail(state,"Speech was incomplete or too long. Repeat the instruction.");
+ const counter=input.startsWith("counter sequence: ");
+ const parts=compoundParts(counter?input.slice("counter sequence: ".length):input);
+ if(parts.length===1&&!counter)return reviseSingleBill(state,input,products,aliases);
+ if(parts.length>10||parts.some(p=>!p))return fail(state,"Repeat a shorter billing instruction.");
+ let next=state;
+ for(let i=0;i<parts.length;i++){
+   let command=normalizeLiveInstruction(parts[i]);
+   if((i>0||counter)&&!isLiveBillInstruction(command,Boolean(next.rows.length))){
+     const line=readLine(command);
+     if(!line||unitOnly(line.query))return fail(state,"Part of the instruction was unclear. The previous draft was kept.");
+     if(products.length&&!matchingLiveProducts(line.query,products,aliases).length&&!suggestBillProducts(normalized(line.query),products,aliases).length)return fail(state,"Product not verified. The previous draft was kept.");
+     command=next.rows.length?"add "+line.quantity+" "+line.query:"bill for "+line.quantity+" "+line.query;
+   }
+   // Starting/cancelling an entirely different bill mid-command is not additive.
+   if(i>0&&(initial.test(command)||cancel.test(command)))return fail(state,"Start or cancel a bill separately. The previous draft was kept.");
+   const revised=reviseSingleBill(next,command,products,aliases);
+   if(revised.status==="clarify")return fail(state,"Part of the instruction was unclear. The previous draft was kept. "+revised.notice);
+   if(products.length&&revised.rows.some(r=>!matchingLiveProducts(r.query,products,aliases).length&&!suggestBillProducts(normalized(r.query),products,aliases).length))return fail(state,"Product not verified. The previous draft was kept.");
+   next=revised;
+ }
+ return {...next,revision:state.revision+1,notice:"Combined billing instruction applied. Review the latest draft."};
+}
+function reviseSingleBill(previous,raw,products=[],aliases=[]){
  const state=previous||emptyLiveBill(),text=normalizeLiveInstruction(raw);
  if(!text||text.length>500)return fail(state,"Speech was incomplete or too long. Repeat the instruction.");
  if(cancel.test(text))return result(state,[],"Draft cancelled. No cart changes.");
@@ -125,6 +171,16 @@ export function reviseLiveBill(previous,raw,products=[],aliases=[]){
 // Short quantity-first phrases are accepted only after entering Billing.
 // A repeated quantity-first phrase adds a line; explicit "no/make it" changes it.
 export function counterBillInstruction(raw,state,products,aliases=[],inBilling=false){
+ const input=clean(raw),parts=compoundParts(input);
+ if(parts.length>1){
+   const first=normalizeLiveInstruction(parts[0]);
+   if(isLiveBillInstruction(first,Boolean(state?.rows.length)))return input;
+   if(inBilling){
+     const lead=readLine(first);
+     if(lead&&!unitOnly(lead.query)&&(matchingLiveProducts(lead.query,products,aliases).length||suggestBillProducts(normalized(lead.query),products,aliases).length))return "counter sequence: "+input;
+   }
+   return input;
+ }
  const text=normalizeLiveInstruction(raw);
  if(!inBilling||isLiveBillInstruction(text,Boolean(state?.rows.length)))return text;
  if(!text||text.length>500)return text;
@@ -165,7 +221,9 @@ export function chooseLiveBillProduct(state,index,name,products,expectedRevision
 // Identify only explicit billing instructions and bounded correction prefixes.
 // Unknown speech must never automatically dispatch a transactional command.
 export function isLiveBillInstruction(raw,hasDraft=false){
- const text=normalizeLiveInstruction(raw);
+ const input=clean(raw);
+ if(input.startsWith("counter sequence: "))return true;
+ const text=normalizeLiveInstruction(compoundParts(input)[0]);
  if(initial.test(text))return true;
  return Boolean(hasDraft&&(cancel.test(text)||text.startsWith("counter add: ")||/^(?:no(?:[, ]|$)|actually(?:[, ]|$)|make it\s+|change it to\s+|set it to\s+|add\s+|remove\s+|subtract\s+|replace it with\s+|change product to\s+)/iu.test(text)));
 }
