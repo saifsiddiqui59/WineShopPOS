@@ -98,3 +98,5 @@ jobs:
 # DEV release: localized navigation across existing editable workspace drafts.
 
 # DEV release: retain bounded expense instructions spoken before the form mounts.
+
+# DEV release: atomic expense snapshot acknowledgement and interrupted-queue recovery warning.

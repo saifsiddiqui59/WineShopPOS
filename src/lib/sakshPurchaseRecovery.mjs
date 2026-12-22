@@ -32,8 +32,8 @@ function localSheet(view,d){
  }
  if(view==="expenseSheet"){
   if(d.rows.length!==1)return null;const r=d.rows[0];const row={id:d.id,...Object.fromEntries(localFields.expenseSheet.map(k=>[k,bounded(r?.[k],k==="description"?300:180)]))};
-  if(!row.amount&&!row.description&&!row.categoryId&&!row.reference)return null;
-  return {kind:"expense",id:d.id,status:"editing",revision:Number.isSafeInteger(d.revision)&&d.revision>=0?d.revision:0,rows:[row],unresolved:true};
+  if(!row.amount&&!row.description&&!row.categoryId&&!row.reference&&!d.interruptedCommands)return null;
+  return {kind:"expense",id:d.id,status:"editing",revision:Number.isSafeInteger(d.revision)&&d.revision>=0?d.revision:0,rows:[row],unresolved:true,...(d.interruptedCommands===true?{interruptedCommands:true}:{})};
  }
  const rows=d.rows.map(r=>({id:r?.id,...Object.fromEntries(localFields[view].map(k=>[k,typeof r?.[k]==="number"?String(r[k]):bounded(r?.[k],180)])),...(view==="productSheet"?{source:"SAKSH",ocrLineIndex:null}:{})}));
  if(rows.some(r=>!validContextId(r.id))||new Set(rows.map(r=>r.id)).size!==rows.length||view==="payrollSheet"&&rows.length!==1)return null;
@@ -45,7 +45,17 @@ export function localRecoveryEntries(threads){
  return threads.slice(0,12).flatMap(t=>{if(!validContextId(t.id))return [];return Object.keys(localFields).flatMap(view=>{
   // A transferred draft may have resulted in an actual transaction. Never resurrect it.
   if(view==="countSheet"&&t.countImport||view==="payrollSheet"&&t.financeImport||view==="orderSheet"&&t.orderImport)return [];
-  const sheet=localSheet(view,t[view]);return sheet?[{threadId:t.id,title:bounded(t.title,80),view,sheet}]:[];
+  let draft=t[view];
+  if(view==="expenseSheet"&&t.expenseCommands?.length){
+   // Store a warning, never queued speech. A placeholder handles a form that
+   // has not mounted yet, and an attempted transaction is never resurrected.
+   if(!draft&&validContextId(t.expenseCommands[0]?.id)){
+    const id=t.expenseCommands[0].id;
+    draft={kind:"expense",id,status:"editing",revision:0,rows:[{id}]};
+   }
+   if(draft?.status==="editing")draft={...draft,interruptedCommands:true};
+  }
+  const sheet=localSheet(view,draft);return sheet?[{threadId:t.id,title:bounded(t.title,80),view,sheet}]:[];
  });});
 }
 export function restoreLocalEntries(entries){

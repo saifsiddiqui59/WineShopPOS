@@ -812,6 +812,32 @@ test('synthetic browser: billing and expenses recover across refresh with separa
  expect(aiRequests).toHaveLength(0);expect(errors).toEqual([]);
  expect(mutations.filter(x=>/record_expense|complete_sale|adjust_stock/i.test(x))).toEqual([]);
 });
+test('synthetic browser: interrupted expense queue recovers warning without replaying speech',async({page})=>{
+ const {mutations,errors,aiRequests}=await setup(page);
+ let release;const blocked=new Promise(resolve=>{release=resolve;});
+ let hold=true;
+ await page.route(url=>url.origin===DB&&url.pathname==='/rest/v1/expense_categories',async route=>{
+  if(route.request().method()==='OPTIONS')return route.fulfill({status:204,headers:cors});
+  if(hold)await blocked;
+  try{await route.fulfill({status:200,headers:cors,contentType:'application/json',body:JSON.stringify([{id:'10000000-0000-4000-8000-000000000009',name:'Rent',active:true}])});}catch{}
+ });
+ try{
+  await send(page,"let's add an expense");
+  const form=page.locator('form.panel').filter({has:page.getByRole('heading',{name:'Record Expense',exact:true})});
+  await expect(form).toBeVisible();
+  await send(page,'amount 789; description Unapplied synthetic speech');
+  await expect(form).toContainText('Applying queued expense instructions');
+  await expect.poll(async()=> (await savedLocalSheet(page,'expenseSheet'))?.sheet?.interruptedCommands).toBe(true);
+  const saved=await savedLocalSheet(page,'expenseSheet');expect(JSON.stringify(saved)).not.toContain('Unapplied synthetic speech');
+  await expect(form.getByRole('button',{name:'Record Expense',exact:true})).toBeDisabled();
+  hold=false;await page.reload({waitUntil:'domcontentloaded'});release();
+  await expect(form.getByText(/Some voice corrections were interrupted before saving/)).toBeVisible();
+  await expect(form.getByLabel('Amount',{exact:true})).toHaveValue('');
+  await expect(form.getByRole('button',{name:'Record Expense',exact:true})).toBeDisabled();
+  expect(aiRequests).toHaveLength(0);expect(errors).toEqual([]);
+  expect(mutations.filter(x=>/record_expense|complete_sale|adjust_stock/i.test(x))).toEqual([]);
+ }finally{release();}
+});
 test('synthetic browser: catalogue and count drafts recover with verification',async({page})=>{
  const {mutations,errors,aiRequests}=await setup(page);
  await send(page,'lets add products');

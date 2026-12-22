@@ -70,3 +70,22 @@ test('restore the selected saved workspace, never an arbitrary action view',()=>
  assert.equal(preferredRecoveredView(thread,'checkout'),'expenses');
  assert.equal(restoreRecovery({sakshRecovery:{...snapshot,activeView:'checkout'}},1001).activeView,null);
 });
+
+test('interrupted expense commands recover only a warning, never the raw transcript',()=>{
+ const pending=[{id:id(94),raw:'amount 987654; description Private pending speech'}];
+ const thread={id:id(93),view:'expenses',expenseCommands:pending};
+ const snap=recoverySnapshot([thread],thread.id,1000);
+ assert.equal(snap.localSheets.length,1);
+ assert.equal(snap.localSheets[0].sheet.interruptedCommands,true);
+ assert.ok(!JSON.stringify(snap).includes('Private pending speech'));
+ assert.ok(!JSON.stringify(snap).includes('987654'));
+ const restored=restoreRecovery({sakshRecovery:snap},1001);
+ assert.equal(restored.localSheets[0].sheet.unresolved,true);
+ assert.equal(restored.localSheets[0].sheet.interruptedCommands,true);
+ assert.equal(restored.localSheets[0].sheet.rows[0].amount,'');
+ const applied={kind:'expense',id:id(95),status:'editing',revision:2,rows:[{amount:'600',description:'Test rent'}]};
+ const saved=recoverySnapshot([{...thread,expenseSheet:applied,expenseCommands:[]}],thread.id,1002);
+ assert.equal(saved.localSheets[0].sheet.rows[0].amount,'600');
+ assert.equal(saved.localSheets[0].sheet.interruptedCommands,undefined);
+ assert.equal(localRecoveryEntries([{...thread,expenseSheet:{...applied,status:'attempted'}}]).length,0);
+});
