@@ -346,7 +346,7 @@ export default function POS({sakshCommand=null,onSakshResult=null,onSakshCounter
   }
 
   function processBarcode(code){
-    if(!sakshScannerEnabled)return {ok:false,status:"WORKSPACE_LOCKED",message:"Scanner is reserved for the current SAKSH workspace."};
+    if(!sakshScannerEnabled)return {ok:false,status:"WORKSPACE_LOCKED",message:"Scanner is reserved for the current Luna workspace."};
     if(checkoutPhase!=="EDITING"||postSale){
       setMessage("Finish the current checkout confirmation before scanning the next customer.");
       return {ok:false,status:"CHECKOUT_LOCKED",message:"Checkout confirmation is active."};

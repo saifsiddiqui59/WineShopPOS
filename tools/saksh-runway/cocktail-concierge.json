@@ -1,0 +1,20 @@
+{
+  "$schema": "https://ara3dgen.com/schemas/character.v1.json",
+  "kind": "ara-character",
+  "version": 1,
+  "preset": "The Party Girl",
+  "params": {
+    "name": "SAKSH Cocktail Concierge",
+    "outfitTint": "#161319",
+    "outfitPattern": "solid",
+    "hair": "culturalibre_hair_01",
+    "hairTint": "#211719",
+    "lipstick": "berry",
+    "garmentStyles": {
+      "heels": {
+        "pattern": "patent",
+        "color": "#171419"
+      }
+    }
+  }
+}

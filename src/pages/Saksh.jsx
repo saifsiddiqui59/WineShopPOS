@@ -75,7 +75,7 @@ const DEV = "https://juhcypzoacauzmtzqnwd.supabase.co";
 const LANGS = {"en-IN":"English (India)","en-US":"English (US)","hi-IN":"हिन्दी","mr-IN":"मराठी"};
 const tidy = value => String(value||"").trim().replace(/[।.!?]+$/u,"").trim();
 export function parseSakshCommand(raw) {
-  const text=tidy(raw).replace(/^hey\s+saksh[,! ]*/i,"").trim();
+  const text=tidy(raw).replace(/^hey\s+(?:luna|saksh)[,! ]*/i,"").trim();
   if(/^(?:show (?:the )?dashboard|dashboard|डैशबोर्ड दिखाओ|डॅशबोर्ड दाखवा)$/iu.test(text))return {type:"dashboard"};
   if(/^(?:start billing|open billing|billing|new bill|बिल बनाओ|बिलिंग शुरू करो|बिल सुरू करा)$/iu.test(text))return {type:"billing"};
   const search=text.match(/^(?:search(?: for)?|find)\s+(.+)$/iu);
@@ -244,6 +244,8 @@ function SakshWorkspace({active,onCounterState}){
   const [command,setCommand]=useState(null);
   const [sidebarOpen,setSidebarOpen]=useState(true);
   const [conciergeFile,setConciergeFile]=useState(null);
+  const [conciergeEnabled,setConciergeEnabled]=useState(()=>{try{return localStorage.getItem("saksh_concierge_auto_v1")!=="off";}catch{return true;}});
+  function toggleConcierge(enabled){setConciergeEnabled(enabled);if(!enabled)setConciergeFile(null);try{localStorage.setItem("saksh_concierge_auto_v1",enabled?"on":"off");}catch{}}
   const [inkEnabled,setInkEnabled]=useState(()=>{try{return localStorage.getItem("saksh_home_ink_v1")!=="off";}catch{return true;}});
   function toggleInk(enabled){setInkEnabled(enabled);try{localStorage.setItem("saksh_home_ink_v1",enabled?"on":"off");}catch{}}
   const [menu,setMenu]=useState(null);
@@ -487,7 +489,7 @@ function SakshWorkspace({active,onCounterState}){
     if(!isExpenseStart(raw))return false;
     if(!recoveryReady){say(id,"Checking saved drafts. Repeat when ready.");return true;}
     if(keepVoice)retargetVoice(liveSession.current,"expenses");else stopVoice();patch(id,{view:"expenses",expenseOpened:true,draft:""});
-    append(id,"You",String(raw));say(id,"Expense form ready. Enter or edit the details, then Send to SAKSH for validation. Recording requires a separate confirmation.");return true;
+    append(id,"You",String(raw));say(id,"Expense form ready. Enter or edit the details, then Send to Luna for validation. Recording requires a separate confirmation.");return true;
   }
   function recallWorkspace(id,raw){
     if(!isWorkspaceRecall(raw))return false;
@@ -821,7 +823,7 @@ function SakshWorkspace({active,onCounterState}){
     if(recallWorkspace(id,raw)){patch(id,{draft:""});return;}
     if(captureProducts(id,raw)){patch(id,{draft:""});return;}
     if(capturePurchase(id,raw)){patch(id,{draft:""});return;}
-    const original=tidy(raw).replace(/^hey\s+saksh[,! ]*/i,"").trim();if(!original)return;
+    const original=tidy(raw).replace(/^hey\s+(?:luna|saksh)[,! ]*/i,"").trim();if(!original)return;
     if(!internal){patch(id,{draft:""});append(id,"You",original);}
     if(/^(?:ai|saksh|hello|hi|hey)$/iu.test(original)){say(id,"I'm here. What would you like to know about your shop?");return;}
     const corrected=smartSpelling?correctedReadRequest(original):null;
@@ -1075,7 +1077,7 @@ function SakshWorkspace({active,onCounterState}){
     const sessionState={id,language:languageOverride||voiceSettings.current.language,awaitWake,allowPackInstall:true,rapidEnds:0,restartAt:null,until:now+300000,hardUntil:now+1800000,purchaseTarget:threadsRef.current.find(t=>t.id===id)?.view==="purchaseSheet",productTarget:threadsRef.current.find(t=>t.id===id)?.view==="productSheet"};
     liveSession.current=sessionState;setLiveBilling(true);
     if(!liveBillsRef.current[id])saveLiveBill(id,emptyLiveBill());
-    setVoiceNotice(awaitWake?"Waiting locally for Hey Saksh.":"Listening silently. Say a bill and correct it naturally.");
+    setVoiceNotice(awaitWake?"Waiting locally for Hey Luna.":"Listening silently. Say a bill and correct it naturally.");
     void startLiveRecognition(sessionState);
   }
   useEffect(()=>{
@@ -1133,7 +1135,7 @@ function SakshWorkspace({active,onCounterState}){
     recognition.current=r;
     r.lang=language;r.continuous=wake||followup;r.interimResults=true;r.maxAlternatives=1;
     const valid=()=>recognition.current===r&&epoch===voiceEpoch.current&&visibleRef.current&&!document.hidden&&activeRef.current===origin;
-    const timeout=(ms)=>{clearTimeout(voiceTimer.current);voiceTimer.current=setTimeout(()=>{if(valid()){const keep=voiceSessionUntil.current>Date.now();wakeRequired.current=true;stopVoice(keep);setVoiceNotice(keep?"Waiting for Hey Saksh again.":"Voice session ended. Enable listening again when ready.");}},ms);};
+    const timeout=(ms)=>{clearTimeout(voiceTimer.current);voiceTimer.current=setTimeout(()=>{if(valid()){const keep=voiceSessionUntil.current>Date.now();wakeRequired.current=true;stopVoice(keep);setVoiceNotice(keep?"Waiting for Hey Luna again.":"Voice session ended. Enable listening again when ready.");}},ms);};
     r.onstart=()=>{if(!valid())return;setListening(true);setVoiceMode(state);timeout(followup?Math.min(30000,Math.max(1000,voiceSessionUntil.current-Date.now())):wake?600000:30000);};
     function finishTranscript(){
       if(!valid()||finished)return;
@@ -1171,7 +1173,7 @@ function SakshWorkspace({active,onCounterState}){
       setInterim(joinVoiceSegments([...segments,partial]));
       if(segments.length&&!partial.trim())voiceCommitTimer.current=setTimeout(finishTranscript,850);
     };
-    r.onerror=e=>{if(valid()){const retry=e.error==="no-speech"&&voiceSessionUntil.current>Date.now();if(retry)wakeRequired.current=true;stopVoice(retry);if(e.error!=="aborted")setVoiceNotice(retry?"Waiting for Hey Saksh again.":"Speech recognition stopped: "+e.error);}};
+    r.onerror=e=>{if(valid()){const retry=e.error==="no-speech"&&voiceSessionUntil.current>Date.now();if(retry)wakeRequired.current=true;stopVoice(retry);if(e.error!=="aborted")setVoiceNotice(retry?"Waiting for Hey Luna again.":"Speech recognition stopped: "+e.error);}};
     r.onend=()=>{if(recognition.current===r){if(segments.length&&valid()){finishTranscript();return;}const keep=voiceSessionUntil.current>Date.now();stopVoice(keep);if(!finished)setVoiceNotice(keep?"Listening will resume.":"Listening ended. Enable again to continue.");}};
     void startRecognitionAudio(r,valid,()=>{stopVoice();setVoiceNotice("Could not start microphone. Try disabling enhanced microphone input.");});
   }
@@ -1207,7 +1209,7 @@ function SakshWorkspace({active,onCounterState}){
     Speech.available({langs:[language],processLocally:true}).then(result=>{
       if(disposed)return;
       localAvailable=result==="available";
-      setBargeStatus(localAvailable?"Say Hey Saksh, stop, during a reply.":"Install the local language pack for interruption.");
+      setBargeStatus(localAvailable?"Say Hey Luna, stop, during a reply.":"Install the local language pack for interruption.");
     }).catch(()=>{if(!disposed)setBargeStatus("Local interruption unavailable.");});
     const tick=()=>{
       const speaking=Boolean(window.speechSynthesis?.speaking||window.speechSynthesis?.pending);
@@ -1255,9 +1257,10 @@ function SakshWorkspace({active,onCounterState}){
     }catch(e){if(!controller.signal.aborted)say(id,"Synthetic AI test failed: "+e.message);}
     finally{if(requests.current.get(id)===controller)requests.current.delete(id);if(!controller.signal.aborted)patch(id,{pending:false});}
   }
+  const showConcierge=conciergeVisible({enabled:CONCIERGE_PREVIEW&&conciergeEnabled,file:conciergeFile,assetAvailable:CONCIERGE_PREVIEW,active,emptyHome,listening,voiceSession,voiceMode,liveBilling,pending:thread.pending,counterHasWork});
   return <div className={"saksh-workspace"+(sidebarOpen?"":" saksh-sidebar-collapsed")+(home?" saksh-chat-only":" saksh-task-open")}>
     <aside className="saksh-conversations no-print" aria-label="Conversations">
-      <div className="saksh-brand"><h1>SAKSH</h1><button type="button" className="saksh-icon" title="Collapse sidebar" aria-label="Collapse sidebar" onClick={()=>setSidebarOpen(false)}><PanelLeftClose size={18}/></button></div>
+      <div className="saksh-brand"><h1>LUNA</h1><button type="button" className="saksh-icon" title="Collapse sidebar" aria-label="Collapse sidebar" onClick={()=>setSidebarOpen(false)}><PanelLeftClose size={18}/></button></div>
       <button type="button" className="saksh-new-chat" onClick={()=>newConversation(false)} disabled={threads.length>=MAX_THREADS}><SquarePen size={17}/><span>+ New conversation</span></button>
       {(thread.context?.length>0||thread.reportTopic)&&<button type="button" className="saksh-new-chat" disabled={threads.length>=MAX_THREADS||thread.pending} onClick={()=>newConversation(true)} title="Copy safe topic context only; no cart or executable drafts"><Plus size={16}/><span>Continue with context</span></button>}
       <div className="saksh-thread-list">{threads.map(t=><button key={t.id} type="button" className={"saksh-thread"+(t.id===thread.id?" selected":"")} aria-pressed={t.id===thread.id} onClick={()=>select(t.id)}><span>{t.title}</span>{t.pending&&<span className="saksh-working-dot" aria-label="Working"/>}</button>)}</div>
@@ -1271,18 +1274,18 @@ function SakshWorkspace({active,onCounterState}){
           {counterHasWork&&thread.view!=="billing"&&<button className="saksh-resume" type="button" onClick={()=>openWorkspace("billing")}>Resume bill</button>}
           {!home&&<button className="saksh-icon" type="button" title="Return to chat" aria-label="Return to chat" onClick={()=>openWorkspace("home")}><X size={18}/></button>}
           <button className="saksh-icon" type="button" title="Workspaces" aria-label="Workspaces" aria-expanded={menu==="workspaces"} onClick={()=>{setMenu(menu==="workspaces"?null:"workspaces");setMenuSearch("");}}><LayoutGrid size={19}/></button>
-          <button className="saksh-icon" type="button" title="Settings" aria-label="SAKSH settings" aria-expanded={menu==="settings"} onClick={()=>setMenu(menu==="settings"?null:"settings")}><Settings2 size={19}/></button>
+          <button className="saksh-icon" type="button" title="Settings" aria-label="Luna settings" aria-expanded={menu==="settings"} onClick={()=>setMenu(menu==="settings"?null:"settings")}><Settings2 size={19}/></button>
           {menu==="workspaces"&&<div className="saksh-popover saksh-workspace-menu" aria-label="Shop workspaces">
             <div className="saksh-menu-search"><Search size={16}/><input autoFocus aria-label="Search workspaces" value={menuSearch} onChange={e=>setMenuSearch(e.target.value)} placeholder="Find a workspace"/></div>
             <div className="saksh-menu-items">{Object.entries(WORKSPACES).filter(([key,label])=>(key+" "+label).toLowerCase().includes(menuSearch.toLowerCase())).map(([key,label])=><button key={key} type="button" className={thread.view===key?"current":""} onClick={()=>openWorkspace(key)}>{label}</button>)}</div>
           </div>}
-          {menu==="settings"&&<div className="saksh-popover saksh-settings" aria-label="SAKSH settings panel">
+          {menu==="settings"&&<div className="saksh-popover saksh-settings" aria-label="Luna settings panel">
             <h3>Settings</h3><small role="status">{connection}</small>
-            {CONCIERGE_PREVIEW&&<details><summary>Wine Concierge (experimental)</summary><p>Choose the approved local SAKSH GLB. Nothing is uploaded. Preview stops during billing and voice work.</p><input type="file" aria-label="Local concierge model" accept=".glb" onChange={e=>setConciergeFile(e.target.files?.[0]||null)}/>{conciergeFile&&<button type="button" className="secondary-button" onClick={()=>setConciergeFile(null)}>Disable concierge preview</button>}</details>}
+            {CONCIERGE_PREVIEW&&<details><summary>Wine Concierge (experimental)</summary><label className="saksh-check"><input type="checkbox" checked={conciergeEnabled} onChange={e=>toggleConcierge(e.target.checked)}/> Show Wine Concierge on home page</label><p>Luna loads automatically on the idle home screen and stops during billing and voice work.</p><label>Optional local model override<input type="file" aria-label="Local concierge model" accept=".glb" onChange={e=>{const f=e.target.files?.[0];if(f){setConciergeFile(f);toggleConcierge(true);}}}/></label>{conciergeFile&&<button type="button" className="secondary-button" onClick={()=>setConciergeFile(null)}>Use built-in character</button>}</details>}
             <label className="saksh-check"><input type="checkbox" checked={inkEnabled} onChange={e=>toggleInk(e.target.checked)}/> Ink background</label>
             <label className="saksh-check"><input type="checkbox" checked={smartSpelling} onChange={e=>{setSmartSpelling(e.target.checked);try{localStorage.setItem("saksh-smart-spelling",e.target.checked?"on":"off");}catch{}}}/> Smart spelling correction (read-only commands)</label>
             <details><summary>Billing short names</summary>
-              <p>Save the product you mean by a short name, such as Tuborg. Saved for this shop, available to authorized SAKSH administrators on other devices after opening SAKSH or refreshing short names.</p>
+              <p>Save the product you mean by a short name, such as Tuborg. Saved for this shop, available to authorized Luna administrators on other devices after opening Luna or refreshing short names.</p>
               <label>Short name<input aria-label="Billing short name" maxLength={80} value={aliasText} onChange={e=>setAliasText(e.target.value)}/></label>
               <label>Default product<select aria-label="Short name default product" value={aliasProduct} onChange={e=>setAliasProduct(e.target.value)}><option value="">Choose product</option>{products.filter(p=>p.active).map(p=><option key={p.id} value={p.id}>{p.name} · {p.sizeMl} ml · ₹{p.price}</option>)}</select></label>
               <button type="button" className="secondary-button" disabled={!aliasReady||aliasBusy||!aliasText.trim()||!aliasProduct||liveBilling||liveSpeechBusy.current||loadingData||Boolean(dataError)} onClick={async()=>{if(await rememberBillingName(aliasText,products.find(p=>p.id===aliasProduct))){setAliasText("");setAliasProduct("");}}}>Save short name</button>
@@ -1294,8 +1297,8 @@ function SakshWorkspace({active,onCounterState}){
             <label>Voice language<select aria-label="Voice language" value={language} disabled={packInstalling||liveBilling||voiceSession||listening||voiceMode==="checking"} onChange={e=>{setLanguage(e.target.value);setPackStatus("");}}>{Object.entries(LANGS).map(([id,name])=><option key={id} value={id}>{name}</option>)}</select></label>
             <label className="saksh-check"><input type="checkbox" disabled={liveBilling} checked={speechEnabled} onChange={e=>{setSpeechEnabled(e.target.checked);if(!e.target.checked)interruptSpeech();}}/> Spoken replies</label>
             <button type="button" className="secondary-button" disabled={packInstalling||liveBilling||listening||voiceMode==="checking"} onClick={installLocalPack}>{packInstalling?"Installing language pack…":"Install local language pack"}</button>{packStatus&&<small role="status">{packStatus}</small>}
-            <button type="button" className="secondary-button" disabled={!supported} onClick={()=>beginLiveBilling(true)}>{voiceMode!=="off"?"Stop microphone":"Enable Hey Saksh (optional local wake word)"}</button>
-            <label className="saksh-check"><input type="checkbox" checked={bargeEnabled} disabled={!supported} onChange={e=>{setBargeEnabled(e.target.checked);if(!e.target.checked){stopBarge();setBargeStatus("");}}}/> Interrupt with Hey Saksh, stop (local preview)</label>
+            <button type="button" className="secondary-button" disabled={!supported} onClick={()=>beginLiveBilling(true)}>{voiceMode!=="off"?"Stop microphone":"Enable Hey Luna (optional local wake word)"}</button>
+            <label className="saksh-check"><input type="checkbox" checked={bargeEnabled} disabled={!supported} onChange={e=>{setBargeEnabled(e.target.checked);if(!e.target.checked){stopBarge();setBargeStatus("");}}}/> Interrupt with Hey Luna, stop (local preview)</label>
             <label className="saksh-check"><input type="checkbox" checked={bareStop} disabled={!bargeEnabled} onChange={e=>setBareStop(e.target.checked)}/> Also interrupt with just “stop” (headphones recommended)</label>
             <label className="saksh-check"><input type="checkbox" checked={enhancedMic} disabled={voiceSession||voiceMode!=="off"} onChange={e=>setEnhancedMic(e.target.checked)}/> Enhanced microphone (experimental echo/noise suppression)</label>
             <label className="saksh-check"><input type="checkbox" checked={autoReplyLanguage} onChange={e=>setAutoReplyLanguage(e.target.checked)}/> Match spoken reply to detected text language</label>
@@ -1310,13 +1313,13 @@ function SakshWorkspace({active,onCounterState}){
           </div>}
         </div>
       </div>
-      <section className={"saksh-console no-print"+(emptyHome?" saksh-empty":"")} aria-label="Saksh conversation">
-        {conciergeVisible({enabled:CONCIERGE_PREVIEW,file:conciergeFile,active,emptyHome,listening,voiceSession,voiceMode,liveBilling,pending:thread.pending,counterHasWork})&&<Suspense fallback={null}><ConciergePreview file={conciergeFile}/></Suspense>}
+      <section className={"saksh-console no-print"+(emptyHome?" saksh-empty":"")+(showConcierge?" saksh-concierge-home":"")} aria-label="Luna conversation">
+        {showConcierge&&<Suspense fallback={null}><ConciergePreview file={conciergeFile} autoLoad={!conciergeFile}/></Suspense>}
         {emptyHome&&<h2 className="saksh-welcome">Welcome, {String(profile?.shop_name||access?.shop_name||"").trim()||"your shop"}</h2>}
         <div ref={logRef} className="saksh-log" role="log" aria-live="polite">
           {thread.turns.length?thread.turns.map(t=><article className={"saksh-turn "+(t.role==="You"?"saksh-user":"saksh-assistant")} key={t.id}>
-            <div className="saksh-turn-label">{t.role}{t.kind==="correction"?" · Corrected reply":t.kind==="archived"?" · Saved transcript":""}</div>
-            {t.role==="Saksh"?<button disabled={t.streamState==="streaming"} type="button" className="saksh-reply-edit" aria-label="Edit Saksh reply" onClick={()=>patch(thread.id,{edit:{id:t.id,text:t.message}})}>{t.message||"Waiting for reply…"}<small>{t.streamState==="streaming"?"Receiving live reply…":"✎ Click to correct"}</small></button>:<div className="saksh-turn-text">{t.message}</div>}
+            <div className="saksh-turn-label">{t.role==="Saksh"?"Luna":t.role}{t.kind==="correction"?" · Corrected reply":t.kind==="archived"?" · Saved transcript":""}</div>
+            {t.role==="Saksh"?<button disabled={t.streamState==="streaming"} type="button" className="saksh-reply-edit" aria-label="Edit Luna reply" onClick={()=>patch(thread.id,{edit:{id:t.id,text:t.message}})}>{t.message||"Waiting for reply…"}<small>{t.streamState==="streaming"?"Receiving live reply…":"✎ Click to correct"}</small></button>:<div className="saksh-turn-text">{t.message}</div>}
             {t.kind==="workspaceInput"&&<SakshWorkspaceInputPreview workspace={t.workspace}/>}
             {t.kind==="voiceHelp"&&<div className="saksh-controls"><small>{({streaming:t.general?"Streaming general chat":"Streaming app guidance",complete:t.general?"General chat complete":"App guidance complete",failed:"Incomplete reply · verify before use",cancelled:"Reply stopped"})[t.streamState]}{t.provider?" · "+t.provider:""}</small>{(Number.isFinite(t.firstTextMs)||Number.isFinite(t.firstSpeechMs))&&<small>First text: {Number.isFinite(t.firstTextMs)?(t.firstTextMs/1000).toFixed(2)+"s":"—"} · First spoken phrase: {Number.isFinite(t.firstSpeechMs)?(t.firstSpeechMs/1000).toFixed(2)+"s":"not measured"}{Number.isFinite(t.streamTotalMs)?" · Text complete: "+(t.streamTotalMs/1000).toFixed(2)+"s":""}</small>}{t.streamState==="streaming"&&<button type="button" className="secondary-button" onClick={()=>cancelVoiceReply(thread.id)}>Stop reply</button>}</div>}
             {t.kind==="billDraft"&&<div className="saksh-controls">
@@ -1340,14 +1343,14 @@ function SakshWorkspace({active,onCounterState}){
               {t.draftStatus==="ready"&&<button type="button" className="primary-button" disabled={Boolean(thread.edit)} onClick={()=>useIntent(thread.id,t)}>Use reviewed command</button>}
             </div>}
             {thread.edit?.id===t.id&&<form className="saksh-edit" onSubmit={e=>{e.preventDefault();correctReply(thread.id,thread.edit);}}>
-              <label>Correct Saksh’s reply<textarea value={thread.edit.text} maxLength={4000} rows={4} onChange={e=>patch(thread.id,{edit:{id:t.id,text:e.target.value}})}/></label>
+              <label>Correct Luna’s reply<textarea value={thread.edit.text} maxLength={4000} rows={4} onChange={e=>patch(thread.id,{edit:{id:t.id,text:e.target.value}})}/></label>
               <div className="saksh-controls"><button type="submit" className="primary-button" disabled={!thread.edit.text.trim()||thread.edit.text.trim()===t.message}>OK · Send as my reply</button><button type="button" className="secondary-button" onClick={()=>patch(thread.id,{edit:null})}>Cancel</button></div>
             </form>}
           </article>):null}
-          {thread.pending&&<div><p role="status">Saksh is working on this conversation. You can switch to another or correct your request.</p><button type="button" className="secondary-button" onClick={()=>{if(cancelPendingRequest(thread.id))setVoiceNotice("Previous request cancelled.");}}>Cancel active request</button></div>}
+          {thread.pending&&<div><p role="status">Luna is working on this conversation. You can switch to another or correct your request.</p><button type="button" className="secondary-button" onClick={()=>{if(cancelPendingRequest(thread.id))setVoiceNotice("Previous request cancelled.");}}>Cancel active request</button></div>}
         </div>
         <form data-purchase-recovery-ready={recoveryReady?"yes":"no"} className="saksh-input" onSubmit={e=>{e.preventDefault();submit(thread.draft,thread.id);}}>
-          <input ref={composerRef} value={thread.draft} onChange={e=>patch(thread.id,{draft:e.target.value})} maxLength={500} aria-label="Saksh command" placeholder="Ask SAKSH anything"/>
+          <input ref={composerRef} value={thread.draft} onChange={e=>patch(thread.id,{draft:e.target.value})} maxLength={500} aria-label="Luna command" placeholder="Ask Luna anything"/>
           <div className="saksh-composer-actions">
             <SakshUsage usage={groqQuota} context={thread.context}/>
             <button type="button" className="saksh-icon" title={liveBilling||listening||voiceMode==="checking"?"Stop listening":"Speak"} aria-label={liveBilling||listening||voiceMode==="checking"?"Stop listening":"Speak"} disabled={!supported||packInstalling} onClick={()=>beginLiveBilling(false)}>{liveBilling||listening||voiceMode==="checking"?<MicOff size={20}/>:<Mic size={20}/>}</button>
@@ -1359,7 +1362,7 @@ function SakshWorkspace({active,onCounterState}){
         </div>}
         {!emptyHome&&<small className="saksh-privacy-note">Unrecognized requests use AI. Avoid sensitive details.</small>}
         {(voiceMode!=="off"||voiceSession)&&<div className="saksh-voice-status">
-          <span role="status">{({off:"Paused for review or reply",checking:"Checking local language support…",standby:"Waiting for Hey Saksh",awake:"Listening for command",push:"Listening",liveBilling:"Listening · live corrections enabled"})[voiceMode]}</span>
+          <span role="status">{({off:"Paused for review or reply",checking:"Checking local language support…",standby:"Waiting for Hey Luna",awake:"Listening for command",push:"Listening",liveBilling:"Listening · live corrections enabled"})[voiceMode]}</span>
           {voiceSession&&<button type="button" className="saksh-icon" onClick={()=>cancelVoiceReply()} title="Interrupt spoken reply" aria-label="Interrupt spoken reply">Ⅱ</button>}
           <button type="button" className="saksh-icon" onClick={()=>stopVoice()} title="Stop microphone" aria-label="Stop microphone"><MicOff size={17}/></button>
         </div>}

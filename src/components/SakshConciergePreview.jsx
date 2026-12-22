@@ -2,6 +2,7 @@ import {useEffect,useRef,useState} from "react";
 import * as THREE from "three";
 import {GLTFLoader} from "three/addons/loaders/GLTFLoader.js";
 import {createFashionPose} from "../lib/sakshFashionPose.mjs";
+import {SAKSH_CONCIERGE_ASSET} from "../lib/sakshConcierge.mjs";
 
 function dispose(root){const all=new Set();root?.traverse(o=>{if(o.geometry)all.add(o.geometry);if(o.skeleton)all.add(o.skeleton);for(const m of (Array.isArray(o.material)?o.material:[o.material]))if(m){all.add(m);Object.values(m).forEach(v=>{if(v?.isTexture)all.add(v)});}});for(const a of all)a.dispose?.();}
 function validate(buffer){
@@ -12,12 +13,13 @@ function validate(buffer){
   if([...(j.buffers||[]),...(j.images||[])].some(x=>x.uri&&!x.uri.startsWith("data:")))throw Error("Use self-contained GLB");
   if(j.extensionsRequired?.includes("KHR_draco_mesh_compression"))throw Error("Use the exported uncompressed concierge GLB");
 }
-export default function SakshConciergePreview({file}){
+export default function SakshConciergePreview({file,autoLoad=false}){
   const host=useRef(null);const [status,setStatus]=useState("Loading");
   useEffect(()=>{
     let dead=false,renderer,root,mixer,observer,raf=0,visible=!document.hidden,action,scene,camera,finished,idx=0,steps=[],last=0,dirty=true,transition=null;
     const media=window.matchMedia("(prefers-reduced-motion: reduce)");
     const mount=host.current;if(!mount)return;
+    const abort=new AbortController();setStatus("Loading");
     const cancel=()=>{if(raf)cancelAnimationFrame(raf);raf=0;};
     function draw(){if(renderer&&root&&visible)renderer.render(scene,camera);}
     function tick(now){raf=0;if(dead||!visible||media.matches||!action)return;const dt=last?Math.min(.08,(now-last)/1000):0;if(!last||now-last>=32){last=now;mixer.update(dt);if(transition){transition.left-=dt;if(transition.left<=0){transition.old.stop();transition=null;}}draw();}if(action)raf=requestAnimationFrame(tick);}
@@ -27,8 +29,11 @@ export default function SakshConciergePreview({file}){
     function motion(){if(media.matches){cancel();mixer?.stopAllAction();action=null;transition=null;if(mixer&&steps.length){const a=mixer.clipAction(steps.at(-1));a.play();a.paused=true;mixer.update(0);}draw();setStatus("Ready · reduced motion");}else if(root){mixer.stopAllAction();action=null;transition=null;choose(0);}}
     document.addEventListener("visibilitychange",visibility);media.addEventListener("change",motion);
     (async()=>{try{
-      if(!file||!file.name.toLowerCase().endsWith(".glb")||file.size>30*1024*1024)throw Error("Choose the exported GLB under 30 MiB");
-      const data=await file.arrayBuffer();if(dead)return;validate(data);
+      let data;
+      if(file){if(!file.name.toLowerCase().endsWith(".glb")||file.size>30*1024*1024)throw Error("Choose the exported GLB under 30 MiB");data=await file.arrayBuffer();}
+      else if(autoLoad){const res=await fetch(SAKSH_CONCIERGE_ASSET,{credentials:"omit",redirect:"error",signal:abort.signal});if(!res.ok||Number(res.headers.get("content-length"))>30*1024*1024)throw Error("Built-in model unavailable");data=await res.arrayBuffer();}
+      else throw Error("No model selected");
+      if(dead)return;if(data.byteLength>30*1024*1024)throw Error("Model too large");validate(data);
       const manager=new THREE.LoadingManager();manager.setURLModifier(url=>{if(url.startsWith("blob:")||url.startsWith("data:"))return url;throw Error("External model resource blocked");});
       const gltf=await new GLTFLoader(manager).parseAsync(data,"");if(dead){dispose(gltf.scene);return;}root=gltf.scene;
       const clip=rx=>gltf.animations.find(a=>rx.test(a.name));const idle=clip(/^idle$/i),walk=clip(/model.walk|catwalk/i),turn=clip(/full.turn|360/i),wave=clip(/wave/i);
@@ -40,7 +45,7 @@ export default function SakshConciergePreview({file}){
       const resize=()=>{if(dead)return;const w=Math.max(1,mount.clientWidth),h=Math.max(1,mount.clientHeight);renderer.setSize(w,h,false);camera.aspect=w/h;const distance=Math.max(.5,Math.max(size.y,size.x,size.z)*.5/Math.tan(THREE.MathUtils.degToRad(17.5))*1.25/Math.min(1,w/h));camera.position.set(center.x,center.y+distance*.06,center.z+distance);camera.lookAt(center);camera.updateProjectionMatrix();draw();};observer=new ResizeObserver(resize);observer.observe(mount);
       mixer=new THREE.AnimationMixer(root);finished=e=>{if(e.action===action){const expected=action;queueMicrotask(()=>{if(!dead&&action===expected)choose(idx+1);});}};mixer.addEventListener("finished",finished);resize();if(media.matches)motion();else choose(0);
     }catch(e){if(!dead){cancel();setStatus("Preview unavailable");console.warn("SAKSH concierge preview:",e.message);}}})();
-    return()=>{dead=true;cancel();document.removeEventListener("visibilitychange",visibility);media.removeEventListener("change",motion);observer?.disconnect();if(finished)mixer?.removeEventListener("finished",finished);mixer?.stopAllAction();if(root)mixer?.uncacheRoot(root);dispose(root);renderer?.dispose();renderer?.domElement.remove();};
-  },[file]);
-  return <div data-testid="saksh-concierge" className="no-print" style={{alignSelf:"center",width:"min(260px,100%)",flex:"0 0 auto",textAlign:"center",color:"var(--sk-text)",pointerEvents:"none"}}><div ref={host} style={{height:"clamp(100px,23vh,220px)",width:"100%",background:"radial-gradient(ellipse,#76546744,transparent 70%)",overflow:"hidden"}}/><small>SAKSH · Wine Concierge · {status}</small></div>;
+    return()=>{dead=true;abort.abort();cancel();document.removeEventListener("visibilitychange",visibility);media.removeEventListener("change",motion);observer?.disconnect();if(finished)mixer?.removeEventListener("finished",finished);mixer?.stopAllAction();if(root)mixer?.uncacheRoot(root);dispose(root);renderer?.dispose();renderer?.domElement.remove();};
+  },[file,autoLoad]);
+  return <div data-testid="saksh-concierge" className="no-print" style={{alignSelf:"center",width:"min(330px,100%)",flex:"0 0 auto",textAlign:"center",color:"var(--sk-text)",pointerEvents:"none"}}><div ref={host} style={{height:status==="Preview unavailable"?0:"clamp(120px,33vh,320px)",width:"100%",background:"radial-gradient(ellipse,#76546744,transparent 70%)",overflow:"hidden"}}/><small>Luna · Wine Concierge · {status}</small></div>;
 }
