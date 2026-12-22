@@ -32,3 +32,12 @@ Local export with published pinned CLI (first use downloads character data; no A
 npx --yes ara3d@0.31.0 export --preset "The Gala Guest" --detail low --formats glb --animations idle,model_walk,turn_360 --out ./saksh-avatar
 ```
 The generated model and actual animation quality are still pending qualification. The feature branch's one-shot workflow triggers only on changes to its own workflow file on this branch. It exports a real candidate, then runs a local Chromium WebGL test with the POS dependencies. It makes no database calls or deployments and uploads no artifacts. A technical pass does not constitute visual UAT or prove the required sassy posing.
+
+## Verified browser evidence
+
+Run: https://github.com/saifsiddiqui59/WineShopPOS/actions/runs/51172701049 (success; tested commit 11db3402044d4cb8f9f2258d490f40b68d8fd4ba).
+- Pinned Ara CLI exported The Gala Guest in GLB format: 4,435,624 bytes, 35,756 triangles, one skin, clips Idle, Model walk (catwalk), Full turn 360°.
+- Chromium software WebGL: model loaded, actual walk advanced, canvas pixels changed across a timeline scrub, full turn advanced, model unloaded and no page errors.
+- Environment Isolation CI passed on the tested commit.
+- No artifact/model uploaded, no cloud deployments or provider calls.
+- Visual quality and real shop-PC performance still require review; not a finished SAKSH production asset. A dedicated hands-on-hips pose is not part of this export.
