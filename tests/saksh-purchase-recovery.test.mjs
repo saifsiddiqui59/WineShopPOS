@@ -58,3 +58,15 @@ test('bill and expense recovery contain only editable data and retired IDs are s
  assert.equal(retiredDraftIds(storage,'scope-a',1000+8*86400000).size,0);
  assert.equal(retireDraft({getItem:()=>{throw Error('blocked');}},'scope-a',bill.id),false);
 });
+
+import {preferredRecoveredView} from '../src/lib/sakshPurchaseRecovery.mjs';
+test('restore the selected saved workspace, never an arbitrary action view',()=>{
+ const thread={id:id(90),view:'expenses',billingRecovery:{kind:'billing',id:id(91),status:'editing',revision:1,rows:[{query:'Synthetic A',quantity:2}]},expenseSheet:{kind:'expense',id:id(92),status:'editing',revision:1,rows:[{amount:'12',description:'Test'}]}};
+ const snapshot=recoverySnapshot([thread],thread.id,1000);
+ assert.equal(snapshot.activeView,'expenses');
+ assert.equal(restoreRecovery({sakshRecovery:snapshot},1001).activeView,'expenses');
+ assert.equal(preferredRecoveredView({...thread,view:'billing'},'expenses'),'expenses');
+ assert.equal(preferredRecoveredView({...thread,view:'billing'},'payrollSheet'),'billing');
+ assert.equal(preferredRecoveredView(thread,'checkout'),'expenses');
+ assert.equal(restoreRecovery({sakshRecovery:{...snapshot,activeView:'checkout'}},1001).activeView,null);
+});
