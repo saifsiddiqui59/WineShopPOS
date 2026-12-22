@@ -110,3 +110,5 @@ jobs:
 # DEV release: context-aware short-brand corrections with variant ambiguity regression.
 
 # DEV release: verify cancelled billing and unfinished purchase recovery safeguards together.
+
+# DEV release: verify local Hindi and Marathi pronunciation suggestions and explicit variant selection.

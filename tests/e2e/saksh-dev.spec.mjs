@@ -385,6 +385,20 @@ test('synthetic browser: shortened catalogue names and explicit duplicate-pack s
  const draft=page.getByLabel('Live billing draft',{exact:true});
  await page.getByRole('button',{name:'Speak',exact:true}).click();
  await expect(page.getByText('Listening · live corrections enabled',{exact:true})).toBeVisible();
+ // A local-script pronunciation must be explicitly verified, even when unique.
+ await page.evaluate(()=>window.__catalogueRecognizer.emit('बिल बनाओ दोन टुबॉर्ग क्लासिक कॅन'));
+ const pronunciationPicker=draft.getByLabel('Choose catalogue product for row 1',{exact:true});
+ const pronunciationOptions=pronunciationPicker.locator('optgroup[label="Possible pronunciation matches — verify"] option');
+ await expect(pronunciationOptions).toHaveCount(1);
+ await expect(pronunciationOptions).toContainText(classic.product_name);
+ await expect(draft.getByRole('button',{name:'Add to cart',exact:true})).toBeDisabled();
+ await pronunciationPicker.selectOption(classic.product_name);
+ await expect(draft).toContainText('2 × Tuborg Classic Premium Scotch beer CAN');
+ await expect(draft.getByRole('button',{name:'Add to cart',exact:true})).toBeEnabled();
+ expect(sharedAliases).toEqual([]);
+ await page.evaluate(()=>window.__catalogueRecognizer.emit('bill for two टुबॉर्ग'));
+ await expect(pronunciationOptions).toHaveCount(2);
+ await expect(draft.getByRole('button',{name:'Add to cart',exact:true})).toBeDisabled();
  await page.evaluate(()=>window.__catalogueRecognizer.emit('bill for two Tuborg Classic cans'));
  await expect(draft).toContainText('2 × Tuborg Classic Premium Scotch beer CAN');
  await page.evaluate(()=>window.__catalogueRecognizer.emit('no three cans'));
