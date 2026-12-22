@@ -1,6 +1,6 @@
 // Silent live billing is local-only. Final utterances revise an uncommitted draft,
 // never the POS cart, payment, sale, stock or other shop data.
-import {parseBillDraft,formatBillDraft,matchBillProducts,catalogueBillKey} from "./sakshBillDraft.mjs";
+import {parseBillDraft,formatBillDraft,matchBillProducts,catalogueBillKey,suggestBillProducts} from "./sakshBillDraft.mjs";
 const words={zero:0,one:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10,eleven:11,twelve:12,thirteen:13,fourteen:14,fifteen:15,sixteen:16,seventeen:17,eighteen:18,nineteen:19,twenty:20};
 Object.assign(words,{"शून्य":0,"एक":1,"दो":2,"दोन":2,"तीन":3,"चार":4,"पाँच":5,"पांच":5,"पाच":5,"छह":6,"सहा":6,"सात":7,"आठ":8,"नौ":9,"नऊ":9,"दस":10,"दहा":10,"ग्यारह":11,"अकरा":11,"बारह":12,"बारा":12,"तेरह":13,"तेरा":13,"चौदह":14,"चौदा":14,"पंद्रह":15,"पंधरा":15,"सोलह":16,"सोळा":16,"सत्रह":17,"सतरा":17,"अठारह":18,"अठरा":18,"उन्नीस":19,"एकोणीस":19,"बीस":20,"वीस":20,ek:1,do:2,don:2,teen:3,tin:3,chaar:4,char:4,paanch:5,panch:5,paach:5,chhe:6,saha:6,saat:7,aath:8,nau:9,nauu:9,das:10,daha:10});
 const NUM="(?:\\d{1,3}|"+Object.keys(words).sort((a,b)=>b.length-a.length).join("|")+")";
@@ -85,6 +85,13 @@ export function reviseLiveBill(previous,raw,products=[],aliases=[]){
    for(const correction of parts){if(next.status!=="ready")break;next=reviseLiveBill(next,correction,products,aliases);}
    return next;
  }
+ if(text.startsWith("counter add: ")&&state.rows.length){
+   const lines=parseBillDraft(text.slice("counter add: ".length));
+   if(!lines||lines.some(line=>!matchingLiveProducts(line.query,products,aliases).length&&!suggestBillProducts(normalized(line.query),products,aliases).length))return fail(state,"Repeat the product and quantity.");
+   let rows=state.rows;
+   for(const line of lines)rows=mergeAdd(rows,line,products,aliases);
+   return result(state,rows,"Products added to draft.");
+ }
  if(!state.rows.length)return fail(state,"Start with: bill for 2 Tuborg cans.");
  const rows=state.rows.map(r=>({...r}));
  const set=text.match(new RegExp("^(?:no[, ]*(?:make it\\s+)?|actually[, ]*(?:make it\\s+)?|make it\\s+|change it to\\s+|set it to\\s+)("+NUM+")(?:\\s+(.+))?$","iu"));
@@ -114,6 +121,18 @@ export function reviseLiveBill(previous,raw,products=[],aliases=[]){
    rows[0].query=clean(replace[1]);return result(state,rows,"Product corrected.");
  }
  return fail(state,"Not a recognized draft instruction. Repeat the correction or start a new draft.");
+}
+// Short quantity-first phrases are accepted only after entering Billing.
+// A repeated quantity-first phrase adds a line; explicit "no/make it" changes it.
+export function counterBillInstruction(raw,state,products,aliases=[],inBilling=false){
+ const text=normalizeLiveInstruction(raw);
+ if(!inBilling||isLiveBillInstruction(text,Boolean(state?.rows.length)))return text;
+ if(!text||text.length>500)return text;
+ const parts=text.split(/\s*(?:;|\band\b|\s+और\s+|\s+आणि\s+)\s*/iu).map(readLine);
+ if(!parts.length||parts.some(line=>!line||unitOnly(line.query)||(!matchingLiveProducts(line.query,products,aliases).length&&!suggestBillProducts(normalized(line.query),products,aliases).length)))return text;
+ if(!state?.rows.length)return "bill for "+text;
+ // Preserve all validated items without treating a second bare quantity as a replacement.
+ return "counter add: "+formatBillDraft(parts);
 }
 // Only a unique active catalogue match may be transferred to the existing review flow.
 export function resolveLiveBill(state,products,expectedRevision,aliases=[]){
@@ -148,7 +167,7 @@ export function chooseLiveBillProduct(state,index,name,products,expectedRevision
 export function isLiveBillInstruction(raw,hasDraft=false){
  const text=normalizeLiveInstruction(raw);
  if(initial.test(text))return true;
- return Boolean(hasDraft&&(cancel.test(text)||/^(?:no(?:[, ]|$)|actually(?:[, ]|$)|make it\s+|change it to\s+|set it to\s+|add\s+|remove\s+|subtract\s+|replace it with\s+|change product to\s+)/iu.test(text)));
+ return Boolean(hasDraft&&(cancel.test(text)||text.startsWith("counter add: ")||/^(?:no(?:[, ]|$)|actually(?:[, ]|$)|make it\s+|change it to\s+|set it to\s+|add\s+|remove\s+|subtract\s+|replace it with\s+|change product to\s+)/iu.test(text)));
 }
 export function renewLiveVoiceDeadline(session,now){
  return Math.min(session.hardUntil,now+300000);
