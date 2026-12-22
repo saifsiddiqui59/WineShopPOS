@@ -236,3 +236,32 @@ test('compound draft corrections are atomic if a clause is ambiguous, invalid, o
  assert.equal(preserved.rows[0].quantity,4);
  assert.equal(preserved.revision,original.revision+1);
 });
+
+test('short brand corrections use the draft context but new additions require independent resolution',()=>{
+ const classic={id:'classic',active:true,name:'Tuborg Classic CAN',barcode:'123',sizeMl:500};
+ const strong={id:'strong',active:true,name:'Tuborg Strong CAN',barcode:'456',sizeMl:500};
+ const magnum={id:'magnum',active:true,name:'Budweiser Magnum CAN',barcode:'789',sizeMl:500};
+ const products=[classic,strong,magnum];
+ const start=reviseLiveBill(emptyLiveBill(),'bill for two Tuborg Classic and one Magnum',products);
+ const corrected=reviseLiveBill(start,'no three Tuborg',products);
+ assert.equal(corrected.status,'ready');
+ assert.deepEqual(corrected.rows.map(x=>x.quantity),[3,1]);
+ const removed=reviseLiveBill(corrected,'remove one Tuborg',products);
+ assert.deepEqual(removed.rows.map(x=>x.quantity),[2,1]);
+ const addition=reviseLiveBill(corrected,'add one Tuborg',products);
+ assert.equal(addition.rows.length,3);
+ assert.equal(resolveLiveBill(addition,products,addition.revision).ok,false);
+ const both=reviseLiveBill(start,'add one Tuborg Strong',products);
+ const ambiguous=reviseLiveBill(both,'no three Tuborg',products);
+ assert.equal(ambiguous.status,'clarify');assert.deepEqual(ambiguous.rows,both.rows);
+ const unresolved=reviseLiveBill(emptyLiveBill(),'bill for two Tuborg cans',products);
+ const unsafe=reviseLiveBill(unresolved,'no three Tuborg Classic',products);
+ assert.equal(unsafe.status,'clarify');assert.deepEqual(unsafe.rows,unresolved.rows);
+});
+test('catalogue fixtures without IDs cannot conflate unrelated products',()=>{
+ const products=[{active:true,name:'Tuborg Classic CAN'},{active:true,name:'Budweiser Magnum CAN'}];
+ const start=reviseLiveBill(emptyLiveBill(),'bill for two Tuborg',products);
+ const next=reviseLiveBill(start,'add one Magnum',products);
+ assert.equal(next.rows.length,2);
+ assert.equal(reviseLiveBill(start,'no three Magnum',products).status,'clarify');
+});

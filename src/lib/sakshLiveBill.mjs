@@ -67,12 +67,27 @@ function target(rows,query,products=[],aliases=[]){
  if(/^(?:can|bottle|piece|pack)$/iu.test(q)){const matches=rows.map((r,i)=>{const items=matchingLiveProducts(r.query,products,aliases);const named=items.length===1?normalized(items[0].name).split(" "):[];return normalized(r.query).split(" ").includes(q)||named.includes(q)||(q==="bottle"&&items.length===1&&items[0].sizeMl>1&&!named.includes("can"))?i:-1;}).filter(i=>i>=0);return matches.length===1?matches[0]:-1;}
  if(unitOnly(q))return rows.length===1?0:-1;
  const wanted=matchingLiveProducts(query,products,aliases);
- const matches=rows.map((r,i)=>{if(normalized(r.query)===q)return i;const found=matchingLiveProducts(r.query,products,aliases);return wanted.length===1&&found.length===1&&wanted[0].id===found[0].id?i:-1;}).filter(i=>i>=0);
- return matches.length===1?matches[0]:-1;
+ const same=(a,b)=>a===b||Boolean(a.id&&b.id&&a.id===b.id);
+ const matches=rows.map((r,i)=>{
+   const exact=normalized(r.query)===q;
+   const found=matchingLiveProducts(r.query,products,aliases);
+   const overlap=found.some(p=>wanted.some(w=>same(p,w)));
+   return exact||overlap?{i,confirmed:exact||found.length===1}:null;
+ }).filter(Boolean);
+ // Corrections can use the current draft as context, but never choose between
+ // two existing rows or modify a row with an unresolved variant by inference.
+ return matches.length===1&&matches[0].confirmed?matches[0].i:-1;
 }
 function mergeAdd(rows,line,products,aliases){
  const next=rows.map(r=>({...r}));
- const i=target(next,line.query,products,aliases);
+ // New items must still resolve independently; an ambiguous brand is not
+ // permission to add the existing variant merely because it is on the bill.
+ const wanted=matchingLiveProducts(line.query,products,aliases);
+ const matches=next.map((r,i)=>{
+   const found=matchingLiveProducts(r.query,products,aliases);
+   return normalized(r.query)===normalized(line.query)||(wanted.length===1&&found.length===1&&(wanted[0]===found[0]||Boolean(wanted[0].id&&wanted[0].id===found[0].id)))?i:-1;
+ }).filter(i=>i>=0);
+ const i=matches.length===1?matches[0]:-1;
  if(i>=0)next[i].quantity+=line.quantity;else next.push(line);
  return next;
 }
