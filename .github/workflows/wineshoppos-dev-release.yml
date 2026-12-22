@@ -112,3 +112,5 @@ jobs:
 # DEV release: verify cancelled billing and unfinished purchase recovery safeguards together.
 
 # DEV release: verify local Hindi and Marathi pronunciation suggestions and explicit variant selection.
+
+# DEV release: actionable ambiguous-bill acknowledgement and manual edit regression.

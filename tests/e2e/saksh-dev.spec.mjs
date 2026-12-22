@@ -1232,6 +1232,13 @@ test('synthetic browser: compound billing preserves conjunctions in catalogue na
  await expect(draft).toContainText('3 × Synthetic Black and White');
  await expect(draft).toContainText('1 × Synthetic Bottle A');
  await expect(draft.getByRole('button',{name:'Add to cart',exact:true})).toBeDisabled();
+ await draft.getByRole('button',{name:'Keep previous draft',exact:true}).click();
+ await expect(draft.getByLabel('Bill row 1 quantity',{exact:true})).toBeEnabled();
+ await expect(draft).toContainText('3 × Synthetic Black and White');
+ await expect(draft).toContainText('1 × Synthetic Bottle A');
+ await draft.getByLabel('Bill row 1 quantity',{exact:true}).fill('2');
+ await expect(draft).toContainText('2 × Synthetic Black and White');
+ await expect(draft.getByRole('button',{name:'Add to cart',exact:true})).toBeEnabled();
  expect(aiRequests).toHaveLength(0);expect(errors).toEqual([]);
  expect(mutations.filter(x=>/complete_sale|adjust_stock|record_expense/i.test(x))).toEqual([]);
 });
