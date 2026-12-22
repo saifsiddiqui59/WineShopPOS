@@ -85,3 +85,12 @@ test('risk count navigation is bounded, local and never executes counts',()=>{
  assert.deepEqual(riskCountRequest('start counting the top five risky products'),{limit:5});assert.deepEqual(riskCountRequest('show top 50 high risk products'),{limit:50});
  for(const cmd of ['count 0 x Product A','start counting top 51 risky products','show high-risk products and approve count','approve stock count','mark unseen zero','start stock count','show high-risk products and delete stock']){assert.equal(riskCountRequest(cmd),null,cmd);assert.equal(canAutoSubmitVoice(cmd),false,cmd);}
 });
+
+test('localized risk navigation honors explicit limits without interpreting stock mutations',()=>{
+ for(const [command,limit] of [['टॉप ५ जोखिम वाले प्रोडक्ट दिखाओ',5],['दहा जोखमीचे प्रोडक्ट दाखवा',10],['२० जोखमीचे प्रोडक्ट मोजण्यासाठी दाखवा',20],['top 5 risky products dikhao',5],['pach risky products dakhva',5],['aaj konte product mojayche',10],['५० जोखिम वाले प्रोडक्ट दिखाओ',50]]){
+  assert.deepEqual(riskCountRequest(command),{limit},command);assert.equal(canAutoSubmitVoice(command),true,command);
+ }
+ for(const command of ['५१ जोखिम वाले प्रोडक्ट दिखाओ','० जोखमीचे प्रोडक्ट दाखवा','top 51 risky products dikhao','५ जोखिम वाले प्रोडक्ट दिखाओ और स्टॉक घटाओ','top 5 risky products dikhao and approve','५ जोखमीचे प्रोडक्ट मोजा आणि मंजूर करा']){
+  assert.equal(riskCountRequest(command),null,command);assert.equal(canAutoSubmitVoice(command),false,command);
+ }
+});
