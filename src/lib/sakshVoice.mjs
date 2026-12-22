@@ -1,3 +1,12 @@
+// Navigation only: risk-count requests never create or approve inventory changes.
+export function riskCountRequest(raw){
+ const q=String(raw||"").normalize("NFKC").trim().toLowerCase().replace(/^hey\s+saksh[,! ]+/iu,"").replace(/[।.!?]+$/u,"").replace(/\s+/g," ").trim().replace(/^(?:please\s+|can you\s+|could you\s+)/u,"").replace(/\s+please$/u,"");
+ if(/^(?:(?:show|open|list|display|check)\s+(?:me\s+)?(?:the\s+)?(?:high[- ]risk (?:products|items|stock)|risk[- ]based (?:physical )?stock count|risk[- ]based count|risk count|stock count priorities)|which (?:products|items|skus) should (?:i|we) count(?: today)?|what should (?:i|we) count(?: today)?|(?:high[- ]risk products|risk[- ]based stock count|risk count))$/u.test(q))return {limit:10};
+ const m=q.match(/^(?:(?:start counting|start a count of|count|show|list)\s+(?:the\s+)?top\s+(\d{1,2}|five|ten|twenty)\s+(?:high[- ]risk|risky|risk[- ]ranked)\s+(?:products|items|skus))$/u);
+ if(m){const n=({five:5,ten:10,twenty:20})[m[1]]||Number(m[1]);return n>=1&&n<=50?{limit:n}:null;}
+ if(/^(?:कौन से प्रोडक्ट आज गिनने चाहिए|आज कौन से प्रोडक्ट गिनूं|जोखिम वाले प्रोडक्ट दिखाओ|आज कोणते प्रोडक्ट मोजायचे|जोखमीचे प्रोडक्ट दाखवा)$/u.test(q))return {limit:10};
+ return null;
+}
 // Wake phrase recognition is separate from command execution. Never execute interim speech.
 const WAKE = /(?:^|[\s,।.!?])(?:hey|हे|हेय)\s+(?:saksh|saaksh|साक्ष|सक्ष|साक्श)(?=$|[\s,।.!?])/iu;
 export function extractWakePhrase(value){
@@ -20,7 +29,7 @@ export function voiceFinal(state,value){
  // Never auto-submit AI requests, cart edits, payment, stock mutations or messages.
 export function canAutoSubmitVoice(value){
   const text=String(value||"").trim().replace(/[।.!?]+$/u,"").trim();
-  return /^(?:(?:show|open) (?:dashboard|inventory|low stock|profit|reports|stock health)|dashboard|डैशबोर्ड दिखाओ|डॅशबोर्ड दाखवा)$/iu.test(text);
+  return Boolean(riskCountRequest(text))||/^(?:(?:show|open) (?:dashboard|inventory|low stock|profit|reports|stock health)|dashboard|डैशबोर्ड दिखाओ|डॅशबोर्ड दाखवा)$/iu.test(text);
 }
 export function joinVoiceSegments(segments){
   return segments.map(value=>String(value||"").trim()).filter(Boolean).join(" ").slice(0,500);

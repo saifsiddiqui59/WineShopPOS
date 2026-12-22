@@ -1080,3 +1080,27 @@ test('synthetic browser: risk-ranked count opens selected snapshot without inven
  expect(mutations.filter(x=>/approve_stock_count|submit_stock_count|adjust_stock/i.test(x))).toEqual([]);
  expect(errors).toEqual([]);
 });
+
+test('synthetic browser: SAKSH opens existing risk count from text and local voice without creating a count',async({page})=>{
+ await page.addInitScript(()=>{
+  class RiskSpeech{constructor(){this.processLocally=false;this.results=[];window.__riskRecognizer=this;}static async available(){return 'available';}start(){this.onstart?.();}abort(){this.onend?.();}emit(text){const i=this.results.length,item=[{transcript:text}];item.isFinal=true;this.results.push(item);this.onresult?.({resultIndex:i,results:this.results});}}
+  Object.defineProperty(window,'SpeechRecognition',{configurable:true,value:RiskSpeech});
+ });
+ const {mutations,errors,aiRequests}=await setup(page);
+ const queries=[];
+ await page.route('**/rest/v1/rpc/stock_count_risk_v1',route=>{queries.push(route.request().postDataJSON());return route.fulfill({status:200,headers:cors,contentType:'application/json',body:JSON.stringify([{product_id:pid,product_name:product.product_name,score:55,previous_variances:1,units_prior:10,units_recent:0,system_stock:12,stock_value:900}])});});
+ await send(page,'Which products should I count today?');
+ const panel=page.getByLabel('Risk-based stock count',{exact:true});
+ await expect(panel.getByLabel('Select Synthetic Bottle A',{exact:true})).toBeChecked();
+ await expect(panel.getByRole('button',{name:'Start selected count (1)',exact:true})).toBeEnabled();
+ expect(queries).toEqual([{p_limit:20}]);
+ await page.getByRole('button',{name:'Return to chat',exact:true}).click();
+ await page.getByRole('button',{name:'Speak',exact:true}).click();
+ await expect(page.getByText('Listening · live corrections enabled',{exact:true})).toBeVisible();
+ await page.evaluate(()=>window.__riskRecognizer.emit('Start counting the top 10 risky products'));
+ await expect(panel.getByLabel('Select Synthetic Bottle A',{exact:true})).toBeChecked();
+ expect(queries).toEqual([{p_limit:20},{p_limit:20}]);
+ expect(aiRequests).toHaveLength(0);
+ expect(mutations.filter(x=>/create_risk_stock_count|create_stock_count|approve_stock_count|submit_stock_count|adjust_stock/i.test(x))).toEqual([]);
+ expect(errors).toEqual([]);
+});

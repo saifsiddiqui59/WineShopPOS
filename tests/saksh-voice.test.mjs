@@ -78,3 +78,10 @@ test('local recognition restarts promptly after normal speech and bounds rapid r
  for(let i=0;i<5;i++){const result=localRecognitionRestart({elapsedMs:20,rapidEnds});rapidEnds=result.rapidEnds;delays.push(result.delayMs);assert.equal(result.stop,i===4);}
  assert.deepEqual(delays,[200,400,800,1600,1600]);
 });
+
+import {riskCountRequest} from '../src/lib/sakshVoice.mjs';
+test('risk count navigation is bounded, local and never executes counts',()=>{
+ for(const cmd of ['Which products should I count today?','Show high-risk products','Start counting the top 10 risky products','open risk-based stock count','Hey Saksh, show high-risk products','जोखिम वाले प्रोडक्ट दिखाओ','जोखमीचे प्रोडक्ट दाखवा']){assert.deepEqual(riskCountRequest(cmd),{limit:10},cmd);assert.equal(canAutoSubmitVoice(cmd),true,cmd);}
+ assert.deepEqual(riskCountRequest('start counting the top five risky products'),{limit:5});assert.deepEqual(riskCountRequest('show top 50 high risk products'),{limit:50});
+ for(const cmd of ['count 0 x Product A','start counting top 51 risky products','show high-risk products and approve count','approve stock count','mark unseen zero','start stock count','show high-risk products and delete stock']){assert.equal(riskCountRequest(cmd),null,cmd);assert.equal(canAutoSubmitVoice(cmd),false,cmd);}
+});
