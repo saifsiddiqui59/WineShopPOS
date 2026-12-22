@@ -1083,12 +1083,12 @@ export function providerConfigs(env,synthetic=false,allowOpenRouter=false){
 const providerCooldown=new Map();
 export function createProviderRouter(configs,send=safeFetch,now=Date.now,cooldowns=providerCooldown,onUsage=()=>{}){
   let selected=null;
-  async function complete({messages,tools=[],json=false}){
+  async function complete({messages,tools=[],json=false,maxTokens=null}){
     const candidates=selected?[selected]:configs;
     let limited=false;
     for(const config of candidates){
       if(!selected&&(cooldowns.get(config.name)||0)>now()){limited=true;continue;}
-      const payload={model:config.model,messages,max_completion_tokens:json?1200:1600,temperature:0.2};
+      const payload={model:config.model,messages,max_completion_tokens:Number.isInteger(maxTokens)?Math.max(1,Math.min(1600,maxTokens)):json?1200:1600,temperature:0.2};
       if(config.name==="groq")payload.reasoning_effort="low";
       if(tools.length)Object.assign(payload,{tools,tool_choice:"auto"});
       if(json&&(config.name==="groq"||config.name==="openrouter"))payload.response_format={type:"json_object"};
@@ -1228,6 +1228,14 @@ async function voiceHelpResponse(req,body,input,log,general=false,usageState){
   return new Response(output,{headers:{...cors,"Content-Type":"application/x-ndjson; charset=utf-8","X-Content-Type-Options":"nosniff"}});
 }
 
+export async function testOpenRouter(configs,send=safeFetch){
+ const selected=configs.filter(c=>c.name==="openrouter"&&c.model==="openrouter/free");
+ if(selected.length!==1)throw err(503,"OpenRouter Free is not configured.","NO_PROVIDER");
+ const router=createProviderRouter(selected,send,Date.now,new Map());
+ const reply=await router.complete({messages:[{role:"system",content:"Synthetic connectivity check. Reply only with SAKSH_OK."},{role:"user",content:"Return SAKSH_OK."}],maxTokens:256});
+ if(reply.tool_calls?.length||typeof reply.content!=="string"||reply.content.trim()!=="SAKSH_OK")throw err(503,"Unexpected diagnostic response.","PROVIDER_RESPONSE");
+ return {synthetic:true,provider:"openrouter",answered_by:router.model(),answer:"Synthetic connectivity confirmed.",actions:[]};
+}
 Deno.serve(async req=>{
   if(req.method==="OPTIONS")return new Response(null,{status:204,headers:cors});
   const usageState={snapshot:null,observe:u=>{usageState.snapshot=mergeGroqUsage(usageState.snapshot,u);}};
@@ -1242,12 +1250,15 @@ Deno.serve(async req=>{
     let input;try{input=JSON.parse(raw);}catch{throw err(400,"Invalid request.");}
     const smoke=input?.mode==="smoke",draft=input?.mode==="draft",intent=input?.mode==="intent",voiceHelp=input?.mode==="voice_help",voiceChat=input?.mode==="voice_chat";
     if(!smoke&&!draft&&!intent&&!voiceHelp&&!voiceChat&&Deno.env.get("SAKSH_DEV_ALLOW_BUSINESS_DATA")!=="true")throw err(503,"DEV business chat is disabled pending data review.");
+    const testOpenRouterOnly=smoke&&input?.test_provider==="openrouter";
+    if(smoke&&input?.test_provider!==undefined&&!testOpenRouterOnly)throw err(400,"Unsupported diagnostic provider.");
     const body=normalizeChatBody(smoke?{...input,message:"What are today's synthetic sales?",scope:"SHOP",history:[]}:input);
     const caller=await callerContext(config,authorization,body);
     const requestId=crypto.randomUUID();
     const log=(status,tools=[])=>caller.rpc("ai_log_activity",{p_request_id:requestId,...caller.scope,p_question_category:smoke?"SAKSH_SMOKE":draft?"SAKSH_DRAFT":intent?"SAKSH_INTENT":voiceHelp?"SAKSH_VOICE_HELP":voiceChat?"SAKSH_VOICE_CHAT":classifyQuestion(tools),p_tools_called:tools,p_status:status,p_latency_ms:null});
     await log("STARTED");
     try{
+      if(testOpenRouterOnly){const result=await testOpenRouter(providerConfigs(k=>Deno.env.get(k),true));await log("SUCCEEDED").catch(()=>{});return response(200,{...result,...responseContext(body),request_id:requestId});}
       if(voiceHelp||voiceChat)return await voiceHelpResponse(req,body,input,log,voiceChat,usageState);
       const router=createProviderRouter(providerConfigs(k=>Deno.env.get(k),smoke,intent||draft),safeFetch,Date.now,providerCooldown,usageState.observe);
       if(intent){

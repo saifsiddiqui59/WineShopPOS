@@ -41,7 +41,7 @@ async function setup(page,{catalog=[product]}={}){
    if(body?.mode==='voice_help')return route.fulfill({status:200,headers:cors,contentType:'application/x-ndjson',body:[{type:'delta',text:'Open Stock In. '},{type:'delta',text:'Review the receipt.'},{type:'done',provider:'fixture'}].map(x=>JSON.stringify(x)).join('\n')+'\n'});
    if(body?.mode==='intent')return respond({kind:'command',command:'show inventory',provider:'fixture',actions:[],groq_usage:{provider:'groq',model:'openai/gpt-oss-120b',limit:100,remaining:76,observed_at:Date.now(),reset_at:Date.now()+3600000}});
    if(body?.mode==='draft')return respond({kind:'draft',rows:[{query:product.product_name,quantity:2}],provider:'fixture',actions:[]});
-   if(body?.mode==='smoke')return respond({answer:'Revenue INR 1234; 7 bills.',synthetic:true});
+   if(body?.mode==='smoke')return respond(body.test_provider==='openrouter'?{answer:'Synthetic connectivity confirmed.',provider:'openrouter',synthetic:true,actions:[]}:{answer:'Revenue INR 1234; 7 bills.',synthetic:true});
   }
   if(url.pathname.startsWith('/rest/v1/rpc/')){
    const name=url.pathname.split('/').at(-1);
@@ -940,6 +940,14 @@ test('synthetic browser: natural payroll, order and count corrections are local 
  await expect(count.getByRole('button',{name:'Review transfer to stock count',exact:true})).toBeDisabled();
  expect(aiRequests).toHaveLength(0);expect(errors).toEqual([]);
  expect(mutations.filter(x=>/payroll_pay|create_purchase_order|stock_count|adjust_stock/i.test(x))).toEqual([]);
+});
+test('synthetic browser: explicit OpenRouter diagnostic excludes private history',async({page})=>{
+ const {mutations,errors,aiRequests}=await setup(page);
+ await page.getByRole('button',{name:'SAKSH settings',exact:true}).click();
+ await page.getByRole('button',{name:'Test OpenRouter (free)',exact:true}).click();
+ await expect(page.getByRole('log')).toContainText('Synthetic OpenRouter test: Synthetic connectivity confirmed.');
+ expect(aiRequests).toHaveLength(1);expect(aiRequests[0].mode).toBe('smoke');expect(aiRequests[0].test_provider).toBe('openrouter');expect(aiRequests[0].history||[]).toEqual([]);expect(aiRequests[0].message).toBeUndefined();expect(errors).toEqual([]);
+ expect(mutations.filter(x=>/complete_sale|adjust_stock|record_expense/i.test(x))).toEqual([]);
 });
 test('real DEV: one synthetic AI inference using dedicated test credentials',async({page})=>{
  const email=process.env.DEV_E2E_EMAIL,password=process.env.DEV_E2E_PASSWORD;
