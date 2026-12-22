@@ -108,3 +108,5 @@ jobs:
 # DEV release: keep a rejected live bill editable for correction and explicit retry.
 
 # DEV release: context-aware short-brand corrections with variant ambiguity regression.
+
+# DEV release: verify cancelled billing and unfinished purchase recovery safeguards together.

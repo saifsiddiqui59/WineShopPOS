@@ -621,9 +621,27 @@ test('synthetic browser: unfinished purchase sheet recovers after tab refresh',a
  await expect(sheet.getByLabel('Row 1 Cases',{exact:true})).toHaveValue('5');
  await expect(sheet.getByRole('button',{name:'Review receiving',exact:true})).toBeDisabled();
  await expect(sheet.getByRole('button',{name:'I checked the unclear instruction',exact:true})).toBeVisible();
+ const oldRecord=await page.evaluate(async()=>{
+  const db=await new Promise((resolve,reject)=>{const q=indexedDB.open('wineshoppos_purchase_drafts_v1');q.onsuccess=()=>resolve(q.result);q.onerror=reject;});
+  try{return await new Promise((resolve,reject)=>{const q=db.transaction('purchase_drafts').objectStore('purchase_drafts').getAll();q.onsuccess=()=>resolve(q.result.find(r=>r.id.startsWith('saksh-sheet:')));q.onerror=reject;});}finally{db.close();}
+ });
+ expect(oldRecord).toBeTruthy();
  page.once('dialog',d=>d.accept());
  await sheet.getByRole('button',{name:'Discard draft',exact:true}).click();
  await expect(sheet).toHaveCount(0);
+ await expect.poll(()=>page.evaluate(async key=>{
+  const db=await new Promise((resolve,reject)=>{const q=indexedDB.open('wineshoppos_purchase_drafts_v1');q.onsuccess=()=>resolve(q.result);q.onerror=reject;});
+  try{return await new Promise((resolve,reject)=>{const q=db.transaction('purchase_drafts').objectStore('purchase_drafts').get(key);q.onsuccess=()=>resolve(!q.result);q.onerror=reject;});}finally{db.close();}
+ },oldRecord.id)).toBe(true);
+ await page.evaluate(async record=>{
+  const db=await new Promise((resolve,reject)=>{const q=indexedDB.open('wineshoppos_purchase_drafts_v1');q.onsuccess=()=>resolve(q.result);q.onerror=reject;});
+  try{await new Promise((resolve,reject)=>{const tx=db.transaction('purchase_drafts','readwrite');tx.objectStore('purchase_drafts').put(record);tx.oncomplete=resolve;tx.onerror=reject;});}finally{db.close();}
+ },oldRecord);
+ await page.reload();
+ await expect(page.locator('.saksh-input')).toHaveAttribute('data-purchase-recovery-ready','yes');
+ await expect(sheet).toHaveCount(0);
+ await send(page,'new purchase');
+ await expect(sheet.getByLabel('Purchase invoice',{exact:true})).toHaveValue('');
  expect(aiRequests).toHaveLength(0);expect(errors).toEqual([]);
  expect(mutations.filter(x=>/receive_stock|purchase_receive|complete_sale|adjust_stock/i.test(x))).toEqual([]);
 });

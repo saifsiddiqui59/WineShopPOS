@@ -185,14 +185,15 @@ function SakshWorkspace({active,onCounterState}){
       const stored=await loadOfflinePurchaseDraft(recoveryKey);
       const restored=restoreRecovery(stored?.payload);
       const recovered=[];let unavailable=0;
+      const retired=retiredDraftIds(window.sessionStorage,recoveryKey);
       for(const {threadId,title,sheet,review} of restored?.sheets||[]){
+        if(retired.has(sheet.id))continue;
         if(review){
           const backup=await loadOfflinePurchaseDraft(reviewRecoveryKey(recoveryKey,sheet.id));
           if(!validReviewBackup(backup?.payload,sheet.id)){unavailable++;continue;}
           recovered.push({...makeThread(threadId,title||"Recovered purchase review"),view:"purchaseReview",purchaseSheet:{...sheet,status:"review"},receivingPayload:backup.payload,receivingRestored:true});
         }else recovered.push({...makeThread(threadId,title||"Recovered purchase"),view:"purchaseSheet",purchaseSheet:sheet});
       }
-      const retired=retiredDraftIds(window.sessionStorage,recoveryKey);
       const recoveredBills={};
       for(const {threadId,title,view,sheet} of restored?.localSheets||[]){
         if(retired.has(sheet.id))continue;
@@ -495,7 +496,14 @@ function SakshWorkspace({active,onCounterState}){
   function openPurchase(id){if(liveSession.current?.id===id){liveSession.current.targetView=threadsRef.current.find(t=>t.id===id)?.receivingPayload?"purchaseReview":"purchaseSheet";liveSession.current.productTarget=false;liveSession.current.purchaseTarget=liveSession.current.targetView==="purchaseSheet";}if(!recoveryReady){setRecoveryNotice("Checking saved purchase drafts. Try again when ready.");return;}const draftId=crypto.randomUUID();patch(id,t=>({view:t.receivingPayload?"purchaseReview":"purchaseSheet",purchaseSheet:!t.purchaseSheet||t.purchaseSheet.status==="complete"?newWorkspace("receiveStock",draftId):t.purchaseSheet}));}
   function changePurchase(id,fn){patch(id,t=>t.purchaseSheet?.status==="editing"?{purchaseSheet:fn(t.purchaseSheet)}:{});}
   function capturePurchase(id,raw){if(!recoveryReady&&isPurchaseStart(raw)){say(id,"Checking saved purchase drafts. Please repeat the purchase request when recovery is ready.");return true;}const t=threadsRef.current.find(t=>t.id===id);const live=liveSession.current?.id===id?liveSession.current:null;if(isPurchaseStart(raw)){if(live)live.purchaseTarget=true;openPurchase(id);append(id,"You",String(raw).slice(0,500));say(id,t?.receivingPayload?"Your existing purchase review is open.":"Purchase sheet ready. Tell me the supplier, invoice number, date and products. You can keep speaking or edit any cell.");return true;}if(voiceWorkspaceView(live,t)==="purchaseReview"&&t?.receivingPayload){if(!/^(?:show|open)\s+/i.test(String(raw)))say(id,"Your purchase is in final review. Edit the receiving form directly or open another conversation.");else return false;return true;}if(voiceWorkspaceView(live,t)!=="purchaseSheet")return false;const ids=Array.from({length:201},()=>crypto.randomUUID());changePurchase(id,d=>{let i=0;return applyPurchaseText(d,raw,products,()=>ids[i++]);});return true;}
-  function discardPurchase(id){if(!window.confirm("Discard this unfinished purchase sheet? No stock has been received."))return;stopVoice();patch(id,t=>t.purchaseSheet?.status==="editing"?{purchaseSheet:null,view:"home"}:{});}
+  function discardPurchase(id){
+    const draft=threadsRef.current.find(t=>t.id===id)?.purchaseSheet;
+    if(draft?.status!=="editing"||reviewPreparing.current.has(id))return;
+    if(!window.confirm("Discard this unfinished purchase sheet? No stock has been received."))return;
+    if(!retireDraft(window.sessionStorage,recoveryKey,draft.id)){say(id,"Cannot safely discard the saved purchase. Check browser storage; the previous draft was kept.");return;}
+    stopVoice();
+    patch(id,t=>t.purchaseSheet?.id===draft.id&&t.purchaseSheet.status==="editing"?{purchaseSheet:null,view:"home"}:{});
+  }
   async function reviewPurchase(id,payload,revision){
     if(activeRef.current!==id||liveSpeechBusy.current||loadingData||dataError||reviewPreparing.current.has(id))return;
     const current=threadsRef.current.find(t=>t.id===id)?.purchaseSheet;
