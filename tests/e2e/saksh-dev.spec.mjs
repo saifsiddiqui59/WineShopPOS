@@ -845,6 +845,36 @@ test('synthetic browser: switch workspaces and retain independent edits',async({
  expect(aiRequests).toHaveLength(0);expect(errors).toEqual([]);
  expect(mutations.filter(x=>/complete_sale|receive_stock|bulk_create_products|adjust_stock/i.test(x))).toEqual([]);
 });
+test('synthetic browser: one microphone session switches and corrects independent drafts',async({page})=>{
+ await page.addInitScript(()=>{
+  class RecognitionFixture{
+   constructor(){this.processLocally=false;this.results=[];window.__switchRecognizer=this;}
+   static async available(){return 'available';}
+   start(){this.started=true;this.onstart?.();}
+   abort(){this.started=false;this.onend?.();}
+   emitBatch(texts){const resultIndex=this.results.length;for(const text of texts){const item=[{transcript:text}];item.isFinal=true;this.results.push(item);}this.onresult?.({resultIndex,results:this.results});}
+  }
+  Object.defineProperty(window,'SpeechRecognition',{configurable:true,value:RecognitionFixture});
+ });
+ const {mutations,errors,aiRequests}=await setup(page);
+ await page.getByRole('button',{name:'Speak',exact:true}).click();
+ await expect.poll(()=>page.evaluate(()=>!!window.__switchRecognizer?.started)).toBe(true);
+ await page.evaluate(()=>window.__switchRecognizer.emitBatch(['new purchase','supplier: Synthetic Supplier','add five cases of Synthetic Bottle A, at 1200 per case','switch to product entry','add product: Synthetic Voice Item; size: 650; purchase price: 100; MRP: 150; selling price: 145']));
+ const product=page.getByLabel('Product entry sheet',{exact:true});
+ await expect(product.getByLabel('Product row 1 Product name',{exact:true})).toHaveValue('Synthetic Voice Item');
+ await page.evaluate(()=>window.__switchRecognizer.emitBatch(['resume purchase draft','no, make it seven']));
+ const purchase=page.getByLabel('Purchase draft sheet',{exact:true});
+ await expect(purchase.getByLabel('Row 1 Cases',{exact:true})).toHaveValue('7');
+ await page.evaluate(()=>window.__switchRecognizer.emitBatch(['switch to payroll','employee: Synthetic Worker','amount: 500']));
+ await expect(page.getByLabel('Payroll draft sheet',{exact:true}).getByLabel('Advance amount',{exact:true})).toHaveValue('500');
+ await page.evaluate(()=>window.__switchRecognizer.emitBatch(['switch to stock count','count: 4 x Synthetic Bottle A']));
+ await expect(page.getByLabel('Count row 1 quantity',{exact:true})).toHaveValue('4');
+ await page.evaluate(()=>window.__switchRecognizer.emitBatch(['return to billing','bill for 2 Synthetic Bottle A','no, make it three']));
+ await expect(page.getByLabel('Live billing draft',{exact:true})).toContainText('3 × Synthetic Bottle A');
+ expect(await page.evaluate(()=>window.__switchRecognizer.started)).toBe(true);
+ expect(aiRequests).toHaveLength(0);expect(errors).toEqual([]);
+ expect(mutations.filter(x=>/complete_sale|receive_stock|bulk_create_products|adjust_stock|payroll_pay/i.test(x))).toEqual([]);
+});
 test('real DEV: one synthetic AI inference using dedicated test credentials',async({page})=>{
  const email=process.env.DEV_E2E_EMAIL,password=process.env.DEV_E2E_PASSWORD;
  test.skip(!email||!password,'Dedicated DEV test account secrets are missing.');

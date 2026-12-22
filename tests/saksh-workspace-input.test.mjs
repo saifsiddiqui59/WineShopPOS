@@ -122,3 +122,13 @@ test('explicit workspace navigation does not imply execution',()=>{
  assert.equal(voiceWorkspaceView({id:'t',targetView:'billing'},{id:'t',view:'purchaseSheet'}),'billing');
  assert.equal(voiceWorkspaceView({id:'other',targetView:'billing'},{id:'t',view:'purchaseSheet'}),'purchaseSheet');
 });
+
+import {retargetVoice,continuousVoiceViews} from '../src/lib/sakshWorkspaceNavigation.mjs';
+test('continuous voice retargeting clears old sheet flags and refuses approval views',()=>{
+ const session={targetView:'purchaseSheet',purchaseTarget:true,productTarget:false};
+ assert.equal(retargetVoice(session,'countSheet'),true);assert.equal(session.purchaseTarget,false);
+ assert.equal(retargetVoice(session,'productSheet'),true);assert.equal(session.productTarget,true);
+ assert.equal(retargetVoice(session,'billing'),true);assert.equal(session.productTarget,false);
+ assert.equal(retargetVoice(session,'purchaseReview'),false);assert.equal(session.targetView,'billing');
+ assert.equal(continuousVoiceViews.has('checkout'),false);
+});

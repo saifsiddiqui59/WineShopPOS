@@ -7,3 +7,9 @@ export function workspaceNavigation(raw){
 }
 export const editableWorkspaceView=view=>["purchaseSheet","productSheet","countSheet","payrollSheet","orderSheet","expenses","purchaseReview"].includes(view);
 export function voiceWorkspaceView(session,thread){return session?.id===thread?.id&&session.targetView?session.targetView:thread?.view;}
+
+export const continuousVoiceViews=new Set(["billing","purchaseSheet","productSheet","countSheet","payrollSheet","orderSheet","expenses"]);
+export function retargetVoice(session,view){
+ if(!session||!continuousVoiceViews.has(view))return false;
+ session.targetView=view;session.productTarget=view==="productSheet";session.purchaseTarget=view==="purchaseSheet";return true;
+}
