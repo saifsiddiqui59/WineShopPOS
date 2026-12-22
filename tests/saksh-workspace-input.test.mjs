@@ -167,3 +167,17 @@ test('localized workspace navigation is exact and safe across the seven editable
  ])assert.equal(workspaceNavigation(command),view,command);
  for(const command of ['बिल बनाओ और पेमेंट करो','खर्च रिकॉर्ड करो','खरेदी मंजूर करा','पेरोल ड्राफ्ट खोलो और पेमेंट करो','product entry kholo and create products','स्टॉक काउंट ड्राफ्ट खोलो और स्टॉक घटाओ','amount 500','quantity 5','पाच जोखमीचे प्रोडक्ट दाखवा'])assert.equal(workspaceNavigation(command),null,command);
 });
+
+import {enqueueExpenseCommand,applyExpenseCommands} from '../src/lib/sakshExpenseText.mjs';
+test('queued expense commands preserve order and overflow requires verification',()=>{
+ const cats=[{id:'rent',name:'Rent',active:true}];
+ const initial={status:'editing',revision:0,unclear:false,form:{categoryId:'',date:'2026-12-22',amount:'',description:'',method:'CASH',reference:''}};
+ let queue=[];for(const [i,raw] of ['category Rent; amount 500; description Test rent','no, make the amount 600','payment method UPI'].entries())queue=enqueueExpenseCommand(queue,String(i),raw);
+ const result=applyExpenseCommands(initial,queue,cats,'2026-12-22');
+ assert.equal(result.form.amount,'600');assert.equal(result.form.categoryId,'rent');assert.equal(result.form.method,'UPI');assert.equal(result.revision,3);assert.equal(result.unclear,false);assert.equal(initial.form.amount,'');
+ for(let i=3;i<25;i++)queue=enqueueExpenseCommand(queue,String(i),'amount 700');
+ assert.equal(queue.length,17);
+ assert.equal(applyExpenseCommands(initial,queue,cats,'2026-12-22').unclear,true);
+ const attempted={...initial,status:'attempted'};
+ assert.equal(applyExpenseCommands(attempted,queue,cats,'2026-12-22').form,initial.form);
+});

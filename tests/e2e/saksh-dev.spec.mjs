@@ -932,6 +932,11 @@ test('synthetic browser: one microphone session switches and corrects independen
  await expect(page.getByLabel('Payroll draft sheet',{exact:true}).getByLabel('Advance amount',{exact:true})).toHaveValue('500');
  await page.evaluate(()=>window.__switchRecognizer.emitBatch(['switch to stock count','count: 4 x Synthetic Bottle A']));
  await expect(page.getByLabel('Count row 1 quantity',{exact:true})).toHaveValue('4');
+ await page.evaluate(()=>window.__switchRecognizer.emitBatch(['खर्चाचा फॉर्म उघडा','category Rent; amount 500; description Synthetic rent','no, make the amount 600','payment method UPI']));
+ const expense=page.locator('form.panel').filter({has:page.getByRole('heading',{name:'Record Expense',exact:true})});
+ await expect(expense.getByLabel('Amount',{exact:true})).toHaveValue('600');
+ await expect(expense.getByLabel('Category',{exact:true})).toHaveValue('10000000-0000-4000-8000-000000000009');
+ await expect(expense.getByLabel('Payment Method',{exact:true})).toHaveValue('UPI');
  await page.evaluate(()=>window.__switchRecognizer.emitBatch(['खरीद का ड्राफ्ट खोलो','no, make it eight']));
  await expect(purchase.getByLabel('Row 1 Cases',{exact:true})).toHaveValue('8');
  await page.evaluate(()=>window.__switchRecognizer.emitBatch(['product entry ughada','selling price: 146']));

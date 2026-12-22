@@ -9,7 +9,7 @@ import OwnerCenter from "./OwnerCenter";
 import PurchasePlanner from "./PurchasePlanner";
 import SakshPurchaseWorkspace from "../components/SakshPurchaseWorkspace";
 import SakshWorkspaceSend from "../components/SakshWorkspaceSend";
-import {isExpenseFieldText} from "../lib/sakshExpenseText.mjs";
+import {isExpenseFieldText,enqueueExpenseCommand} from "../lib/sakshExpenseText.mjs";
 import {workspaceNavigation,editableWorkspaceView,voiceWorkspaceView,continuousVoiceViews,retargetVoice} from "../lib/sakshWorkspaceNavigation.mjs";
 import SakshExtraSheet from "../components/SakshExtraSheet";
 import {extraKinds,extraStart,newExtraSheet,extraText,extraIssues,payrollData} from "../lib/sakshExtraSheets.mjs";
@@ -465,10 +465,10 @@ function SakshWorkspace({active,onCounterState}){
     if(voiceWorkspaceView(liveSession.current,t)!=="countSheet"||!isCountFieldText(raw))return false;
     const rowId=crypto.randomUUID();changeCountSheet(id,d=>applyCountText(d,raw,products,rowId));return true;
   }
-  const expenseHandlers=useRef(new Map());
-  function captureExpenseFields(id,raw){const t=threadsRef.current.find(t=>t.id===id);if(voiceWorkspaceView(liveSession.current,t)!=="expenses"||!isExpenseFieldText(raw))return false;const handler=expenseHandlers.current.get(id);if(!handler||!handler(raw))say(id,"Expense form is not ready for editing. Repeat when it is available.");return true;}
+  function queueExpenseField(id,raw){const commandId=crypto.randomUUID();patch(id,t=>({expenseCommands:enqueueExpenseCommand(t.expenseCommands,commandId,raw)}));}
+  function captureExpenseFields(id,raw){const t=threadsRef.current.find(t=>t.id===id);if(voiceWorkspaceView(liveSession.current,t)!=="expenses"||!isExpenseFieldText(raw))return false;queueExpenseField(id,raw);return true;}
   function sendExpense(id,expenseDraft,expenseCategories){
-    if(!visibleRef.current||activeRef.current!==id||document.hidden)return;
+    if(!visibleRef.current||activeRef.current!==id||document.hidden||liveSpeechBusy.current||threadsRef.current.find(t=>t.id===id)?.expenseCommands?.length)return;
     const userTurnId=crypto.randomUUID(),replyTurnId=crypto.randomUUID();
     setThreads(old=>submitWorkspaceInput(old,{threadId:id,kind:"expense",draftId:expenseDraft.id,revision:expenseDraft.revision,userTurnId,replyTurnId,catalogue:{expenseCategories,today:indiaDateKey()},expenseDraft}));
   }
@@ -933,7 +933,7 @@ function SakshWorkspace({active,onCounterState}){
     if(view==="productSheet")flagProductSpeech(id,message);
     else if(view==="purchaseSheet")changePurchase(id,d=>flagPurchaseInstruction(d,message));
     else if(["countSheet","payrollSheet","orderSheet"].includes(view))patch(id,x=>x[view]?.status==="editing"?{[view]:{...x[view],revision:x[view].revision+1,unresolved:true,notice:message}}:{});
-    else if(view==="expenses")expenseHandlers.current.get(id)?.("correction: incomplete instruction");
+    else if(view==="expenses")queueExpenseField(id,"correction: incomplete instruction");
     else if(view==="billing"||view==="home"){const old=liveBillsRef.current[id]||emptyLiveBill();saveLiveBill(id,{...old,revision:old.revision+1,status:"clarify",notice:message});}
     setVoiceNotice(message);
   }
@@ -1406,7 +1406,7 @@ function SakshWorkspace({active,onCounterState}){
     {active&&thread.view==="telegram"&&<OwnerTelegram key={thread.id} sakshDraft={thread.telegramImport||null}/> }
     {active&&thread.view==="staff"&&<OwnerStaff key={thread.id}/>}
     {active&&thread.view==="payroll"&&<OwnerPayroll key={thread.id} sakshDraft={thread.financeImport?.data?.kind!=="expense"?thread.financeImport:null}/>}
-    {threads.filter(t=>t.expenseOpened||t.view==="expenses").map(t=><div key={t.id+":expense"} hidden={!active||thread.id!==t.id||thread.view!=="expenses"}><Expenses sakshMode sakshActive={active&&thread.id===t.id&&thread.view==="expenses"} sakshThread={t} sakshDraft={t.financeImport?.data?.kind==="expense"?t.financeImport:null} onSakshSend={(draft,cats)=>sendExpense(t.id,draft,cats)} onSakshDraftChange={draft=>patch(t.id,{expenseSheet:draft})} onSakshRetire={draftId=>retireDraft(window.sessionStorage,recoveryKey,draftId)} sakshVoiceBusy={Boolean(interim)||liveSpeechBusy.current} onSakshRegister={handler=>{expenseHandlers.current.set(t.id,handler);return()=>{if(expenseHandlers.current.get(t.id)===handler)expenseHandlers.current.delete(t.id);};}}/></div>)}
+    {threads.filter(t=>t.expenseOpened||t.view==="expenses").map(t=><div key={t.id+":expense"} hidden={!active||thread.id!==t.id||thread.view!=="expenses"}><Expenses sakshMode sakshActive={active&&thread.id===t.id&&thread.view==="expenses"} sakshThread={t} sakshDraft={t.financeImport?.data?.kind==="expense"?t.financeImport:null} onSakshSend={(draft,cats)=>sendExpense(t.id,draft,cats)} onSakshDraftChange={draft=>patch(t.id,{expenseSheet:draft})} onSakshRetire={draftId=>retireDraft(window.sessionStorage,recoveryKey,draftId)} sakshVoiceBusy={Boolean(interim)||liveSpeechBusy.current} onSakshCommandsHandled={ids=>patch(t.id,x=>({expenseCommands:(x.expenseCommands||[]).filter(c=>!ids.includes(c.id))}))}/></div>)}
     {active&&thread.view==="profit"&&<OwnerProfit key={thread.id}/>}
     {active&&thread.view==="cameras"&&<VisionCameraWall/>}
     {active&&thread.view==="cameraSetup"&&<VisionCameras/>}
