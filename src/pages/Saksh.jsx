@@ -1148,17 +1148,18 @@ function SakshWorkspace({active,onCounterState}){
     return()=>{disposed=true;clearInterval(timer);stopBarge();};
   },[active,voiceSession,bargeEnabled,bareStop,enhancedMic,voiceMode,language,thread.id,thread.voiceDraft]);
   useEffect(()=>{if(thread.view!=="billing")setVisionOpen(false);},[thread.view]);
-  async function smoke(id){
+  async function smoke(id,provider=null){
     if(requests.current.has(id)||!session?.access_token||!profile?.shop_id)return;
     if(requests.current.size>=2){say(id,"Two AI tests are already in progress. Use another local task or retry after one completes.");return;}
     const controller=new AbortController();requests.current.set(id,controller);
     patch(id,{pending:true});
-    append(id,"You","Run synthetic Groq connectivity test");
+    append(id,"You",provider?"Run synthetic OpenRouter connectivity test":"Run synthetic AI connectivity test");
     try{
-      const res=await fetch(DEV+"/functions/v1/saksh-dev",{method:"POST",signal:controller.signal,headers:{"Content-Type":"application/json",Authorization:"Bearer "+session.access_token},body:JSON.stringify({mode:"smoke",selected_shop_id:profile.shop_id,...aiContext(id,"smoke")})});
+      const res=await fetch(DEV+"/functions/v1/saksh-dev",{method:"POST",signal:controller.signal,headers:{"Content-Type":"application/json",Authorization:"Bearer "+session.access_token},body:JSON.stringify({mode:"smoke",selected_shop_id:profile.shop_id,...(provider?{test_provider:provider}:{}),...requestContext(workspaceSessionId,id,[],"smoke")})});
       const result=await res.json();observeQuota(result);
       if(!res.ok)throw Error(result.error||"Synthetic test failed");
-      if(!controller.signal.aborted)say(id,"Synthetic AI test: "+result.answer);
+      if(provider&&(result.provider!==provider||result.synthetic!==true))throw Error("Requested provider was not verified.");
+      if(!controller.signal.aborted)say(id,(provider?"Synthetic OpenRouter test: ":"Synthetic AI test: ")+result.answer);
     }catch(e){if(!controller.signal.aborted)say(id,"Synthetic AI test failed: "+e.message);}
     finally{if(requests.current.get(id)===controller)requests.current.delete(id);if(!controller.signal.aborted)patch(id,{pending:false});}
   }
@@ -1209,6 +1210,7 @@ function SakshWorkspace({active,onCounterState}){
             <button type="button" className="secondary-button" onClick={()=>{if(window.confirm("Delete saved device history and stop saving? Current conversation messages stay open.")){setRetainHistory(false);clearHistory(window.localStorage,archiveKey);setHistoryNotice("Saved device history removed.");}}}>Clear saved history</button>
             {historyNotice&&<small role="status">{historyNotice}</small>}
             <button type="button" className="secondary-button" disabled={thread.pending||!profile?.shop_id} onClick={()=>{setMenu(null);void smoke(thread.id);}}>Test AI (synthetic)</button>
+            <button type="button" className="secondary-button" disabled={thread.pending||!profile?.shop_id} onClick={()=>{setMenu(null);void smoke(thread.id,"openrouter");}}>Test OpenRouter (free)</button><small>One synthetic free-only request. No shop records or conversation history are sent to the model.</small>
             <details><summary>Commands and privacy</summary><p>All conversations share one counter cart. Each chat has its own ID and limited prior AI context. New conversations start fresh; Continue with context copies only safe context from the current chat. The session ID is separate from your login credential. If history is enabled, the conversation ID and safe context are retained on this device. Local financial results are not sent as AI history. Exact read-only commands can run hands-free during a local voice session. Optional hands-free app help uses configured AI quota and static documentation only. Other voice commands require review. Optional spoken interruption monitors the microphone locally while audio plays; speaker echo can cause recognition errors. Standby is on-device; push-to-talk may use the browser cloud service. Ordinary submitted requests use local handling first, then configured AI if needed. Read-only results may open views; transaction drafts require review. Use “AI bill: 2 bottles of exact product name” for a billing draft. For streaming spoken app guidance try “AI help: how to receive stock”. For general non-shop conversation try “AI chat: explain barcodes”. General chat sends your submitted text to a configured provider; never include shop records or sensitive details. Automatic reply language is a text-based hint; recognition still uses the selected language pack. Enhanced microphone requests browser audio processing and may be unsupported. Only matching static help documentation goes to the provider; no shop records or raw help question. Other submitted AI text goes to a configured provider; omit customer, payroll, credential and payment details. Local examples: “prepare bill: 2 x Product A”, “show inventory”, “expense: Rent | 1000 | CASH | December rent”.</p></details>
           </div>}
         </div>
