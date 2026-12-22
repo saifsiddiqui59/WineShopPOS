@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {emptyLiveBill,reviseLiveBill,resolveLiveBill,chooseLiveBillProduct,keepPreviousLiveBill,isLiveBillInstruction,renewLiveVoiceDeadline,pendingVoiceCorrection,previewLiveBill,counterBillInstruction,matchingLiveProducts} from '../src/lib/sakshLiveBill.mjs';
+import {emptyLiveBill,reviseLiveBill,resolveLiveBill,chooseLiveBillProduct,keepPreviousLiveBill,matchingLiveProducts,isLiveBillInstruction,renewLiveVoiceDeadline,pendingVoiceCorrection,previewLiveBill,counterBillInstruction} from '../src/lib/sakshLiveBill.mjs';
 import {billingAliasKey,readBillingAliases,setBillingAlias,prepareBillCatalogue,matchBillProducts,suggestBillProducts} from '../src/lib/sakshBillDraft.mjs';
 test('explicit aliases cannot shadow exact catalogue products or barcodes and are scoped to user and shop',()=>{
  const p={id:'1',active:true,name:'Tuborg Classic CAN',barcode:'123',sizeMl:500},q={id:'2',active:true,name:'Tuborg Strong CAN',barcode:'456',sizeMl:500};
@@ -329,6 +329,23 @@ test('explicitly keeping an unclear bill preserves rows and all existing confirm
  const keptAmbiguous=keepPreviousLiveBill(blocked,blocked.revision);
  assert.equal(resolveLiveBill(keptAmbiguous,products,keptAmbiguous.revision).ok,false);
  assert.equal(keepPreviousLiveBill({...emptyLiveBill(),status:'clarify'},0),null);
+});
+
+test('live billing preserves exact SKU identifiers before spoken normalization',()=>{
+ const a={id:'a',active:true,name:'Fixture Product',sku:'CANS-500',sizeMl:500};
+ const b={id:'b',active:true,name:'Fixture Product',sku:'CAN-500',sizeMl:650};
+ const products=[a,b];
+ assert.deepEqual(matchingLiveProducts('CANS-500',products),[a]);
+ assert.deepEqual(matchingLiveProducts('cans-500',products),[a]);
+ assert.deepEqual(matchingLiveProducts('CAN-500',products),[b]);
+ const draft=reviseLiveBill(emptyLiveBill(),'bill for 2 Fixture Product',products);
+ assert.equal(resolveLiveBill(draft,products,draft.revision).ok,false);
+ const selected=chooseLiveBillProduct(draft,0,a.sku,products,draft.revision);
+ assert.ok(selected);
+ assert.deepEqual(resolveLiveBill(selected,products,selected.revision),{ok:true,rows:[{query:a.sku,quantity:2}]});
+ const duplicates=[...products,{id:'c',name:'Other fixture',sku:a.sku,active:true}];
+ assert.equal(matchingLiveProducts(a.sku,duplicates).length,2);
+ assert.equal(resolveLiveBill(selected,duplicates,selected.revision).ok,false);
 });
 
 test('remembered Hindi and Marathi pack names resolve consistently without conflicting aliases',()=>{
