@@ -4,7 +4,12 @@ export function riskCountRequest(raw){
  if(/^(?:(?:show|open|list|display|check)\s+(?:me\s+)?(?:the\s+)?(?:high[- ]risk (?:products|items|stock)|risk[- ]based (?:physical )?stock count|risk[- ]based count|risk count|stock count priorities)|which (?:products|items|skus) should (?:i|we) count(?: today)?|what should (?:i|we) count(?: today)?|(?:high[- ]risk products|risk[- ]based stock count|risk count))$/u.test(q))return {limit:10};
  const m=q.match(/^(?:(?:start counting|start a count of|count|show|list)\s+(?:the\s+)?top\s+(\d{1,2}|five|ten|twenty)\s+(?:high[- ]risk|risky|risk[- ]ranked)\s+(?:products|items|skus))$/u);
  if(m){const n=({five:5,ten:10,twenty:20})[m[1]]||Number(m[1]);return n>=1&&n<=50?{limit:n}:null;}
- if(/^(?:कौन से प्रोडक्ट आज गिनने चाहिए|आज कौन से प्रोडक्ट गिनूं|जोखिम वाले प्रोडक्ट दिखाओ|आज कोणते प्रोडक्ट मोजायचे|जोखमीचे प्रोडक्ट दाखवा)$/u.test(q))return {limit:10};
+ if(/^(?:कौन से प्रोडक्ट आज गिनने चाहिए|आज कौन से प्रोडक्ट गिनूं|जोखिम वाले प्रोडक्ट दिखाओ|आज कोणते प्रोडक्ट मोजायचे|जोखमीचे प्रोडक्ट दाखवा|आज कौन से प्रोडक्ट गिनने चाहिए|आज कोणते प्रोडक्ट मोजू|aaj kaun se product ginne chahiye|aaj konte product mojayche|risky products dikhao|risky products dakhva)$/u.test(q))return {limit:10};
+ // Explicit bounded navigation only; never translate an approval or actual count.
+ const numeric=q.replace(/[०-९]/gu,c=>String(c.charCodeAt(0)-0x966));
+ const local=numeric.match(/^(?:टॉप\s+)?(\d{1,2}|पांच|पाँच|पाच|दस|दहा|बीस|वीस)\s+(?:जोखिम वाले|जोखमीचे|धोकादायक)\s+(?:प्रोडक्ट|उत्पाद|वस्तू)\s+(?:दिखाओ|दिखाइए|दाखवा|गिनने के लिए दिखाओ|मोजण्यासाठी दाखवा)$/u)
+  ||numeric.match(/^(?:top\s+)?(\d{1,2}|paanch|panch|pach|das|daha|bees|vis|five|ten|twenty)\s+(?:high[- ]risk|risky)\s+(?:products?|items?)\s+(?:dikhao|dikha do|dakhva)$/u);
+ if(local){const words={"पांच":5,"पाँच":5,"पाच":5,"दस":10,"दहा":10,"बीस":20,"वीस":20,paanch:5,panch:5,pach:5,das:10,daha:10,bees:20,vis:20,five:5,ten:10,twenty:20};const n=Object.hasOwn(words,local[1])?words[local[1]]:Number(local[1]);return Number.isInteger(n)&&n>=1&&n<=50?{limit:n}:null;}
  return null;
 }
 // Wake phrase recognition is separate from command execution. Never execute interim speech.

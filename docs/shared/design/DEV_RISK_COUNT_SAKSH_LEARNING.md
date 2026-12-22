@@ -14,3 +14,5 @@ Applied migration version 20261222094105 to DEV project juhcypzoacauzmtzqnwd onl
 
 ## SAKSH risk-count navigation
 Reuse the same StockCount component from normal mode; typed and local speech commands open ranked recommendations with top 10 preselected by default (explicit top 1–50 accepted). No new database RPC or LLM calls. Official count creation, submission and approval still require existing explicit controls. Opening SAKSH risk count does not replay a previous scanner event. Unit and hosted synthetic browser regression added.
+
+Localized risk navigation supports explicit Hindi, Marathi and selected romanized phrases, including Devanagari digits and bounded top 1–50 product requests. This opens the same read-only ranking panel; no count is created, approved or adjusted. Unit and synthetic hosted regression added. Physical language-pack accuracy remains a separate manual acceptance gate.

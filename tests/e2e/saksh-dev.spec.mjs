@@ -1100,6 +1100,14 @@ test('synthetic browser: SAKSH opens existing risk count from text and local voi
  await page.evaluate(()=>window.__riskRecognizer.emit('Start counting the top 10 risky products'));
  await expect(panel.getByLabel('Select Synthetic Bottle A',{exact:true})).toBeChecked();
  expect(queries).toEqual([{p_limit:20},{p_limit:20}]);
+ await page.getByRole('button',{name:'Return to chat',exact:true}).click();
+ await send(page,'टॉप ३० जोखिम वाले प्रोडक्ट दिखाओ');
+ await expect(panel.getByLabel('Select Synthetic Bottle A',{exact:true})).toBeChecked();
+ expect(queries).toEqual([{p_limit:20},{p_limit:20},{p_limit:30}]);
+ await page.getByRole('button',{name:'Return to chat',exact:true}).click();
+ await send(page,'पाच जोखमीचे प्रोडक्ट दाखवा');
+ await expect(panel.getByLabel('Select Synthetic Bottle A',{exact:true})).toBeChecked();
+ expect(queries).toEqual([{p_limit:20},{p_limit:20},{p_limit:30},{p_limit:20}]);
  expect(aiRequests).toHaveLength(0);
  expect(mutations.filter(x=>/create_risk_stock_count|create_stock_count|approve_stock_count|submit_stock_count|adjust_stock/i.test(x))).toEqual([]);
  expect(errors).toEqual([]);
