@@ -349,6 +349,13 @@ test('synthetic browser: wake word opens billing and corrections use zero AI req
  await expect(draft).toContainText('3 × Synthetic Bottle A');
  await page.evaluate(()=>window.__wakeRecognizer.emit('one Synthetic Bottle A'));
  await expect(draft).toContainText('4 × Synthetic Bottle A');
+ await page.evaluate(()=>window.__wakeRecognizer.emit('no three, and add two Synthetic Bottle A'));
+ await expect(draft).toContainText('5 × Synthetic Bottle A');
+ await page.evaluate(()=>window.__wakeRecognizer.emit('remove one Synthetic Bottle A and add 999 Synthetic Bottle A'));
+ await expect(draft).toContainText('5 × Synthetic Bottle A');
+ await expect(draft.getByRole('button',{name:'Add to cart',exact:true})).toBeDisabled();
+ await page.evaluate(()=>window.__wakeRecognizer.emit('Synthetic Bottle A तीन कर दो'));
+ await expect(draft).toContainText('3 × Synthetic Bottle A');
  await page.evaluate(()=>window.__wakeRecognizer.emit('bill for two Synthetci Bottle A'));
  const picker=draft.getByLabel('Choose catalogue product for row 1',{exact:true});
  await expect(picker.locator('optgroup[label="Possible pronunciation matches — verify"] option')).toHaveCount(1);
