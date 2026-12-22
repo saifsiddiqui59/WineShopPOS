@@ -81,7 +81,14 @@ export function suggestBillProducts(query,products,aliases=[]){
  const words=catalogueTokens(query);
  if(!words.length||words.length>10)return [];
  const index=prepareBillCatalogue(products),matched=new Map();
- const local=localScriptSuggestions(words,index);
+ // Normalize only explicit volume tokens for local-script suggestions.
+ // Keep identifiers, product names and remembered aliases untouched.
+ const localWords=words.flatMap(word=>{
+   const volume=word.match(/^([0-9०-९]{1,5})(?:एमएल|मिलीलीटर|मिलीलिटर|मिलीलीटर्)$/u);
+   if(volume)return [volume[1].replace(/[०-९]/gu,d=>String(d.charCodeAt(0)-0x966)),"ml"];
+   return [word.replace(/^[०-९]{1,5}$/u,d=>d.replace(/[०-९]/gu,c=>String(c.charCodeAt(0)-0x966)))];
+ }).map(word=>/^(?:मिलीलीटर|मिलीलिटर|मिलीलीटर्)$/u.test(word)?"एमएल":word);
+ const local=localScriptSuggestions(localWords,index);
  if(local!==null)return local;
  for(const word of words){
    const exact=index.tokens.get(word);

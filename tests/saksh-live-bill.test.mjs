@@ -292,6 +292,12 @@ test('Hindi and Marathi product transcripts suggest only catalogue-matching vari
  assert.deepEqual(suggestBillProducts('ट्यूबोर्ग क्लासिक कॅन',products),[classic]);
  assert.deepEqual(suggestBillProducts('टुबॉर्ग क्लॅसिक बाटली',products),[bottle]);
  assert.deepEqual(suggestBillProducts('बडवाइज़र मैग्नम 500 ml',products),[magnum]);
+ assert.deepEqual(suggestBillProducts('बडवाइज़र मैग्नम ५०० एमएल',products),[magnum]);
+ assert.deepEqual(suggestBillProducts('बडवाइज़र मैग्नम 500एमएल',products),[magnum]);
+ assert.deepEqual(suggestBillProducts('टुबॉर्ग क्लॅसिक ६५०मिलीलिटर',products),[bottle]);
+ assert.deepEqual(suggestBillProducts('टुबॉर्ग क्लासिक ५००मिलीलीटर कॅन',products),[classic]);
+ assert.deepEqual(suggestBillProducts('टुबॉर्ग क्लासिक ६५०एमएल कॅन',products),[]);
+ assert.deepEqual(matchBillProducts('टुबॉर्ग क्लासिक ५००एमएल कॅन',products),[]);
  assert.deepEqual(suggestBillProducts('टुबॉर्ग strong 650 ml',products),[]);
  assert.deepEqual(suggestBillProducts('टुबॉर्ग unknown',products),[]);
  assert.deepEqual(suggestBillProducts('क्लासिक कॅन',products),[]);
