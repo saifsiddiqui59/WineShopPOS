@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFile, readdir } from 'node:fs/promises';
+import { readFile, readdir, mkdir, writeFile } from 'node:fs/promises';
 import { resolve, join } from 'node:path';
 import { chromium } from '@playwright/test';
 
@@ -21,10 +21,15 @@ const names=gltf.animations?.map(a=>a.name||'')||[];
 assert(names.some(n=>/model.walk|catwalk/i.test(n)),'No model walk: '+names);
 assert(names.some(n=>/turn/i.test(n)),'No turn: '+names);
 assert(names.some(n=>/idle/i.test(n)),'No idle: '+names);
+assert(names.some(n=>/wave/i.test(n)),'No wave: '+names);
+const evidence=resolve(process.argv[3]);
+await mkdir(evidence,{recursive:true});
+await writeFile(join(evidence,'character-evidence.json'),JSON.stringify({bytes:bytes.length,clips:names,skins:gltf.skins.length},null,2));
 console.log('Actual exported GLB:',JSON.stringify({bytes:bytes.length,skins:gltf.skins.length,clips:names}));
 const browser=await chromium.launch({headless:true,args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
 try {
-  const page=await browser.newPage({viewport:{width:1280,height:800},reducedMotion:'no-preference'});
+  const context=await browser.newContext({viewport:{width:1280,height:800},reducedMotion:'no-preference',recordVideo:{dir:evidence,size:{width:1280,height:800}}});
+  const page=await context.newPage();
   const errors=[];
   page.on('pageerror',e=>errors.push(e.message));
   await page.route('**/*',route=>{
@@ -51,8 +56,20 @@ try {
   await page.locator('#clip').selectOption(String(opts.findIndex(n=>/turn/i.test(n))));
   await page.locator('#restart').click();
   await page.waitForFunction(()=>+document.querySelector('#seek').value>0.15,{},{timeout:15000});
+  await page.locator('#play').click();
+  await page.locator('#conciergeDemo').click();
+  const expected=['Entrance · model walk','Showcase · full turn','Welcome · greeting','Ready · relaxed idle'];
+  for(let i=0;i<expected.length;i++){
+    await page.waitForFunction(label=>document.querySelector('#sequenceStatus').textContent===label,expected[i],{timeout:30000});
+    await page.waitForFunction(()=>+document.querySelector('#seek').value>0.18,{},{timeout:15000});
+    await stage.screenshot({path:join(evidence,'stage-'+(i+1)+'.png')});
+  }
+  await page.waitForFunction(()=>document.querySelector('#sequenceStatus').textContent==='Concierge sequence completed',{},{timeout:30000});
   await page.locator('#clear').click();
   assert.equal(await page.locator('#status').textContent(),'Model unloaded.');
   assert.deepEqual(errors,[]);
-  console.log('PASS: local GLB decoded and rendered; walk playback, scrub with changed pixels, turn playback and cleanup.');
+  console.log('PASS: exported concierge GLB rendered; catwalk, scrub, full turn, welcome, idle sequence and cleanup.');
+  const video=page.video();
+  await context.close();
+  if(video)await video.saveAs(join(evidence,'concierge-preview.webm'));
 } finally { await browser.close(); }
