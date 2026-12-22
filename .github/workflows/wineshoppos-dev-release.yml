@@ -53,6 +53,7 @@ jobs:
           mkdir -p public/saksh-assets
           cp "$model" public/saksh-assets/concierge-v4.glb
           cp tools/saksh-runway/CREDITS.txt public/saksh-assets/CREDITS.txt
+          node --check tests/e2e/saksh-dev.spec.mjs
           npm run build
           test -f dist/index.html
           test -s dist/saksh-assets/concierge-v4.glb
@@ -104,6 +105,13 @@ jobs:
           E2E_BASE_URL: https://wspv5qa3a5e8018.z29.web.core.windows.net/
           E2E_CONCIERGE_PREVIEW: 'true'
         run: npx playwright test tests/e2e/saksh-dev.spec.mjs --grep 'synthetic browser' --workers=1 --retries=0 --trace=off --timeout=60000
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: luna-runway-visual-evidence
+          path: test-results/luna-*.png
+          retention-days: 1
+          if-no-files-found: error
 
 # DEV release: local Hindi and Marathi risk-count limits and regression coverage.
 
