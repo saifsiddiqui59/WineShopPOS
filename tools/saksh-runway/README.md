@@ -20,3 +20,15 @@ Check out this feature branch, run the project's normal `npm run dev`, and open 
 ## Release gate
 
 Do not deploy or merge into main. Obtain confirmed asset rights, visually inspect a real walk, pause/pose, turn and exit, ensure the full body stays in frame and assess shop-PC frame rate. Only then design optional SAKSH integration and execute normal DEV acceptance, including regression checks for billing/voice. No paid assets or cloud provisioning without approval.
+
+## 2026-12-23: commercial candidate switch
+
+The dress and shoes of the old Three.js demo are CC BY. A November 25, 2026 third-party public metadata sample for the exact patrix Sci-Fi Girl model reports CC BY-NC-SA: https://apify.com/logiover/sketchfab-scraper . The original listing was inaccessible during review. Treat the complete old model as commercially blocked unless separate creator permission is obtained; reference only, not deployed.
+
+Replacement: Ara 3D Gen (https://github.com/olatunde85/3d-gen), source MIT, character data CC0, CMU motion capture permitted inside commercial products (do not resell the motion data itself). Source license: https://github.com/olatunde85/3d-gen/blob/main/scripts/ASSETS_LICENSE.txt . Give CMU acknowledgement in release credits and retain licenses. The Gala Guest is an adult fashion preset. The source defines model_walk, idle, and turn_360; model walk is a modified captured walk, not confirmed to match a professional runway gait. No manual rigging.
+
+Local export with published pinned CLI (first use downloads character data; no AI service):
+```sh
+npx --yes ara3d@0.31.0 export --preset "The Gala Guest" --detail low --formats glb --animations idle,model_walk,turn_360 --out ./saksh-avatar
+```
+The generated model and actual animation quality are still pending qualification. The feature branch's one-shot workflow triggers only on changes to its own workflow file on this branch. It exports a real candidate, then runs a local Chromium WebGL test with the POS dependencies. It makes no database calls or deployments and uploads no artifacts. A technical pass does not constitute visual UAT or prove the required sassy posing.
