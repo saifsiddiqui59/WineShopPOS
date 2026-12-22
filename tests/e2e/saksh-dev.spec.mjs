@@ -1389,15 +1389,16 @@ test('synthetic browser: optional concierge settings and safe invalid local asse
 });
 
 
-test('synthetic browser: Luna built-in V4 concierge loads automatically on home',async({page})=>{
+test('synthetic browser: Luna built-in Black Cat concierge loads automatically on home',async({page})=>{
  test.skip(process.env.E2E_CONCIERGE_PREVIEW!=='true','DEV concierge only.');
  await page.emulateMedia({reducedMotion:'reduce'});
- const asset=page.waitForResponse(r=>r.url()===WEB+'/saksh-assets/concierge-v4.glb'&&r.ok());
+ const asset=page.waitForResponse(r=>r.url()===WEB+'/saksh-assets/concierge-cat-v1.glb'&&r.ok());
  const {mutations,errors,aiRequests}=await setup(page,{autoConcierge:true});
  await asset;
  const view=page.getByTestId('saksh-concierge');
  await expect(view.locator('canvas')).toBeVisible({timeout:30000});
  await expect(view).toContainText('Ready · reduced motion',{timeout:30000});
+ await expect(view.locator('[data-avatar="luna-black-cat"]')).toHaveCount(1);
  await expect(page.getByLabel('Luna command',{exact:true})).toBeVisible();
  await page.getByRole('button',{name:'Luna settings',exact:true}).click();
  await page.getByText('Wine Concierge (experimental)',{exact:true}).click();
@@ -1446,6 +1447,7 @@ test('synthetic browser: Luna runway moves across the stage and reaches the fash
  await view.screenshot({path:'test-results/luna-fashion-pose.png'});
  await expect(view).toContainText('Ready',{timeout:30000});
  await view.screenshot({path:'test-results/luna-final-stance.png'});
+ await expect(view.locator('[data-avatar="luna-black-cat"]')).toHaveCount(1);
  expect(mutations).toEqual([]);expect(aiRequests).toEqual([]);expect(errors).toEqual([]);
 });
 
