@@ -819,6 +819,32 @@ test('synthetic browser: expense text corrections update the form locally withou
  expect(aiRequests).toHaveLength(0);expect(errors).toEqual([]);
  expect(mutations.filter(x=>/record_expense|complete_sale|adjust_stock/i.test(x))).toEqual([]);
 });
+test('synthetic browser: switch workspaces and retain independent edits',async({page})=>{
+ const {mutations,errors,aiRequests}=await setup(page);
+ await send(page,'new purchase');
+ const purchase=page.getByLabel('Purchase draft sheet',{exact:true});
+ await send(page,'supplier: Synthetic Supplier');
+ await send(page,'invoice number: SWITCH-1');
+ await send(page,'add five cases of Synthetic Bottle A, at 1200 per case');
+ await expect(purchase.getByLabel('Row 1 Cases',{exact:true})).toHaveValue('5');
+ await send(page,'show dashboard');
+ await expect(purchase).not.toBeVisible();
+ await send(page,'switch to product entry');
+ const product=page.getByLabel('Product entry sheet',{exact:true});
+ await expect(product).toBeVisible();
+ await send(page,'add product: Synthetic Switch Item; size: 650; purchase price: 100; MRP: 150; selling price: 145');
+ await send(page,'resume purchase draft');
+ await expect(purchase.getByLabel('Row 1 Cases',{exact:true})).toHaveValue('5');
+ await send(page,'no, make it seven');
+ await expect(purchase.getByLabel('Row 1 Cases',{exact:true})).toHaveValue('7');
+ await send(page,'resume product draft');
+ await expect(product.getByLabel('Product row 1 Product name',{exact:true})).toHaveValue('Synthetic Switch Item');
+ await expect(product.getByLabel('Product row 1 Selling price',{exact:true})).toHaveValue('145');
+ await send(page,'return to billing');
+ await expect(product).not.toBeVisible();
+ expect(aiRequests).toHaveLength(0);expect(errors).toEqual([]);
+ expect(mutations.filter(x=>/complete_sale|receive_stock|bulk_create_products|adjust_stock/i.test(x))).toEqual([]);
+});
 test('real DEV: one synthetic AI inference using dedicated test credentials',async({page})=>{
  const email=process.env.DEV_E2E_EMAIL,password=process.env.DEV_E2E_PASSWORD;
  test.skip(!email||!password,'Dedicated DEV test account secrets are missing.');

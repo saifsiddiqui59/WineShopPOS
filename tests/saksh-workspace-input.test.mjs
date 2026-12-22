@@ -114,3 +114,11 @@ test('expense field corrections are atomic, local and validate exact category an
  assert.equal(applyExpenseText(r.form,'date 2026-02-30',cats,'2026-12-22').ok,false);
  assert.equal(isExpenseFieldText('no, make the amount 600'),true);assert.equal(isExpenseFieldText('show dashboard'),false);
 });
+
+import {workspaceNavigation,voiceWorkspaceView} from '../src/lib/sakshWorkspaceNavigation.mjs';
+test('explicit workspace navigation does not imply execution',()=>{
+ for(const [command,view] of [['resume purchase draft','purchaseSheet'],['switch to payroll','payrollSheet'],['open product draft','productSheet'],['return to billing','billing']])assert.equal(workspaceNavigation(command),view);
+ for(const command of ['approve purchase order','amount 600','create purchase order'])assert.equal(workspaceNavigation(command),null);
+ assert.equal(voiceWorkspaceView({id:'t',targetView:'billing'},{id:'t',view:'purchaseSheet'}),'billing');
+ assert.equal(voiceWorkspaceView({id:'other',targetView:'billing'},{id:'t',view:'purchaseSheet'}),'purchaseSheet');
+});
