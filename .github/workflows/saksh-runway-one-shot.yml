@@ -1,0 +1,43 @@
+name: SAKSH runway qualification (isolated one-shot)
+on:
+  push:
+    branches: [feat/saksh-runway-motion-lab-dev-20261223]
+    paths: ['.github/workflows/saksh-runway-one-shot.yml']
+permissions:
+  contents: read
+jobs:
+  qualify:
+    if: github.repository == 'saifsiddiqui59/WineShopPOS' && github.ref == 'refs/heads/feat/saksh-runway-motion-lab-dev-20261223'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      ARA3D_TELEMETRY: '0'
+      DO_NOT_TRACK: '1'
+      CI: 'true'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install existing locked viewer dependencies
+        run: npm ci
+      - name: Export adult fashion candidate with pinned CLI
+        run: |
+          set -euo pipefail
+          npx --yes ara3d@0.31.0 animations
+          npx --yes ara3d@0.31.0 export --preset "The Gala Guest" --detail low --formats glb --animations idle,model_walk,turn_360 --out "$RUNNER_TEMP/saksh-avatar"
+      - name: Local browser qualification only (no cloud, credentials, billing or database)
+        run: |
+          set -euo pipefail
+          npx playwright install --with-deps chromium
+          printf 'export default { publicDir: false, server: { host: "127.0.0.1", port: 4179, strictPort: true } };\n' > "$RUNNER_TEMP/saksh-vite.config.mjs"
+          ./node_modules/.bin/vite --config "$RUNNER_TEMP/saksh-vite.config.mjs" > "$RUNNER_TEMP/saksh-vite.log" 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true; cat "$RUNNER_TEMP/saksh-vite.log"' EXIT
+          for i in {1..40}; do
+            if curl -fsS http://127.0.0.1:4179/tools/saksh-runway/index.html >/dev/null; then break; fi
+            sleep 1
+          done
+          node tools/saksh-runway/qualify.mjs "$RUNNER_TEMP/saksh-avatar"
