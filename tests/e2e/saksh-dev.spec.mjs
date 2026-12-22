@@ -1446,3 +1446,18 @@ test('synthetic browser: Luna runway moves across the stage and reaches the fash
  await view.screenshot({path:'test-results/luna-final-stance.png'});
  expect(mutations).toEqual([]);expect(aiRequests).toEqual([]);expect(errors).toEqual([]);
 });
+
+
+test('synthetic browser: login clearly identifies DEV and demo entry',async({page})=>{
+ await page.route('**/*',async route=>{
+  const req=route.request(),url=new URL(req.url());
+  if(url.origin===WEB&&['GET','HEAD'].includes(req.method()))return route.continue();
+  return route.abort();
+ });
+ await page.goto(WEB+'/?utm_source=chatgpt.com#/saksh');
+ await expect(page.getByTestId('login-environment')).toHaveText('QA / DEV · NOT PROD',{timeout:20000});
+ await page.goto(WEB+'/#/login?mode=demo');
+ await expect(page.getByTestId('login-environment')).toHaveText('QA / DEV · NOT PROD');
+ await expect(page.getByText('DEMO LOGIN',{exact:true})).toBeVisible();
+ await expect(page.getByText('Sign in to the DEV demo account.',{exact:false})).toBeVisible();
+});
