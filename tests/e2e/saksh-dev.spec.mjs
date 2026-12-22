@@ -1422,9 +1422,27 @@ test('synthetic browser: QA DEV strip never overlaps the normal and Luna mode sw
  for(const viewport of [{width:1280,height:800},{width:390,height:844}]){
   await page.setViewportSize(viewport);await page.evaluate(()=>window.scrollTo(0,0));
   await (await check('Normal app')).click();
-  await expect(page).toHaveURL(/#\\/owner/);
+  await expect(page).toHaveURL(url=>url.hash.startsWith('#/owner'));
   await (await check('Luna AI')).click();
   await expect(page.getByRole('heading',{name:'LUNA',exact:true})).toBeVisible();
  }
+ expect(mutations).toEqual([]);expect(aiRequests).toEqual([]);expect(errors).toEqual([]);
+});
+
+
+test('synthetic browser: Luna runway moves across the stage and reaches the fashion stance',async({page})=>{
+ test.skip(process.env.E2E_CONCIERGE_PREVIEW!=='true','DEV concierge only.');
+ await page.setViewportSize({width:1280,height:800});
+ await page.emulateMedia({reducedMotion:'no-preference'});
+ const {mutations,errors,aiRequests}=await setup(page,{autoConcierge:true});
+ const view=page.getByTestId('saksh-concierge');
+ await expect(view.locator('canvas')).toBeVisible({timeout:30000});
+ const progress=view.locator('[data-runway-progress]');
+ await expect.poll(async()=>Number(await progress.getAttribute('data-runway-progress')),{timeout:20000}).toBeGreaterThan(.25);
+ await expect.poll(async()=>Number(await progress.getAttribute('data-runway-progress')),{timeout:20000}).toBeGreaterThan(.95);
+ await expect(view).toContainText('Fashion pose',{timeout:15000});
+ await view.screenshot({path:'test-results/luna-fashion-pose.png'});
+ await expect(view).toContainText('Ready',{timeout:30000});
+ await view.screenshot({path:'test-results/luna-final-stance.png'});
  expect(mutations).toEqual([]);expect(aiRequests).toEqual([]);expect(errors).toEqual([]);
 });

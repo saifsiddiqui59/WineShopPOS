@@ -1664,3 +1664,6 @@ The assistant is now named Luna in DEV. Open the existing AI assistant route to 
 
 ### DEV environment indicator
 The red QA / DEV · V5 · NOT PROD indicator is a narrow strip above the application rather than a floating badge. It does not cover the Normal app / Luna AI switch or other header controls. The production application does not display this DEV indicator.
+
+### DEV Luna runway choreography
+Luna approaches the center of the stage using three walk cycles, transitions into a held waist pose, turns, greets, and finishes in a stationary fashion stance. The same reduced-motion and billing/voice safeguards apply. The demo login uses the same DEV build.
