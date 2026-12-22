@@ -990,6 +990,37 @@ test('real DEV: one synthetic AI inference using dedicated test credentials',asy
  expect(data.answer).toMatch(/1[,\s]?234/);
 });
 
+test('real DEV: explicit OpenRouter Free inference with dedicated credentials',async({page})=>{
+ const email=process.env.DEV_E2E_EMAIL,password=process.env.DEV_E2E_PASSWORD;
+ test.skip(!email||!password,'Dedicated DEV test account secrets are missing.');
+ // One explicitly selected free-provider request. No automatic fallback, screenshots,
+ // traces, shop data sent to the model, or execution of a proposed action.
+ await page.route('**/*',route=>{
+  const url=new URL(route.request().url());
+  return [WEB,DB].includes(url.origin)?route.continue():route.abort();
+ });
+ await page.goto(WEB+'/#/login');
+ await page.getByLabel('Email').fill(email);
+ await page.getByLabel('Password').fill(password);
+ await page.getByRole('button',{name:'Login',exact:true}).click();
+ await page.waitForURL(u=>u.hash!=='#/login',{timeout:20000});
+ await page.goto(WEB+'/#/saksh');
+ await expect(page.getByRole('heading',{name:'SAKSH',exact:true})).toBeVisible({timeout:20000});
+ const result=page.waitForResponse(r=>r.url()===DB+'/functions/v1/saksh-dev'&&r.request().method()==='POST'&&r.request().postDataJSON()?.test_provider==='openrouter',{timeout:25000});
+ await page.getByRole('button',{name:'SAKSH settings',exact:true}).click();
+ await page.getByRole('button',{name:'Test OpenRouter (free)',exact:true}).click();
+ const res=await result;
+ // Assert sanitized response properties only; never print request headers or bodies.
+ expect(res.status()).toBe(200);
+ const data=await res.json();
+ expect(data.synthetic).toBe(true);
+ expect(data.provider).toBe('openrouter');
+ expect(data.answered_by).toBe('openrouter/free');
+ expect(data.answer).toBe('Synthetic connectivity confirmed.');
+ expect(data.actions).toEqual([]);
+ await expect(page.getByRole('log')).toContainText('Synthetic OpenRouter test: Synthetic connectivity confirmed.');
+});
+
 test('synthetic browser: shared short names load on a second device and can be removed',async({page,browser})=>{
  const sharedAliases=[{shop_id:shop,name:'fixture short',product_id:pid}];
  const second=await browser.newContext({serviceWorkers:'block'});
