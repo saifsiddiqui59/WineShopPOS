@@ -17,7 +17,7 @@ import SakshWorkspaceInputPreview from "../components/SakshWorkspaceInputPreview
 import {submitWorkspaceInput,currentWorkspaceInput,lastWorkspaceInput,isWorkspaceRecall,lastWorkspaceReceipt,isExpenseStart} from "../lib/sakshWorkspaceInput.mjs";
 import {newProductWorkspace,isProductStart,updateProductRows,applyProductText,flagProductInstruction,acknowledgeProductInstruction} from "../lib/sakshProductWorkspace.mjs";
 import {undoWorkspace} from "../lib/sakshWorkspace.mjs";
-import {purchaseRecoveryKey,tabRecoveryId,recoverySnapshot,restoreRecovery,reviewRecoveryKey,validReviewBackup,retiredDraftIds,retireDraft} from "../lib/sakshPurchaseRecovery.mjs";
+import {purchaseRecoveryKey,tabRecoveryId,recoverySnapshot,restoreRecovery,reviewRecoveryKey,validReviewBackup,retiredDraftIds,retireDraft,preferredRecoveredView} from "../lib/sakshPurchaseRecovery.mjs";
 import {saveOfflinePurchaseDraft,loadOfflinePurchaseDraft,removeOfflinePurchaseDraft} from "../lib/offlinePurchaseDraft";
 import {newWorkspace,isPurchaseStart,applyPurchaseText,addRows,newPurchaseRow,selectProduct,matchProduct,flagPurchaseInstruction} from "../lib/sakshWorkspace.mjs";
 const PurchaseReceiving=lazyPage(()=>import("./Purchases"));
@@ -143,6 +143,8 @@ function SakshWorkspace({active,onCounterState}){
         else recovered.push({...makeThread(threadId,title||"Recovered draft"),view:target,[view]:sheet});
         if(view==="billingRecovery")recoveredBills[threadId]={rows:sheet.rows,revision:sheet.revision,status:"ready",recoveryId:sheet.id,recovered:true,notice:"Recovered bill. Check that it is not already in the cart or sales history."};
       }
+      const savedActive=recovered.find(t=>t.id===restored?.activeId);
+      if(savedActive)savedActive.view=preferredRecoveredView(savedActive,restored.activeView);
       if(!alive)return;
       if(Object.keys(recoveredBills).length){liveBillsRef.current={...liveBillsRef.current,...recoveredBills};setLiveBills(liveBillsRef.current);}
       if(recovered.length){
@@ -159,7 +161,7 @@ function SakshWorkspace({active,onCounterState}){
   },[recoveryKey]);
   useEffect(()=>{
     if(!recoveryReady||!recoveryKey||!recoveryWritable)return;
-    const snapshot=recoverySnapshot(threads,activeId),fingerprint=JSON.stringify([snapshot.activeId,snapshot.sheets,snapshot.localSheets]);
+    const snapshot=recoverySnapshot(threads,activeId),fingerprint=JSON.stringify([snapshot.activeId,snapshot.activeView,snapshot.sheets,snapshot.localSheets]);
     if(fingerprint===recoveryFingerprint.current)return;
     recoveryFingerprint.current=fingerprint;
     const savedItems=[...snapshot.sheets,...snapshot.localSheets].map(s=>({id:s.sheet.id}));
@@ -357,6 +359,7 @@ function SakshWorkspace({active,onCounterState}){
   }
   function openExpenseFromText(id,raw){
     if(!isExpenseStart(raw))return false;
+    if(!recoveryReady){say(id,"Checking saved drafts. Repeat when ready.");return true;}
     stopVoice();patch(id,{view:"expenses",expenseOpened:true,draft:""});
     append(id,"You",String(raw));say(id,"Expense form ready. Enter or edit the details, then Send to SAKSH for validation. Recording requires a separate confirmation.");return true;
   }
@@ -888,7 +891,7 @@ function SakshWorkspace({active,onCounterState}){
   }
   function beginLiveBilling(awaitWake=false,languageOverride=null){
     if(liveSession.current||recognition.current||voiceMode==="checking"){stopVoice();return;}
-    if(!visibleRef.current||document.hidden||packInstalling)return;
+    if(!recoveryReady||!visibleRef.current||document.hidden||packInstalling)return;
     setPackRecovery(null);stopVoice();setSpeechEnabled(false);window.speechSynthesis?.cancel();
     if(languageOverride)setLanguage(languageOverride);
     const id=activeRef.current,now=Date.now();

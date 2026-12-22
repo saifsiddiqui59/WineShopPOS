@@ -643,6 +643,110 @@ test('synthetic browser: count transfer verifies a mocked open session and never
  await expect(confirm).toBeDisabled();expect(errors).toEqual([]);
  expect(mutations.filter(x=>/approve_stock_count|submit_stock_count|adjust_stock/i.test(x))).toEqual([]);
 });
+// Read the encrypted manifest only in the synthetic browser fixture. Wait for
+// the specific revision to reach IndexedDB before simulating refresh.
+async function savedLocalSheet(page,view){
+ return page.evaluate(async view=>{
+  const db=await new Promise((resolve,reject)=>{const q=indexedDB.open('wineshoppos_purchase_drafts_v1');q.onsuccess=()=>resolve(q.result);q.onerror=reject;});
+  try{
+   const req=(store,key)=>new Promise((resolve,reject)=>{const s=db.transaction(store).objectStore(store),q=key?s.get(key):s.getAll();q.onsuccess=()=>resolve(q.result);q.onerror=reject;});
+   if(!db.objectStoreNames.contains('purchase_drafts')||!db.objectStoreNames.contains('crypto_keys'))return null;
+   const r=(await req('purchase_drafts')).find(x=>x.id.startsWith('saksh-sheet:')),key=(await req('crypto_keys','purchase-draft-aes-key'))?.key;
+   if(!r||!key)return null;
+   const bytes=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+   const plain=await crypto.subtle.decrypt({name:'AES-GCM',iv:bytes(r.iv)},key,bytes(r.cipher));
+   const manifest=JSON.parse(new TextDecoder().decode(plain)).sakshRecovery;
+   return {sheet:manifest.localSheets?.find(x=>x.view===view)?.sheet||null,activeView:manifest.activeView};
+  }finally{db.close();}
+ },view);
+}
+test('synthetic browser: billing and expenses recover across refresh with separate review guards',async({page})=>{
+ await page.addInitScript(()=>{
+  class RecognitionFixture{
+   constructor(){this.processLocally=false;this.results=[];window.__recoverBillRecognizer=this;}
+   static async available(){return 'available';}
+   start(){this.started=true;this.onstart?.();}
+   abort(){this.started=false;this.onend?.();}
+   emit(text){const index=this.results.length,item=[{transcript:text}];item.isFinal=true;this.results.push(item);this.onresult?.({resultIndex:index,results:this.results});}
+  }
+  Object.defineProperty(window,'SpeechRecognition',{configurable:true,value:RecognitionFixture});
+ });
+ const {mutations,errors,aiRequests}=await setup(page);
+ await page.getByRole('button',{name:'Speak',exact:true}).click();
+ await expect.poll(()=>page.evaluate(()=>!!window.__recoverBillRecognizer?.started)).toBe(true);
+ await page.evaluate(()=>window.__recoverBillRecognizer.emit('bill for 3 Synthetic Bottle A'));
+ const bill=page.getByLabel('Live billing draft',{exact:true});
+ await expect(bill).toContainText('3 × Synthetic Bottle A');
+ await expect.poll(async()=> (await savedLocalSheet(page,'billingRecovery'))?.sheet?.rows[0]?.quantity).toBe(3);
+ await page.reload();
+ await expect(bill).toContainText('3 × Synthetic Bottle A');
+ await expect(bill.getByRole('button',{name:'Add to cart',exact:true})).toBeDisabled();
+ await expect(bill.getByRole('button',{name:'I checked the recovered bill and previous sales',exact:true})).toBeVisible();
+ await send(page,"let's add an expense");
+ const form=page.locator('form.panel').filter({has:page.getByRole('heading',{name:'Record Expense',exact:true})});
+ await expect(form).toBeVisible();
+ await form.getByLabel('Category',{exact:true}).selectOption({label:'Rent'});
+ await form.getByLabel('Amount',{exact:true}).fill('325.50');
+ await form.getByLabel('Description',{exact:true}).fill('Synthetic recovery expense');
+ await expect.poll(async()=>{const r=await savedLocalSheet(page,'expenseSheet');return r?.activeView==='expenses'?r.sheet?.rows[0]?.description:null;}).toBe('Synthetic recovery expense');
+ await page.reload();
+ await expect(form.getByLabel('Amount',{exact:true})).toHaveValue('325.50');
+ await expect(form.getByLabel('Description',{exact:true})).toHaveValue('Synthetic recovery expense');
+ await expect(form.getByRole('button',{name:'Record Expense',exact:true})).toBeDisabled();
+ await expect(form.getByRole('button',{name:'I checked the recovered expense and history',exact:true})).toBeVisible();
+ await send(page,'open billing');
+ await expect(bill).toContainText('3 × Synthetic Bottle A');
+ await expect(bill.getByRole('button',{name:'Add to cart',exact:true})).toBeDisabled();
+ expect(aiRequests).toHaveLength(0);expect(errors).toEqual([]);
+ expect(mutations.filter(x=>/record_expense|complete_sale|adjust_stock/i.test(x))).toEqual([]);
+});
+test('synthetic browser: catalogue and count drafts recover with verification',async({page})=>{
+ const {mutations,errors,aiRequests}=await setup(page);
+ await send(page,'lets add products');
+ const productSheet=page.getByLabel('Product entry sheet',{exact:true});
+ await expect(productSheet).toBeVisible();
+ await send(page,'add product: Synthetic Recovery Item; size: 650; purchase price: 100; MRP: 150; selling price: 145');
+ await expect(productSheet.getByLabel('Product row 1 Product name',{exact:true})).toHaveValue('Synthetic Recovery Item');
+ await expect.poll(async()=> (await savedLocalSheet(page,'productSheet'))?.sheet?.rows[0]?.sellingPrice).toBe('145');
+ await page.reload();
+ await expect(productSheet.getByLabel('Product row 1 Product name',{exact:true})).toHaveValue('Synthetic Recovery Item');
+ await expect(productSheet.getByRole('button',{name:'I checked the unclear instruction',exact:true})).toBeVisible();
+ await send(page,"let's do stock count");
+ const count=page.getByLabel('Physical count draft sheet',{exact:true});
+ await send(page,'count: 7 x Synthetic Bottle A');
+ await expect(count.getByLabel('Count row 1 quantity',{exact:true})).toHaveValue('7');
+ await expect.poll(async()=>{const r=await savedLocalSheet(page,'countSheet');return r?.activeView==='countSheet'?r.sheet?.rows[0]?.quantity:null;}).toBe('7');
+ await page.reload();
+ await expect(count.getByLabel('Count row 1 quantity',{exact:true})).toHaveValue('7');
+ await expect(count.getByRole('button',{name:'Review transfer to stock count',exact:true})).toBeDisabled();
+ await expect(count.getByRole('button',{name:'I verified the draft',exact:true})).toBeVisible();
+ expect(aiRequests).toHaveLength(0);expect(errors).toEqual([]);
+ expect(mutations.filter(x=>/bulk_create_products|stock_count|adjust_stock/i.test(x))).toEqual([]);
+});
+test('synthetic browser: payroll and purchase order draft fields recover after refresh',async({page})=>{
+ const {mutations,errors,aiRequests}=await setup(page);
+ await send(page,'draft payroll');
+ const payroll=page.getByLabel('Payroll draft sheet',{exact:true});
+ await payroll.getByLabel('Employee name',{exact:true}).fill('Synthetic recovery employee');
+ await payroll.getByLabel('Advance amount',{exact:true}).fill('575');
+ await expect.poll(async()=> (await savedLocalSheet(page,'payrollSheet'))?.sheet?.rows[0]?.amount).toBe('575');
+ await page.reload();
+ await expect(payroll.getByLabel('Employee name',{exact:true})).toHaveValue('Synthetic recovery employee');
+ await expect(payroll.getByRole('button',{name:'Review in payroll',exact:true})).toBeDisabled();
+ await send(page,'create purchase order');
+ const order=page.getByLabel('Purchase order draft sheet',{exact:true});
+ await order.getByLabel('Order row 1 product',{exact:true}).selectOption(pid);
+ await order.getByLabel('Order row 1 quantity',{exact:true}).fill('12');
+ await order.getByLabel('Order row 1 price',{exact:true}).fill('75');
+ await expect.poll(async()=>{const r=await savedLocalSheet(page,'orderSheet');return r?.activeView==='orderSheet'?r.sheet?.rows[0]?.price:null;}).toBe('75');
+ await page.reload();
+ await expect(order.getByLabel('Order row 1 quantity',{exact:true})).toHaveValue('12');
+ await expect(order.getByLabel('Order row 1 price',{exact:true})).toHaveValue('75');
+ await expect(order.getByRole('button',{name:'Review in procurement',exact:true})).toBeDisabled();
+ await expect(order.getByRole('button',{name:'I verified the draft',exact:true})).toBeVisible();
+ expect(aiRequests).toHaveLength(0);expect(errors).toEqual([]);
+ expect(mutations.filter(x=>/payroll_pay|payroll_add_advance|create_purchase_order/i.test(x))).toEqual([]);
+});
 test('real DEV: one synthetic AI inference using dedicated test credentials',async({page})=>{
  const email=process.env.DEV_E2E_EMAIL,password=process.env.DEV_E2E_PASSWORD;
  test.skip(!email||!password,'Dedicated DEV test account secrets are missing.');
