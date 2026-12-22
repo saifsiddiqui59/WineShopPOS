@@ -20,6 +20,8 @@ const rpc={
  owner_center_summary:{revenue:1234,cogs:700,gross_profit:534,expenses:100,operating_profit:434,bills:7,trend:[],top_products:[],payment_mix:[]},
  predictive_purchase_plan_v1:{items:[],summary:{},settings:{},owner_questions:[],upcoming_events:[]},
  telegram_status_v1:{ready:false,chats:[],pending:[],recent:[]},
+ // Existing stable SELECT-only owner alert RPC; not a stock or financial mutation.
+ loss_control_exceptions_v3:[],
  vision_samples_v1:[],vision_events_list_v1:[],vision_share_settings_v1:{share_photos:false,use_shared:false},
 };
 const cors={'access-control-allow-origin':'*','access-control-allow-headers':'authorization,apikey,x-client-info,content-type,accept,accept-profile,content-profile,prefer,range,range-unit,x-supabase-api-version,x-retry-count','access-control-allow-methods':'GET,HEAD,POST,DELETE,OPTIONS','access-control-expose-headers':'content-range,content-profile'};

@@ -30,4 +30,9 @@ jobs:
       - run: npx playwright install chromium --with-deps
       - name: Synthetic browser tests and optional real DEV inference (exact selectors)
         run: |
-          npx playwright test tests/e2e/saksh-dev.spec.mjs --workers=1 --retries=0 --trace=off --timeout=60000
+          # Push validation is synthetic only; keep optional real inference for manual runs.
+          if [[ "$GITHUB_EVENT_NAME" == "push" ]]; then
+            npx playwright test tests/e2e/saksh-dev.spec.mjs --grep 'synthetic browser' --workers=1 --retries=0 --trace=off --timeout=60000
+          else
+            npx playwright test tests/e2e/saksh-dev.spec.mjs --workers=1 --retries=0 --trace=off --timeout=60000
+          fi
