@@ -153,3 +153,17 @@ test('count field corrections support explicit row and number words; ambiguity b
  d=applyCountText(d,'row 1 मात्रा ०',[p],id());assert.equal(d.rows[0].quantity,'0');
  const bad=applyCountText(d,'no, make it nine',[p],id());assert.equal(bad.rows,d.rows);assert.equal(bad.unresolved,true);assert.equal(countImportPayload(bad,[p]),null);
 });
+
+test('localized workspace navigation is exact and safe across the seven editable sheets',()=>{
+ for(const [command,view] of [
+ ['बिलिंग पर वापस जाओ','billing'],['बिलिंगवर परत जा','billing'],
+ ['खरीद का ड्राफ्ट खोलो','purchaseSheet'],['खरेदीचा ड्राफ्ट उघडा','purchaseSheet'],
+ ['प्रोडक्ट एंट्री खोलो','productSheet'],['product entry ughada','productSheet'],
+ ['खर्च का फॉर्म खोलो','expenses'],['खर्चाचा फॉर्म उघडा','expenses'],
+ ['स्टॉक काउंट का ड्राफ्ट खोलो','countSheet'],['stock count draft ughada','countSheet'],
+ ['पेरोल ड्राफ्ट खोलो','payrollSheet'],['पगाराचा ड्राफ्ट उघडा','payrollSheet'],
+ ['पर्चेज ऑर्डर ड्राफ्ट खोलो','orderSheet'],['purchase order draft ughada','orderSheet'],
+ ['हे साक्ष, कृपया डॅशबोर्ड उघडा।','dashboard'],['inventory kholo','inventory'],['चॅटवर परत जा','home']
+ ])assert.equal(workspaceNavigation(command),view,command);
+ for(const command of ['बिल बनाओ और पेमेंट करो','खर्च रिकॉर्ड करो','खरेदी मंजूर करा','पेरोल ड्राफ्ट खोलो और पेमेंट करो','product entry kholo and create products','स्टॉक काउंट ड्राफ्ट खोलो और स्टॉक घटाओ','amount 500','quantity 5','पाच जोखमीचे प्रोडक्ट दाखवा'])assert.equal(workspaceNavigation(command),null,command);
+});

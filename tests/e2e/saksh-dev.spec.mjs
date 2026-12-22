@@ -899,6 +899,10 @@ test('synthetic browser: switch workspaces and retain independent edits',async({
  await send(page,'resume product draft');
  await expect(product.getByLabel('Product row 1 Product name',{exact:true})).toHaveValue('Synthetic Switch Item');
  await expect(product.getByLabel('Product row 1 Selling price',{exact:true})).toHaveValue('145');
+ await send(page,'खरेदीचा ड्राफ्ट उघडा');
+ await expect(purchase.getByLabel('Row 1 Cases',{exact:true})).toHaveValue('7');
+ await send(page,'product entry kholo');
+ await expect(product.getByLabel('Product row 1 Selling price',{exact:true})).toHaveValue('145');
  await send(page,'return to billing');
  await expect(product).not.toBeVisible();
  expect(aiRequests).toHaveLength(0);expect(errors).toEqual([]);
@@ -928,7 +932,11 @@ test('synthetic browser: one microphone session switches and corrects independen
  await expect(page.getByLabel('Payroll draft sheet',{exact:true}).getByLabel('Advance amount',{exact:true})).toHaveValue('500');
  await page.evaluate(()=>window.__switchRecognizer.emitBatch(['switch to stock count','count: 4 x Synthetic Bottle A']));
  await expect(page.getByLabel('Count row 1 quantity',{exact:true})).toHaveValue('4');
- await page.evaluate(()=>window.__switchRecognizer.emitBatch(['return to billing','bill for 2 Synthetic Bottle A','no, make it three']));
+ await page.evaluate(()=>window.__switchRecognizer.emitBatch(['खरीद का ड्राफ्ट खोलो','no, make it eight']));
+ await expect(purchase.getByLabel('Row 1 Cases',{exact:true})).toHaveValue('8');
+ await page.evaluate(()=>window.__switchRecognizer.emitBatch(['product entry ughada','selling price: 146']));
+ await expect(product.getByLabel('Product row 1 Selling price',{exact:true})).toHaveValue('146');
+ await page.evaluate(()=>window.__switchRecognizer.emitBatch(['बिलिंगवर परत जा','bill for 2 Synthetic Bottle A','no, make it three']));
  await expect(page.getByLabel('Live billing draft',{exact:true})).toContainText('3 × Synthetic Bottle A');
  expect(await page.evaluate(()=>window.__switchRecognizer.started)).toBe(true);
  expect(aiRequests).toHaveLength(0);expect(errors).toEqual([]);
