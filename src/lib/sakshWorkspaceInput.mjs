@@ -55,7 +55,7 @@ export function workspaceSnapshot(kind,draft,{products=[],categories=[],expenseC
  }
  if(kind==="payroll"||kind==="purchaseOrder")issues=extraIssues(draft,{products,suppliers,today});
  if(kind==="physicalCount"){issues=countIssues(draft,products);totals={units:inputRows.reduce((n,r)=>n+(validCountQuantity(r.quantity)?Number(r.quantity):0),0),partial:inputRows.some(r=>!validCountQuantity(r.quantity))};}
- if(kind==="expense"){issues=expenseDraftIssues(inputRows[0],expenseCategories,today);}
+ if(kind==="expense"){issues=expenseDraftIssues(inputRows[0],expenseCategories,today);if(draft.unresolved)issues.push("Verify the recovered or unclear expense instruction.");}
  if(kind==="billing"){
   const parsed=parseBillDraft(formatBillDraft(draft.rows));
   const resolved=parsed&&resolveLiveBill(draft,products,draft.revision);

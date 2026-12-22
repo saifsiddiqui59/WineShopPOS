@@ -800,6 +800,25 @@ test('synthetic browser: payroll and purchase order draft fields recover after r
  expect(aiRequests).toHaveLength(0);expect(errors).toEqual([]);
  expect(mutations.filter(x=>/payroll_pay|payroll_add_advance|create_purchase_order/i.test(x))).toEqual([]);
 });
+test('synthetic browser: expense text corrections update the form locally without recording',async({page})=>{
+ const {mutations,errors,aiRequests}=await setup(page);
+ await send(page,"let's add an expense");
+ const form=page.locator('form.panel').filter({has:page.getByRole('heading',{name:'Record Expense',exact:true})});
+ await expect(form.getByLabel('Category',{exact:true}).locator('option').filter({hasText:'Rent'})).toHaveCount(1);
+ await send(page,'category Rent; amount 500; payment method UPI; description Synthetic rent');
+ await expect(form.getByLabel('Amount',{exact:true})).toHaveValue('500');
+ await expect(form.getByLabel('Payment Method',{exact:true})).toHaveValue('UPI');
+ await send(page,'no, make the amount 600');
+ await expect(form.getByLabel('Amount',{exact:true})).toHaveValue('600');
+ await send(page,'amount 800; category unknown');
+ await expect(form.getByLabel('Amount',{exact:true})).toHaveValue('600');
+ await expect(form.getByRole('button',{name:'Record Expense',exact:true})).toBeDisabled();
+ await form.getByRole('button',{name:'I checked the unclear expense instruction',exact:true}).click();
+ await form.getByRole('button',{name:'Send to SAKSH',exact:true}).click();
+ await expect(page.getByRole('log')).toContainText('Received Expense form revision');
+ expect(aiRequests).toHaveLength(0);expect(errors).toEqual([]);
+ expect(mutations.filter(x=>/record_expense|complete_sale|adjust_stock/i.test(x))).toEqual([]);
+});
 test('real DEV: one synthetic AI inference using dedicated test credentials',async({page})=>{
  const email=process.env.DEV_E2E_EMAIL,password=process.env.DEV_E2E_PASSWORD;
  test.skip(!email||!password,'Dedicated DEV test account secrets are missing.');
