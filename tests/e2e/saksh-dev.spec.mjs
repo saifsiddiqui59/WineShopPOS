@@ -1028,7 +1028,7 @@ test('real DEV: explicit OpenRouter Free inference with dedicated credentials',a
  await expect(page.getByRole('log')).toContainText('Synthetic OpenRouter test: Synthetic connectivity confirmed.');
 });
 
-test('synthetic browser: shared short names load on a second device and can be removed',async({page,browser})=>{
+test('synthetic browser: shared short names can be created, refreshed and removed across devices',async({page,browser})=>{
  const sharedAliases=[{shop_id:shop,name:'fixture short',product_id:pid}];
  const second=await browser.newContext({serviceWorkers:'block'});
  try{
@@ -1041,12 +1041,19 @@ test('synthetic browser: shared short names load on a second device and can be r
   await other.getByRole('button',{name:'SAKSH settings',exact:true}).click();
   await other.getByText('Billing short names',{exact:true}).click();
   await expect(other.getByText('fixture short → Synthetic Bottle A',{exact:true})).toBeVisible();
+  await other.getByLabel('Billing short name',{exact:true}).fill('fixture new');
+  await other.getByLabel('Short name default product',{exact:true}).selectOption(pid);
+  await other.getByRole('button',{name:'Save short name',exact:true}).click();
+  await expect(other.getByText('fixture new → Synthetic Bottle A',{exact:true})).toBeVisible();
+  await page.getByRole('button',{name:'Refresh shared short names',exact:true}).click();
+  await expect(page.getByText('fixture new → Synthetic Bottle A',{exact:true})).toBeVisible();
   other.once('dialog',d=>d.accept());
   await other.getByRole('button',{name:'Remove short name fixture short',exact:true}).click();
   await expect(other.getByText('fixture short → Synthetic Bottle A',{exact:true})).toHaveCount(0);
-  expect(sharedAliases).toEqual([]);
+  expect(sharedAliases).toEqual([{shop_id:shop,name:'fixture new',product_id:pid}]);
   await page.getByRole('button',{name:'Refresh shared short names',exact:true}).click();
   await expect(page.getByText('fixture short → Synthetic Bottle A',{exact:true})).toHaveCount(0);
+  await expect(page.getByText('fixture new → Synthetic Bottle A',{exact:true})).toBeVisible();
   expect(errors).toEqual([]);expect(mutations).toEqual([]);
  }finally{await second.close();}
 });

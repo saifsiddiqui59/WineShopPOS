@@ -4,6 +4,15 @@ on:
     branches: [dev]
     paths: ['.github/workflows/saksh-dev-browser.yml']
   workflow_dispatch:
+    inputs:
+      suite:
+        description: "Select exactly one acceptance suite"
+        type: choice
+        default: synthetic
+        options:
+          - synthetic
+          - openrouter
+          - legacy-smoke
 permissions:
   contents: read
 concurrency:
@@ -16,8 +25,6 @@ jobs:
     timeout-minutes: 8
     env:
       E2E_BASE_URL: https://wspv5qa3a5e8018.z29.web.core.windows.net/
-      DEV_E2E_EMAIL: ${{ secrets.DEV_E2E_EMAIL }}
-      DEV_E2E_PASSWORD: ${{ secrets.DEV_E2E_PASSWORD }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -28,11 +35,23 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx playwright install chromium --with-deps
-      - name: Synthetic browser tests and optional real DEV inference (exact selectors)
+      - name: Synthetic browser acceptance (no AI calls)
+        if: github.event_name == 'push' || inputs.suite == 'synthetic'
+        run: npx playwright test tests/e2e/saksh-dev.spec.mjs --grep 'synthetic browser' --workers=1 --retries=0 --trace=off --timeout=60000
+      - name: Explicit manual provider test
+        if: github.event_name == 'workflow_dispatch' && inputs.suite != 'synthetic'
+        env:
+          DEV_E2E_EMAIL: ${{ secrets.DEV_E2E_EMAIL }}
+          DEV_E2E_PASSWORD: ${{ secrets.DEV_E2E_PASSWORD }}
+          ACCEPTANCE_SUITE: ${{ inputs.suite }}
         run: |
-          # Push validation is synthetic only; keep optional real inference for manual runs.
-          if [[ "$GITHUB_EVENT_NAME" == "push" ]]; then
-            npx playwright test tests/e2e/saksh-dev.spec.mjs --grep 'synthetic browser' --workers=1 --retries=0 --trace=off --timeout=60000
-          else
-            npx playwright test tests/e2e/saksh-dev.spec.mjs --workers=1 --retries=0 --trace=off --timeout=60000
+          if [[ -z "$DEV_E2E_EMAIL" || -z "$DEV_E2E_PASSWORD" ]]; then
+            echo "::error::Dedicated DEV test account secrets are missing; no provider inference was attempted."
+            exit 1
           fi
+          case "$ACCEPTANCE_SUITE" in
+            openrouter) selector='real DEV: explicit OpenRouter Free inference' ;;
+            legacy-smoke) selector='real DEV: one synthetic AI inference' ;;
+            *) echo "::error::Unknown acceptance suite"; exit 1 ;;
+          esac
+          npx playwright test tests/e2e/saksh-dev.spec.mjs --grep "$selector" --workers=1 --retries=0 --trace=off --timeout=60000
