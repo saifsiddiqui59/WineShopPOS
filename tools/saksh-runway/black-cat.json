@@ -1,0 +1,50 @@
+{
+  "$schema": "https://ara3dgen.com/schemas/character.v1.json",
+  "kind": "ara-character",
+  "version": 1,
+  "preset": "The Cyberpunk Hacker",
+  "params": {
+    "name": "Luna Black Cat",
+    "gender": 0,
+    "age": 0.53,
+    "height": 0.6,
+    "proportions": 0.93,
+    "hair": "bob02",
+    "hairTint": "#18141e",
+    "eyes": "green",
+    "outfit": "none",
+    "top": "techwear_jacket",
+    "bottom": "techwear_pants",
+    "shoes": "combat_boots",
+    "accessories": [
+      "aviators",
+      "gloves",
+      "belt"
+    ],
+    "garmentStyles": {
+      "techwear_jacket": {
+        "pattern": "solid",
+        "color": "#15151c",
+        "color2": "#22222b"
+      },
+      "techwear_pants": {
+        "pattern": "solid",
+        "color": "#101016",
+        "color2": "#181820"
+      },
+      "aviators": {
+        "pattern": "solid",
+        "color": "#17171d",
+        "color2": "#191920"
+      },
+      "gloves": {
+        "pattern": "nappa",
+        "color": "#141419"
+      },
+      "belt": {
+        "pattern": "leather",
+        "color": "#17171c"
+      }
+    }
+  }
+}
