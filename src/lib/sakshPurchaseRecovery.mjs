@@ -9,20 +9,35 @@ const localFields={billingRecovery:["query","quantity"],expenseSheet:["categoryI
 const kinds={billingRecovery:"billing",expenseSheet:"expense",productSheet:"productMaster",countSheet:"physicalCount",payrollSheet:"payroll",orderSheet:"purchaseOrder"};
 // A small session-scoped retirement list prevents a stale encrypted save from
 // resurrecting a draft after a user explicitly hands it to a transaction screen.
-export function retiredDraftIds(storage,scope,now=Date.now()){
- if(!scope)return new Set();
+function retirementEntries(storage,scope,now){
+ if(!scope)return new Map();
  const raw=storage.getItem(scope+":retired");
- if(!raw)return new Set();
+ if(!raw)return new Map();
  const entries=JSON.parse(raw);
  if(!Array.isArray(entries)||entries.length>5000)throw Error("Invalid retired draft list");
- return new Set(entries.filter(x=>validContextId(x?.id)&&Number.isFinite(x.at)&&x.at<=now&&now-x.at<=TTL).map(x=>x.id));
+ const valid=new Map();
+ for(const x of entries){
+  if(validContextId(x?.id)&&Number.isFinite(x.at)&&x.at<=now&&now-x.at<=TTL){
+   valid.set(x.id,Math.max(valid.get(x.id)??x.at,x.at));
+  }
+ }
+ return valid;
+}
+export function retiredDraftIds(storage,scope,now=Date.now()){
+ return new Set(retirementEntries(storage,scope,now).keys());
 }
 export function retireDraft(storage,scope,id,now=Date.now()){
  if(!scope)return true;
- if(!validContextId(id))return false;
- try{const ids=retiredDraftIds(storage,scope,now);ids.add(id);if(ids.size>5000)return false;
- storage.setItem(scope+":retired",JSON.stringify([...ids].map(id=>({id,at:now}))));
- return true;}catch{return false;}
+ if(!validContextId(id)||!Number.isFinite(now))return false;
+ try{
+  const entries=retirementEntries(storage,scope,now);
+  // Only the current retirement receives a new timestamp. Other entries
+  // keep their original expiry, even on a busy counter used every day.
+  entries.set(id,now);
+  if(entries.size>5000)return false;
+  storage.setItem(scope+":retired",JSON.stringify([...entries].map(([id,at])=>({id,at}))));
+  return true;
+ }catch{return false;}
 }
 function localSheet(view,d){
  if(!Object.hasOwn(localFields,view)||d?.kind!==kinds[view]||d.status!=="editing"||!validContextId(d.id)||!Array.isArray(d.rows)||!d.rows.length||d.rows.length>MAX_ROWS)return null;

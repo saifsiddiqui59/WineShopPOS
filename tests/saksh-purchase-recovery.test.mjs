@@ -89,3 +89,18 @@ test('interrupted expense commands recover only a warning, never the raw transcr
  assert.equal(saved.localSheets[0].sheet.interruptedCommands,undefined);
  assert.equal(localRecoveryEntries([{...thread,expenseSheet:{...applied,status:'attempted'}}]).length,0);
 });
+
+test('retired draft markers expire independently on continuously used counters',()=>{
+ const day=86400000,base=1000,map=new Map(),storage={getItem:k=>map.get(k),setItem:(k,v)=>map.set(k,v)};
+ const scope='scope-retirement-expiry',a=id(96),b=id(97),c=id(98);
+ assert.equal(retireDraft(storage,scope,a,base),true);
+ assert.equal(retireDraft(storage,scope,b,base+6*day),true);
+ assert.deepEqual(JSON.parse(map.get(scope+':retired')),[{id:a,at:base},{id:b,at:base+6*day}]);
+ assert.equal(retireDraft(storage,scope,c,base+8*day),true);
+ assert.deepEqual([...retiredDraftIds(storage,scope,base+8*day)],[b,c]);
+ assert.equal(retireDraft(storage,scope,b,base+9*day),true);
+ assert.deepEqual([...retiredDraftIds(storage,scope,base+15*day)],[b,c]);
+ assert.equal(retiredDraftIds(storage,scope,base+15*day+1).has(c),false);
+ assert.equal(retiredDraftIds(storage,scope,base+15*day+1).has(b),true);
+ assert.equal(retireDraft(storage,scope,id(99),NaN),false);
+});
