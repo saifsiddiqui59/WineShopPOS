@@ -5,7 +5,7 @@ import { useShop } from "../context/ShopContext";
 
 import {planCountImport} from "../lib/sakshCountWorkspace.mjs";
 
-export default function StockCount({sakshImport=null}={}) {
+export default function StockCount({sakshImport=null,sakshRiskLimit=null}={}) {
   const { lastScan, successBeep, errorBeep } = useScanner();
   const { products, getStock, refreshAll } = useShop();
 
@@ -19,13 +19,14 @@ export default function StockCount({sakshImport=null}={}) {
   const [riskMessage,setRiskMessage]=useState("");
   const [riskBusy,setRiskBusy]=useState(false);
   const riskLock=useRef(false);
+  const riskLimit=Number.isInteger(sakshRiskLimit)&&sakshRiskLimit>=1&&sakshRiskLimit<=50?sakshRiskLimit:10;
   async function loadRisk(){
     if(riskLock.current)return;
     riskLock.current=true;setRiskBusy(true);
     try {
-      const {data,error}=await supabase.rpc("stock_count_risk_v1",{p_limit:20});
+      const {data,error}=await supabase.rpc("stock_count_risk_v1",{p_limit:Math.max(20,riskLimit)});
       if(error)throw error;
-      setRiskRows(data||[]);setRiskSelected((data||[]).slice(0,10).map(r=>r.product_id));
+      setRiskRows(data||[]);setRiskSelected((data||[]).slice(0,riskLimit).map(r=>r.product_id));
       setRiskMessage(data?.length?"Ranked from recorded stock value, approved count differences and recent sales activity.":"No elevated signals found.");
     }catch(e){setRiskRows([]);setRiskSelected([]);setRiskMessage("Risk ranking unavailable: "+e.message);}
     finally{riskLock.current=false;setRiskBusy(false);}
@@ -43,8 +44,10 @@ export default function StockCount({sakshImport=null}={}) {
     finally{riskLock.current=false;setRiskBusy(false);}
   }
 
+  useEffect(()=>{if(sakshRiskLimit!==null)void loadRisk();},[sakshRiskLimit]);
+
   const finderRef = useRef(null);
-  const lastHandledScanIdRef = useRef(sakshImport?lastScan?.id||"":"");
+  const lastHandledScanIdRef = useRef(sakshImport||sakshRiskLimit!==null?lastScan?.id||"":"");
   const importLock=useRef(false);
   const [importBusy,setImportBusy]=useState(false);
   const [importDone,setImportDone]=useState(false);

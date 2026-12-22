@@ -47,7 +47,7 @@ import {quotaCacheKey,loadQuota,saveQuota} from "../lib/sakshQuotaCache.mjs";
 import {parseBillDraft,formatBillDraft} from "../lib/sakshBillDraft.mjs";
 import {emptyLiveBill,reviseLiveBill,resolveLiveBill,matchingLiveProducts,chooseLiveBillProduct,editLiveBillQuantity,isLiveBillInstruction,renewLiveVoiceDeadline,pendingVoiceCorrection,previewLiveBill,counterBillInstruction} from "../lib/sakshLiveBill.mjs";
 import {catalogueBillKey,billingAliasKey,readBillingAliases,setBillingAlias,prepareBillCatalogue,suggestBillProducts} from "../lib/sakshBillDraft.mjs";
-import {extractWakePhrase,isBillingWakeCommand,voiceFinal,canAutoSubmitVoice,joinVoiceSegments,isVoiceInterrupt,voiceHelpQuery,canMonitorInterruption,detectVoiceLanguage,isBareVoiceStop,prepareRecognitionAudio,releaseAudioStream,localRecognitionRestart} from "../lib/sakshVoice.mjs";
+import {riskCountRequest,extractWakePhrase,isBillingWakeCommand,voiceFinal,canAutoSubmitVoice,joinVoiceSegments,isVoiceInterrupt,voiceHelpQuery,canMonitorInterruption,detectVoiceLanguage,isBareVoiceStop,prepareRecognitionAudio,releaseAudioStream,localRecognitionRestart} from "../lib/sakshVoice.mjs";
 import {readLines,splitSpeakable} from "../../supabase/functions/saksh-dev/voiceStream.mjs";
 import {canContinueVoice} from "../lib/sakshCounterVision.mjs";
 const LocalCounterVision=lazyPage(()=>import("../components/vision/SakshCounterVision"));
@@ -55,18 +55,19 @@ const ProductPhotos=lazyPage(()=>import("./VisionProductPhotos"));
 import {makeThread,patchThread,appendTurn,addCorrection,MAX_THREADS} from "../lib/sakshThreads.mjs";
 import {requestContext,addContextExchange,cleanContext,safeReportTopic,followupReport,validContextId} from "../../supabase/functions/saksh-dev/context.mjs";
 
+const StockCountWorkspace=lazyPage(()=>import("./StockCount"));
 const EXTRA_COMPONENTS={
  "products":lazyPage(()=>import("./Products")),"receive stock":lazyPage(()=>import("./Purchases")),
  "purchase orders":lazyPage(()=>import("./Procurement")),"suppliers":lazyPage(()=>import("./Suppliers")),
  "bills":lazyPage(()=>import("./Sales")),"returns":lazyPage(()=>import("./Returns")),"shifts":lazyPage(()=>import("./Shifts")),
- "physical count":lazyPage(()=>import("./StockCount")),"transfers":lazyPage(()=>import("./Transfers")),
+ "physical count":StockCountWorkspace,"risk count":StockCountWorkspace,"transfers":lazyPage(()=>import("./Transfers")),
  "approvals":lazyPage(()=>import("./Approvals")),"daily closing":lazyPage(()=>import("./BusinessDayClose")),
  "reports":lazyPage(()=>import("./ReportsConsolidated")),"invoice profit":lazyPage(()=>import("./OwnerInvoiceProfit")),
  "stock health":lazyPage(()=>import("./InventoryIntelligence")),"excise register":lazyPage(()=>import("./ExciseRegister")),
  "saved invoices":lazyPage(()=>import("./InvoiceInbox")),"users":lazyPage(()=>import("./Users")),"audit history":lazyPage(()=>import("./Audit"))
 };
 const ProductEntry=lazyPage(()=>import("./BulkProductImport"));
-const WORKSPACES={payrollSheet:"Payroll draft",orderSheet:"Purchase order draft",countSheet:"Physical count draft",productSheet:"Add products",purchaseSheet:"New purchase",purchaseReview:"Purchase review",billing:"Billing",dashboard:"Dashboard",inventory:"Inventory",purchasing:"Purchase planner",telegram:"Telegram",staff:"Staff",payroll:"Payroll",expenses:"Expenses",profit:"Profit",cameras:"Cameras",cameraSetup:"Camera setup",productPhotos:"Product photos",...EXTRA_VIEWS};
+const WORKSPACES={"risk count":"Risk-based stock count",payrollSheet:"Payroll draft",orderSheet:"Purchase order draft",countSheet:"Physical count draft",productSheet:"Add products",purchaseSheet:"New purchase",purchaseReview:"Purchase review",billing:"Billing",dashboard:"Dashboard",inventory:"Inventory",purchasing:"Purchase planner",telegram:"Telegram",staff:"Staff",payroll:"Payroll",expenses:"Expenses",profit:"Profit",cameras:"Cameras",cameraSetup:"Camera setup",productPhotos:"Product photos",...EXTRA_VIEWS};
 const DEV = "https://juhcypzoacauzmtzqnwd.supabase.co";
 const LANGS = {"en-IN":"English (India)","en-US":"English (US)","hi-IN":"हिन्दी","mr-IN":"मराठी"};
 const tidy = value => String(value||"").trim().replace(/[।.!?]+$/u,"").trim();
@@ -424,6 +425,15 @@ function SakshWorkspace({active,onCounterState}){
     return true;
   }
   function captureWorkspaceNavigation(id,raw,{spoken=false}={}){
+    const risk=riskCountRequest(raw);
+    if(risk){
+      if(navigateWorkspace(id,"risk count",{spoken})){
+        patch(id,{riskCountRequest:{id:crypto.randomUUID(),limit:risk.limit},draft:""});
+        append(id,"You",String(raw).slice(0,500));
+        say(id,"Opening the existing risk-based stock count. Review the recommended products before starting a count. No inventory changed.");
+      }
+      return true;
+    }
     let view=workspaceNavigation(raw);
     const t=threadsRef.current.find(t=>t.id===id);
     if(!view&&!spoken&&editableWorkspaceView(t?.view)){
@@ -1401,7 +1411,7 @@ function SakshWorkspace({active,onCounterState}){
     {active&&thread.view==="cameras"&&<VisionCameraWall/>}
     {active&&thread.view==="cameraSetup"&&<VisionCameras/>}
     {active&&thread.view==="productPhotos"&&<Suspense fallback={<p>Loading product photos…</p>}><ProductPhotos/></Suspense>}
-    {active&&ExtraComponent&&<Suspense fallback={<p role="status">Loading existing shop workspace…</p>}><ExtraComponent key={thread.id+":"+thread.view+(thread.view==="physical count"?":"+String(thread.countImport?.revision??"none"):"")} {...(thread.view==="physical count"?{sakshImport:thread.countImport||null}:thread.view==="purchase orders"?{sakshImport:thread.orderImport||null}:{})}/></Suspense>}
+    {active&&ExtraComponent&&<Suspense fallback={<p role="status">Loading existing shop workspace…</p>}><ExtraComponent key={thread.id+":"+thread.view+(thread.view==="physical count"?":"+String(thread.countImport?.revision??"none"):thread.view==="risk count"?":"+String(thread.riskCountRequest?.id??"menu"):"")} {...(thread.view==="physical count"?{sakshImport:thread.countImport||null}:thread.view==="risk count"?{sakshRiskLimit:thread.riskCountRequest?.limit??10}:thread.view==="purchase orders"?{sakshImport:thread.orderImport||null}:{})}/></Suspense>}
     </div>
     </main>
   </div>;
