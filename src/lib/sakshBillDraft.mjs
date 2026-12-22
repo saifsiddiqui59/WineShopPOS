@@ -39,6 +39,43 @@ export function matchBillProducts(query,products,aliases=[]){
  const buckets=words.map(word=>index.tokens.get(word)||[]).sort((a,b)=>a.length-b.length);
  return buckets[0].filter(p=>buckets.every(bucket=>bucket.includes(p)));
 }
+// Suggestions never participate in automatic resolution. A cashier must select one.
+function oneEdit(a,b){
+ if(a===b)return true;
+ if(Math.abs(a.length-b.length)>1)return false;
+ if(a.length>b.length)[a,b]=[b,a];
+ let i=0,j=0,differences=0;
+ while(i<a.length&&j<b.length){
+   if(a[i]===b[j]){i++;j++;continue;}
+   if(++differences>1)return false;
+   if(a.length===b.length){
+     if(i+1<a.length&&a[i]===b[j+1]&&a[i+1]===b[j]){i+=2;j+=2;}else{i++;j++;}
+   }else j++;
+ }
+ return differences+(b.length-j)>1?false:true;
+}
+const fixedTokens=new Set(["can","bottle","pack","piece","ml","beer","wine","strong","classic","premium","light","ultra","max"]);
+export function suggestBillProducts(query,products,aliases=[]){
+ if(matchBillProducts(query,products,aliases).length)return [];
+ const words=catalogueTokens(query);
+ if(!words.length||words.length>10)return [];
+ const index=prepareBillCatalogue(products),matched=new Map();
+ for(const word of words){
+   const exact=index.tokens.get(word);
+   if(exact?.length){matched.set(word,new Map(exact.map(p=>[p,0])));continue;}
+   if(fixedTokens.has(word)||!(/^[a-z]{4,24}$/u.test(word)))return [];
+   const candidates=new Map();
+   for(const [token,items] of index.tokens){
+     if(fixedTokens.has(token)||!/^[a-z]{4,24}$/u.test(token)||!oneEdit(word,token))continue;
+     for(const item of items)candidates.set(item,1);
+   }
+   if(!candidates.size)return [];
+   matched.set(word,candidates);
+ }
+ const maps=[...matched.values()].sort((a,b)=>a.size-b.size);
+ return [...maps[0].keys()].map(p=>({p,score:maps.reduce((n,m)=>n+(m.get(p)??100),0)}))
+   .filter(x=>x.score===1).slice(0,12).map(x=>x.p);
+}
 export function billingAliasKey(userId,shopId){
  return userId&&shopId?"saksh-billing-aliases:v1:"+encodeURIComponent(userId)+":"+encodeURIComponent(shopId):null;
 }

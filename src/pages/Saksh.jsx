@@ -45,8 +45,8 @@ import SakshUsage from "../components/SakshUsage";
 import {mergeGroqUsage} from "../../supabase/functions/saksh-dev/usage.mjs";
 import {quotaCacheKey,loadQuota,saveQuota} from "../lib/sakshQuotaCache.mjs";
 import {parseBillDraft,formatBillDraft} from "../lib/sakshBillDraft.mjs";
-import {emptyLiveBill,reviseLiveBill,resolveLiveBill,matchingLiveProducts,chooseLiveBillProduct,editLiveBillQuantity,isLiveBillInstruction,renewLiveVoiceDeadline,pendingVoiceCorrection,previewLiveBill} from "../lib/sakshLiveBill.mjs";
-import {catalogueBillKey,billingAliasKey,readBillingAliases,setBillingAlias,prepareBillCatalogue} from "../lib/sakshBillDraft.mjs";
+import {emptyLiveBill,reviseLiveBill,resolveLiveBill,matchingLiveProducts,chooseLiveBillProduct,editLiveBillQuantity,isLiveBillInstruction,renewLiveVoiceDeadline,pendingVoiceCorrection,previewLiveBill,counterBillInstruction} from "../lib/sakshLiveBill.mjs";
+import {catalogueBillKey,billingAliasKey,readBillingAliases,setBillingAlias,prepareBillCatalogue,suggestBillProducts} from "../lib/sakshBillDraft.mjs";
 import {extractWakePhrase,isBillingWakeCommand,voiceFinal,canAutoSubmitVoice,joinVoiceSegments,isVoiceInterrupt,voiceHelpQuery,canMonitorInterruption,detectVoiceLanguage,isBareVoiceStop,prepareRecognitionAudio,releaseAudioStream} from "../lib/sakshVoice.mjs";
 import {readLines,splitSpeakable} from "../../supabase/functions/saksh-dev/voiceStream.mjs";
 import {canContinueVoice} from "../lib/sakshCounterVision.mjs";
@@ -247,7 +247,8 @@ function SakshWorkspace({active,onCounterState}){
     const sessionState=liveSession.current;
     const threadState=threadsRef.current.find(t=>t.id===id);
     if(!sessionState||sessionState.id!==id||sessionState.awaitWake||!["home","billing"].includes(voiceWorkspaceView(sessionState,threadState))||loadingData||dataError)return null;
-    return previewLiveBill(liveBillsRef.current[id],partial,products,billingAliases);
+    const state=liveBillsRef.current[id]||emptyLiveBill();
+    return previewLiveBill(state,counterBillInstruction(partial,state,products,billingAliases,voiceWorkspaceView(sessionState,threadState)==="billing"),products,billingAliases);
   };
   const liveBillsRef=useRef({});
   const liveSession=useRef(null);
@@ -287,6 +288,7 @@ function SakshWorkspace({active,onCounterState}){
     const state=liveBillsRef.current[id]||emptyLiveBill();
     const view=voiceWorkspaceView(sessionState,threadsRef.current.find(t=>t.id===id));
     const hasDraft=(view==="billing"||view==="home")&&(state.rows.length>0||state.status==="clarify");
+    if(view==="billing"&&!loadingData&&!dataError)text=counterBillInstruction(text,state,products,billingAliases,true);
     if(spoken&&editableWorkspaceView(view)){flagIncompleteWorkspace(sessionState,"Unclear field instruction. Repeat or verify this draft.");return true;}
     if(!spoken&&!isLiveBillInstruction(text,hasDraft)&&!(requests.current.has(id)&&pendingVoiceCorrection(text,pendingBillSource.current.get(id)?.text,products,billingAliases)))return false;
     sessionState.until=renewLiveVoiceDeadline(sessionState,Date.now());
@@ -1280,7 +1282,7 @@ function SakshWorkspace({active,onCounterState}){
         {thread.view==="billing"&&(Boolean(liveBill?.rows.length)||liveBill?.status==="clarify")&&<div className="saksh-edit" aria-label="Live billing draft">
           <strong>Live billing draft</strong>
           <small role="status">{liveBill?.notice||"Listening for a bill instruction."}</small>{liveBill?.recovered&&<button type="button" className="secondary-button" disabled={Boolean(interim)||liveSpeechBusy.current} onClick={()=>{const d=liveBillsRef.current[thread.id];if(d?.recovered)saveLiveBill(thread.id,{...d,recovered:false,revision:d.revision+1,notice:"Recovered bill checked. Review current catalogue before adding to cart."});}}>I checked the recovered bill and previous sales</button>}
-          {liveBill?.rows.map((row,i)=>{const matches=matchingLiveProducts(row.query,products,billingAliases),matched=matches.length===1?matches[0]:null,aliasRow=thread.id+":"+liveBill.revision+":"+i;return <div key={i}>
+          {liveBill?.rows.map((row,i)=>{const matches=matchingLiveProducts(row.query,products,billingAliases),matched=matches.length===1?matches[0]:null,aliasRow=thread.id+":"+liveBill.revision+":"+i,suggestions=matches.length?[]:suggestBillProducts(row.query,products,billingAliases);return <div key={i}>
             <div>{row.quantity} × {matched?.name||row.query}</div>{matched&&<small>{matched.sizeMl>1?matched.sizeMl+" ml · ":""}₹{Number(matched.price).toFixed(2)} each · Stock {getStock(matched.id)}</small>}<label className="saksh-bill-quantity">Quantity <input aria-label={"Bill row "+(i+1)+" quantity"} type="number" min={1} max={100} step={1} value={row.quantity} disabled={liveBill.status!=="ready"||Boolean(interim)||liveSpeechBusy.current} onChange={e=>{if(liveSpeechBusy.current)return;const next=editLiveBillQuantity(liveBillsRef.current[thread.id],i,e.target.value,liveBill.revision);if(next)saveLiveBill(thread.id,next);}}/></label>
             {liveBill.status==="ready"&&matchingLiveProducts(row.query,products,billingAliases).length!==1&&<label>Choose exact catalogue product
               <select aria-label={"Choose catalogue product for row "+(i+1)} value="" disabled={Boolean(interim)||loadingData||Boolean(dataError)} onChange={e=>{
@@ -1292,7 +1294,8 @@ function SakshWorkspace({active,onCounterState}){
                 }
               }}>
                 <option value="">Select product for {row.query}</option>
-                {(matches.length?matches:products.filter(p=>p.active&&p.name)).map(p=>({p,key:catalogueBillKey(p,products)})).filter(x=>x.key).map(({p,key})=><option key={p.id} value={key}>{p.name}{p.sizeMl>1?" · "+p.sizeMl+" ml":""} · ₹{p.price}{p.barcode?" · "+p.barcode:""}</option>)}
+                {suggestions.length>0&&<optgroup label="Possible pronunciation matches — verify">{suggestions.map(p=>({p,key:catalogueBillKey(p,products)})).filter(x=>x.key).map(({p,key})=><option key={p.id} value={key}>{p.name}{p.sizeMl>1?" · "+p.sizeMl+" ml":""} · ₹{p.price}{p.barcode?" · "+p.barcode:""}</option>)}</optgroup>}
+                {(matches.length?matches:products.filter(p=>p.active&&p.name&&!suggestions.includes(p))).map(p=>({p,key:catalogueBillKey(p,products)})).filter(x=>x.key).map(({p,key})=><option key={p.id} value={key}>{p.name}{p.sizeMl>1?" · "+p.sizeMl+" ml":""} · ₹{p.price}{p.barcode?" · "+p.barcode:""}</option>)}
               </select>
               <span className="saksh-check"><input type="checkbox" aria-label={"Remember short name for row "+(i+1)} checked={rememberAliasRow===aliasRow} disabled={Boolean(interim)||liveSpeechBusy.current||loadingData||Boolean(dataError)} onChange={e=>setRememberAliasRow(e.target.checked?aliasRow:"")}/> Remember “{row.query}” for future bills on this device</span>
             </label>}

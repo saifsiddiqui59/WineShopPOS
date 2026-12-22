@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {emptyLiveBill,reviseLiveBill,resolveLiveBill,chooseLiveBillProduct,isLiveBillInstruction,renewLiveVoiceDeadline,pendingVoiceCorrection,previewLiveBill} from '../src/lib/sakshLiveBill.mjs';
-import {billingAliasKey,readBillingAliases,setBillingAlias,prepareBillCatalogue,matchBillProducts} from '../src/lib/sakshBillDraft.mjs';
+import {emptyLiveBill,reviseLiveBill,resolveLiveBill,chooseLiveBillProduct,isLiveBillInstruction,renewLiveVoiceDeadline,pendingVoiceCorrection,previewLiveBill,counterBillInstruction} from '../src/lib/sakshLiveBill.mjs';
+import {billingAliasKey,readBillingAliases,setBillingAlias,prepareBillCatalogue,matchBillProducts,suggestBillProducts} from '../src/lib/sakshBillDraft.mjs';
 test('explicit aliases cannot shadow exact catalogue products or barcodes and are scoped to user and shop',()=>{
  const p={id:'1',active:true,name:'Tuborg Classic CAN',barcode:'123',sizeMl:500},q={id:'2',active:true,name:'Tuborg Strong CAN',barcode:'456',sizeMl:500};
  assert.deepEqual(setBillingAlias([], 'Tuborg',p,[p,q]),[{name:'tuborg',productId:'1'}]);
@@ -164,4 +164,36 @@ test('catalogue index is reused for the same snapshot and rebuilt for updated pr
  const updated=[{...p,price:210}];assert.notEqual(prepareBillCatalogue(list),prepareBillCatalogue(updated));
  assert.equal(matchBillProducts('Tuborg',updated)[0].price,210);
  assert.equal(matchBillProducts('Tuborg',[{...p,active:false}]).length,0);
+});
+
+test('counter short phrases add locally only in billing mode and correction sets quantity',()=>{
+ const p={id:'a',active:true,name:'Tuborg Classic CAN',barcode:'123',sizeMl:500},q={id:'b',active:true,name:'Budweiser Magnum CAN',barcode:'456',sizeMl:500},products=[p,q],aliases=[{name:'tuborg',productId:'a'}];
+ let s=emptyLiveBill();
+ assert.equal(counterBillInstruction('two Tuborg',s,products,aliases,false),'two Tuborg');
+ const take=raw=>{s=reviseLiveBill(s,counterBillInstruction(raw,s,products,aliases,true),products,aliases);};
+ take('two Tuborg');take('no three cans');take('two Magnum');
+ assert.deepEqual(s.rows,[{quantity:3,query:'Tuborg'},{quantity:2,query:'Magnum'}]);
+ take('one Tuborg and two Magnum');
+ assert.deepEqual(s.rows,[{quantity:4,query:'Tuborg'},{quantity:4,query:'Magnum'}]);
+ assert.equal(counterBillInstruction('two customers',s,products,aliases,true),'two customers');
+ assert.equal(counterBillInstruction('confirm payment',s,products,aliases,true),'confirm payment');
+});
+test('pronunciation candidates require selection and never silently substitute sizes or variants',()=>{
+ const p={id:'a',active:true,name:'Tuborg Classic CAN',barcode:'123',sizeMl:500},q={id:'b',active:true,name:'Tuborg Strong CAN',barcode:'456',sizeMl:500},products=[p,q];
+ assert.deepEqual(suggestBillProducts('Tubrog classic can',products),[p]);
+ assert.deepEqual(suggestBillProducts('Tuborg clasxic 330 ml',products),[]);
+ assert.deepEqual(suggestBillProducts('Tuborg strong bottle',products),[]);
+ assert.deepEqual(suggestBillProducts('Tuborg strong 550 ml',products),[]);
+ const s=reviseLiveBill(emptyLiveBill(),'bill for two Tubrog Classic can');
+ assert.equal(resolveLiveBill(s,products,s.revision).ok,false);
+ const selected=chooseLiveBillProduct(s,0,p.name,products,s.revision);
+ assert.equal(resolveLiveBill(selected,products,selected.revision).ok,true);
+});
+test('synthetic indexed catalogue performance sample: 1000 mixed lookups against 5000 items',t=>{
+ const products=Array.from({length:5000},(_,i)=>({id:String(i),active:true,name:'Fixture brand'+i+' Classic CAN',barcode:String(8000000000000+i),sizeMl:500,price:100+i%50}));
+ const cold=performance.now();prepareBillCatalogue(products);const buildMs=performance.now()-cold;
+ const durations=[];
+ for(let i=0;i<1000;i++){const n=i*37%5000,begin=performance.now();const found=matchBillProducts(i%2?'brand'+n:products[n].barcode,products);durations.push(performance.now()-begin);assert.equal(found[0]?.id,String(n));}
+ durations.sort((a,b)=>a-b);
+ t.diagnostic('synthetic catalog 5000 items; build '+buildMs.toFixed(2)+' ms; lookup median '+durations[500].toFixed(3)+' ms; p95 '+durations[950].toFixed(3)+' ms');
 });
