@@ -6,26 +6,38 @@ const catalogueTokens=value=>String(value||"").normalize("NFKC").toLowerCase()
  .replace(/\b(?:cartsberg)\b/gu,"carlsberg")
  .replace(/[^\p{L}\p{M}\p{N}]+/gu," ").trim().split(/\s+/u).filter(Boolean);
 const normalizedCatalogue=value=>catalogueTokens(value).join(" ");
+// Rebuild only when ShopContext supplies a new immutable catalogue snapshot.
+const catalogueIndexes=new WeakMap();
+export function prepareBillCatalogue(products){
+ let index=catalogueIndexes.get(products);
+ if(index)return index;
+ const identifiers=new Map(),exact=new Map(),tokens=new Map(),byId=new Map();
+ const add=(map,key,p)=>{if(!key)return;const bucket=map.get(key)||[];if(!bucket.includes(p))bucket.push(p);map.set(key,bucket);};
+ for(const p of products){
+   if(!p.active||!p.name)continue;
+   if(p.id)byId.set(p.id,p);
+   for(const value of [p.barcode,p.sku])if(value)add(identifiers,String(value).trim().toLowerCase(),p);
+   add(exact,normalizedCatalogue(p.name),p);
+   const name=catalogueTokens(p.name);
+   const details=new Set([...name,...catalogueTokens(p.brand),...catalogueTokens(p.sizeMl?String(p.sizeMl)+" ml":"")]);
+   if(name.includes("can")&&!name.includes("bottle"))details.delete("bottle");
+   else if(Number(p.sizeMl)>1&&!name.includes("can"))details.add("bottle");
+   for(const token of details)add(tokens,token,p);
+ }
+ index={identifiers,exact,tokens,byId};catalogueIndexes.set(products,index);return index;
+}
 export function matchBillProducts(query,products,aliases=[]){
  const q=normalizedCatalogue(query),raw=String(query||"").trim().toLowerCase();
- const active=products.filter(p=>p.active&&p.name);
  if(!q)return [];
- const identifiers=active.filter(p=>[p.barcode,p.sku].some(x=>x&&String(x).trim().toLowerCase()===raw));
- if(identifiers.length)return identifiers;
- const exact=active.filter(p=>normalizedCatalogue(p.name)===q);
- if(exact.length)return exact;
+ const index=prepareBillCatalogue(products);
+ const identifiers=index.identifiers.get(raw);if(identifiers?.length)return identifiers.slice();
+ const exact=index.exact.get(q);if(exact?.length)return exact.slice();
  const nickname=aliases.find(a=>a.name===q);
- if(nickname)return active.filter(p=>p.id===nickname.productId);
- // A spoken shorthand must match every meaningful token; no editing distance.
- // Explicit quantities, variant words and sizes are never discarded.
- const tokens=catalogueTokens(query);
- if(!tokens.length||(tokens.length===1&&/^(?:can|bottle|beer|wine|pack|piece|ml|\d+)$/u.test(tokens[0])))return [];
- return active.filter(p=>{
-   const name=catalogueTokens(p.name),details=new Set([...name,...catalogueTokens(p.brand),...catalogueTokens(p.sizeMl?String(p.sizeMl)+" ml":"")]);
-   if(tokens.includes("bottle")&&!name.includes("bottle")&&name.includes("can"))return false;
-   if(tokens.includes("bottle")&&!name.includes("bottle")&&Number(p.sizeMl)>1&&!name.includes("can"))details.add("bottle");
-   return tokens.every(token=>details.has(token));
- });
+ if(nickname){const product=index.byId.get(nickname.productId);return product?[product]:[];}
+ const words=catalogueTokens(query);
+ if(!words.length||(words.length===1&&/^(?:can|bottle|beer|wine|pack|piece|ml|\d+)$/u.test(words[0])))return [];
+ const buckets=words.map(word=>index.tokens.get(word)||[]).sort((a,b)=>a.length-b.length);
+ return buckets[0].filter(p=>buckets.every(bucket=>bucket.includes(p)));
 }
 export function billingAliasKey(userId,shopId){
  return userId&&shopId?"saksh-billing-aliases:v1:"+encodeURIComponent(userId)+":"+encodeURIComponent(shopId):null;

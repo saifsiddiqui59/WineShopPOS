@@ -186,3 +186,16 @@ export function editLiveBillQuantity(state,index,raw,expectedRevision){
  const next=result(state,state.rows.map((row,i)=>i===index?{...row,quantity}:row),"Quantity edited. Review the latest draft.");
  return next.status==="ready"?next:null;
 }
+
+// Pure speculative rendering: incomplete speech must never update the saved draft,
+// cancel a request, persist data, transfer a cart, or invoke AI.
+export function previewLiveBill(previous,partial,products,aliases=[]){
+ const state=previous||emptyLiveBill();
+ if(!isLiveBillInstruction(partial,state.rows.length>0||state.status==="clarify"))return null;
+ const next=reviseLiveBill(state,partial,products,aliases);
+ if(next.status!=="ready"||!next.rows.length)return null;
+ return {rows:next.rows.map(row=>{
+   const matches=matchingLiveProducts(row.query,products,aliases);
+   return {query:row.query,quantity:row.quantity,name:matches.length===1?matches[0].name:null,ambiguous:matches.length>1};
+ })};
+}

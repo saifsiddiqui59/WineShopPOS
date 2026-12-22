@@ -43,8 +43,8 @@ import SakshUsage from "../components/SakshUsage";
 import {mergeGroqUsage} from "../../supabase/functions/saksh-dev/usage.mjs";
 import {quotaCacheKey,loadQuota,saveQuota} from "../lib/sakshQuotaCache.mjs";
 import {parseBillDraft,formatBillDraft} from "../lib/sakshBillDraft.mjs";
-import {emptyLiveBill,reviseLiveBill,resolveLiveBill,matchingLiveProducts,chooseLiveBillProduct,editLiveBillQuantity,isLiveBillInstruction,renewLiveVoiceDeadline,pendingVoiceCorrection} from "../lib/sakshLiveBill.mjs";
-import {catalogueBillKey,billingAliasKey,readBillingAliases,setBillingAlias} from "../lib/sakshBillDraft.mjs";
+import {emptyLiveBill,reviseLiveBill,resolveLiveBill,matchingLiveProducts,chooseLiveBillProduct,editLiveBillQuantity,isLiveBillInstruction,renewLiveVoiceDeadline,pendingVoiceCorrection,previewLiveBill} from "../lib/sakshLiveBill.mjs";
+import {catalogueBillKey,billingAliasKey,readBillingAliases,setBillingAlias,prepareBillCatalogue} from "../lib/sakshBillDraft.mjs";
 import {extractWakePhrase,isBillingWakeCommand,voiceFinal,canAutoSubmitVoice,joinVoiceSegments,isVoiceInterrupt,voiceHelpQuery,canMonitorInterruption,detectVoiceLanguage,isBareVoiceStop,prepareRecognitionAudio,releaseAudioStream} from "../lib/sakshVoice.mjs";
 import {readLines,splitSpeakable} from "../../supabase/functions/saksh-dev/voiceStream.mjs";
 import {canContinueVoice} from "../lib/sakshCounterVision.mjs";
@@ -236,6 +236,17 @@ function SakshWorkspace({active,onCounterState}){
   const [voiceSession,setVoiceSession]=useState(false);
   const [liveBilling,setLiveBilling]=useState(false);
   const [liveBills,setLiveBills]=useState({});
+  const [livePreview,setLivePreview]=useState(null);
+  const [voiceLatency,setVoiceLatency]=useState(null);
+  // Warm the local index after each catalogue snapshot; no network round-trip.
+  useEffect(()=>{prepareBillCatalogue(products);},[products]);
+  const previewInputRef=useRef(null);
+  previewInputRef.current=(id,partial)=>{
+    const sessionState=liveSession.current;
+    const threadState=threadsRef.current.find(t=>t.id===id);
+    if(!sessionState||sessionState.id!==id||sessionState.awaitWake||sessionState.purchaseTarget||sessionState.productTarget||["purchaseSheet","purchaseReview","productSheet","countSheet","payrollSheet","orderSheet","expenses"].includes(threadState?.view)||loadingData||dataError)return null;
+    return previewLiveBill(liveBillsRef.current[id],partial,products,billingAliases);
+  };
   const liveBillsRef=useRef({});
   const liveSession=useRef(null);
   const liveSpeechBusy=useRef(false);
@@ -844,7 +855,7 @@ function SakshWorkspace({active,onCounterState}){
     voiceTimer.current=null;voiceCommitTimer.current=null;
     const r=recognition.current;recognition.current=null;
     try{r?.abort();}catch{}releaseRecognitionAudio(r);
-    setListening(false);setVoiceMode("off");setInterim("");
+    setListening(false);setVoiceMode("off");setInterim("");setLivePreview(null);
   }
   async function startLiveRecognition(sessionState){
     if(liveSession.current!==sessionState)return;
@@ -878,9 +889,10 @@ function SakshWorkspace({active,onCounterState}){
     setPackRecovery(null);setVoiceNotice("");
     recognition.current=r;r.processLocally=true;r.lang=sessionState.language;r.continuous=true;r.interimResults=true;r.maxAlternatives=1;
     const seen=new Set();
+    let speechStartedAt=null,firstTranscriptMs=null;
     const current=()=>valid()&&recognition.current===r;
     r.onstart=()=>{if(current()){setListening(true);setVoiceMode(sessionState.awaitWake?"standby":"liveBilling");}};
-    r.onspeechstart=()=>{if(current()&&!sessionState.awaitWake){liveSpeechBusy.current=true;setInterim("Listening…");}};
+    r.onspeechstart=()=>{if(current()&&!sessionState.awaitWake){speechStartedAt=performance.now();firstTranscriptMs=null;liveSpeechBusy.current=true;setInterim("Listening…");setLivePreview(null);}};
     r.onresult=e=>{
       if(!current())return;
       let partial="",finals=[];
@@ -889,8 +901,17 @@ function SakshWorkspace({active,onCounterState}){
         if(item.isFinal){if(!seen.has(i)){seen.add(i);finals.push(text);}}
         else partial+=text+" ";
       }
-      for(const text of finals)liveInputRef.current(sessionState.id,text);
-      liveSpeechBusy.current=!sessionState.awaitWake&&Boolean(partial.trim());setInterim(sessionState.awaitWake?"":partial.trim());
+      const receivedAt=performance.now();
+      if(speechStartedAt!==null&&firstTranscriptMs===null&&(partial.trim()||finals.length))firstTranscriptMs=Math.max(0,Math.round(receivedAt-speechStartedAt));
+      // Final commands remain authoritative. A provisional preview is pure and never dispatches.
+      for(const text of finals){if(!current())break;liveInputRef.current(sessionState.id,text);}
+      if(!current())return;
+      const pending=sessionState.awaitWake?"":partial.trim();
+      liveSpeechBusy.current=Boolean(pending);setInterim(pending);
+      const preview=pending?previewInputRef.current(sessionState.id,pending):null;
+      setLivePreview(preview?{id:sessionState.id,...preview}:null);
+      if(preview||finals.length)setVoiceLatency({id:sessionState.id,processingMs:Math.round((performance.now()-receivedAt)*10)/10,firstTranscriptMs});
+      if(finals.length&&!pending){speechStartedAt=null;firstTranscriptMs=null;}
     };
     r.onerror=e=>{
       if(!current())return;
@@ -900,7 +921,7 @@ function SakshWorkspace({active,onCounterState}){
     r.onend=()=>{
       if(!current())return;
       const wasIncomplete=liveSpeechBusy.current;
-      recognition.current=null;releaseRecognitionAudio(r);setListening(false);liveSpeechBusy.current=false;setInterim("");
+      recognition.current=null;releaseRecognitionAudio(r);setListening(false);liveSpeechBusy.current=false;setInterim("");setLivePreview(null);
       if(wasIncomplete){if(sessionState.productTarget||threadsRef.current.find(t=>t.id===sessionState.id)?.view==="productSheet")flagProductSpeech(sessionState.id,"Incomplete speech. Repeat or verify the product correction.");else if(sessionState.purchaseTarget||threadsRef.current.find(t=>t.id===sessionState.id)?.view==="purchaseSheet")changePurchase(sessionState.id,d=>flagPurchaseInstruction(d,"Incomplete speech. Repeat your correction or verify the sheet."));else{const old=liveBillsRef.current[sessionState.id]||emptyLiveBill();saveLiveBill(sessionState.id,{...old,revision:old.revision+1,status:"clarify",notice:"Incomplete speech. Repeat your correction."});}}
       setVoiceMode("checking");
       clearTimeout(voiceTimer.current);voiceTimer.current=setTimeout(()=>{if(valid())void startLiveRecognition(sessionState);},400);
@@ -910,7 +931,7 @@ function SakshWorkspace({active,onCounterState}){
   function beginLiveBilling(awaitWake=false,languageOverride=null){
     if(liveSession.current||recognition.current||voiceMode==="checking"){stopVoice();return;}
     if(!recoveryReady||!visibleRef.current||document.hidden||packInstalling)return;
-    setPackRecovery(null);stopVoice();setSpeechEnabled(false);window.speechSynthesis?.cancel();
+    setPackRecovery(null);stopVoice();setVoiceLatency(null);setSpeechEnabled(false);window.speechSynthesis?.cancel();
     if(languageOverride)setLanguage(languageOverride);
     const id=activeRef.current,now=Date.now();
     const sessionState={id,language:languageOverride||voiceSettings.current.language,awaitWake,allowPackInstall:true,until:now+300000,hardUntil:now+1800000,purchaseTarget:threadsRef.current.find(t=>t.id===id)?.view==="purchaseSheet",productTarget:threadsRef.current.find(t=>t.id===id)?.view==="productSheet"};
@@ -1206,6 +1227,12 @@ function SakshWorkspace({active,onCounterState}){
         </div>}
         {voiceSession&&bargeEnabled&&bargeStatus&&<small role="status">{bargeStatus}</small>}
         {interim&&<div aria-live="off" className="saksh-turn">Live transcript: {interim}</div>}
+        {interim&&livePreview?.id===thread.id&&<div className="saksh-edit" aria-label="Provisional billing preview" aria-live="off">
+          <strong>Listening preview — not yet confirmed</strong>
+          {livePreview.rows.map((row,i)=><div key={i}>{row.quantity} × {row.name||row.query}{row.ambiguous?" · multiple matches":!row.name?" · unverified":""}</div>)}
+          <small>Preview changes as you speak. Wait for final transcription before adding to cart.</small>
+        </div>}
+        {voiceLatency?.id===thread.id&&<small aria-label="Local voice timing" className="muted-text">Local event processing: {voiceLatency.processingMs} ms{voiceLatency.firstTranscriptMs!==null?" · Speech start to first transcript: "+voiceLatency.firstTranscriptMs+" ms":""}</small>}
         {(Boolean(liveBill?.rows.length)||liveBill?.status==="clarify")&&<div className="saksh-edit" aria-label="Live billing draft">
           <strong>Live billing draft</strong>
           <small role="status">{liveBill?.notice||"Listening for a bill instruction."}</small>{liveBill?.recovered&&<button type="button" className="secondary-button" disabled={Boolean(interim)||liveSpeechBusy.current} onClick={()=>{const d=liveBillsRef.current[thread.id];if(d?.recovered)saveLiveBill(thread.id,{...d,recovered:false,revision:d.revision+1,notice:"Recovered bill checked. Review current catalogue before adding to cart."});}}>I checked the recovered bill and previous sales</button>}
