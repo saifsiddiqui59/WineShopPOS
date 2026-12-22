@@ -14,7 +14,7 @@ import {workspaceNavigation,editableWorkspaceView,voiceWorkspaceView,continuousV
 import SakshExtraSheet from "../components/SakshExtraSheet";
 import {extraKinds,extraStart,newExtraSheet,extraText,extraIssues,payrollData} from "../lib/sakshExtraSheets.mjs";
 import SakshCountWorkspace from "../components/SakshCountWorkspace";
-import {isCountStart,newCountWorkspace,applyCountText,scanCountDraft} from "../lib/sakshCountWorkspace.mjs";
+import {isCountStart,newCountWorkspace,applyCountText,scanCountDraft,isCountFieldText} from "../lib/sakshCountWorkspace.mjs";
 import SakshWorkspaceInputPreview from "../components/SakshWorkspaceInputPreview";
 import {submitWorkspaceInput,currentWorkspaceInput,lastWorkspaceInput,isWorkspaceRecall,lastWorkspaceReceipt,isExpenseStart} from "../lib/sakshWorkspaceInput.mjs";
 import {newProductWorkspace,isProductStart,updateProductRows,applyProductText,flagProductInstruction,acknowledgeProductInstruction} from "../lib/sakshProductWorkspace.mjs";
@@ -413,7 +413,7 @@ function SakshWorkspace({active,onCounterState}){
   function captureCountSheet(id,raw,keepVoice=false){
     if(isCountStart(raw)){openCountSheet(id,keepVoice);append(id,"You",String(raw));say(id,"Physical count draft ready. Choose products and enter actual quantities. Sending this sheet will not change inventory.");return true;}
     const t=threadsRef.current.find(t=>t.id===id);
-    if(voiceWorkspaceView(liveSession.current,t)!=="countSheet"||!/^count\s*:/i.test(String(raw).trim()))return false;
+    if(voiceWorkspaceView(liveSession.current,t)!=="countSheet"||!isCountFieldText(raw))return false;
     const rowId=crypto.randomUUID();changeCountSheet(id,d=>applyCountText(d,raw,products,rowId));return true;
   }
   const expenseHandlers=useRef(new Map());

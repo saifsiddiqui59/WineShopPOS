@@ -132,3 +132,24 @@ test('continuous voice retargeting clears old sheet flags and refuses approval v
  assert.equal(retargetVoice(session,'purchaseReview'),false);assert.equal(session.targetView,'billing');
  assert.equal(continuousVoiceViews.has('checkout'),false);
 });
+
+test('payroll and order speech corrections apply atomically and block uncertain drafts',()=>{
+ let d=newExtraSheet('payroll',id(),id(),'2026-12-22');
+ d=extraText(d,'employee Synthetic Worker; amount 500; payment method UPI',[],[]);
+ assert.equal(d.rows[0].amount,'500');assert.equal(d.rows[0].method,'UPI');
+ d=extraText(d,'no, make the amount 600',[],[]);assert.equal(d.rows[0].amount,'600');
+ d=extraText(d,'रक्कम ७००',[],[]);assert.equal(d.rows[0].amount,'700');
+ const bad=extraText(d,'amount 800; method unknown',[],[]);
+ assert.equal(bad.rows,d.rows);assert.equal(bad.unresolved,true);assert.ok(extraIssues(bad,{today:'2026-12-22'}).length);
+ let o=newExtraSheet('purchaseOrder',id(),id(),'2026-12-22');
+ o=extraText(o,'supplier Test Supplier; product Synthetic A; quantity twelve; unit price 75',[p],[{id:'s',supplier_name:'Test Supplier',active:true}]);
+ assert.equal(o.rows[0].quantity,'12');assert.equal(o.rows[0].price,'75');
+ const invalid=extraText(o,'expected date 2026-02-30',[p],[]);assert.equal(invalid.unresolved,true);assert.equal(invalid.header.expected,'');
+});
+test('count field corrections support explicit row and number words; ambiguity blocks transfer',()=>{
+ let d=newCountWorkspace(id());d=applyCountText(d,'count five of Synthetic A',[p],id());
+ assert.equal(d.rows[0].quantity,'5');
+ d=applyCountText(d,'no, row 1 count to seven',[p],id());assert.equal(d.rows[0].quantity,'7');
+ d=applyCountText(d,'row 1 मात्रा ०',[p],id());assert.equal(d.rows[0].quantity,'0');
+ const bad=applyCountText(d,'no, make it nine',[p],id());assert.equal(bad.rows,d.rows);assert.equal(bad.unresolved,true);assert.equal(countImportPayload(bad,[p]),null);
+});

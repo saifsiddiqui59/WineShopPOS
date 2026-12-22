@@ -28,17 +28,23 @@ export function editCountQuantity(draft,rowId,value){
  if(!draft.rows.some(r=>r.id===rowId)||String(value).length>12)return draft;
  return reviseWorkspace(draft,{rows:draft.rows.map(r=>r.id===rowId?{...r,quantity:String(value)}:r),notice:"Count edited locally. Inventory is unchanged."});
 }
+export function isCountFieldText(raw){return /^(?:count(?:\s|:)|(?:no|actually|correction)[,\s:]+|(?:row|line)\s+\d+\s+|(?:संख्या|मात्रा)\s+)/iu.test(String(raw||"").trim());}
 export function applyCountText(draft,raw,products,rowId){
- const text=String(raw||"").trim();
- const m=text.match(/^count\s*:\s*(\d{1,7})\s*[x×]\s*(.+)$/iu);
- if(!m||!validCountQuantity(m[1]))return {...draft,notice:"Use count: 5 x exact product name, or edit the sheet. Nothing changed."};
- const q=m[2].trim().toLowerCase();
- const matches=products.filter(p=>p.active===true&&[p.name,p.barcode,p.sku].some(v=>String(v||"").trim().toLowerCase()===q));
- if(matches.length!==1)return {...draft,notice:"Product not uniquely matched. Select it manually. Nothing changed."};
+ if(draft?.status!=="editing")return draft;
+ const fail=message=>({...draft,revision:draft.revision+1,unresolved:true,notice:message+" Nothing changed. Verify or repeat."});
+ const text=String(raw||"").trim().replace(/^(?:no|actually|correction)[,\s:]+/i,"").replace(/^(?:set|change|make|update)\s+(?:the\s+)?/i,"");
+ const number=v=>{const s=v.trim().replace(/[०-९]/g,c=>String(c.charCodeAt(0)-0x966)).toLowerCase();const words={zero:"0",one:"1",two:"2",three:"3",four:"4",five:"5",six:"6",seven:"7",eight:"8",nine:"9",ten:"10",twelve:"12"};return Object.hasOwn(words,s)?words[s]:s;};
+ const row=text.match(/^(?:row|line)\s+(\d+)\s+(?:count|quantity|संख्या|मात्रा)(?:\s*[:=]\s*|\s+(?:is\s+|to\s+)?)(.+)$/iu);
+ if(row){const r=draft.rows[Number(row[1])-1],v=number(row[2]);return r&&validCountQuantity(v)?editCountQuantity(draft,r.id,v):fail("Select an existing row and a valid physical count.");}
+ const m=text.match(/^count\s*:?\s+(.+?)\s+(?:x|×|of)\s+(.+)$/iu)||text.match(/^count\s*:\s*(.+?)\s*[x×]\s*(.+)$/iu);
+ if(!m||!validCountQuantity(number(m[1])))return fail("Use count: 5 x exact product name, or row 1 count: 5.");
+ const v=number(m[1]),q=m[2].trim().toLowerCase();
+ const matches=products.filter(p=>p.active===true&&[p.name,p.barcode,p.sku].some(x=>x&&String(x).trim().toLowerCase()===q));
+ if(matches.length!==1)return fail("Product not uniquely matched.");
  const existing=draft.rows.find(r=>r.productId===matches[0].id);
- if(existing)return editCountQuantity(draft,existing.id,m[1]);
+ if(existing)return editCountQuantity(draft,existing.id,v);
  const next=chooseCountProduct(draft,matches[0].id,products,rowId);
- return next.rows.some(r=>r.id===rowId)?editCountQuantity(next,rowId,m[1]):next;
+ return next.rows.some(r=>r.id===rowId)?editCountQuantity(next,rowId,v):fail("Count sheet is full.");
 }
 
 export function scanCountDraft(draft,barcode,products,rowId){

@@ -912,6 +912,35 @@ test('synthetic browser: one microphone session switches and corrects independen
  expect(aiRequests).toHaveLength(0);expect(errors).toEqual([]);
  expect(mutations.filter(x=>/complete_sale|receive_stock|bulk_create_products|adjust_stock|payroll_pay/i.test(x))).toEqual([]);
 });
+test('synthetic browser: natural payroll, order and count corrections are local and guarded',async({page})=>{
+ const {mutations,errors,aiRequests}=await setup(page);
+ await send(page,'draft payroll');
+ const payroll=page.getByLabel('Payroll draft sheet',{exact:true});
+ await send(page,'employee Synthetic Worker; amount 500; payment method UPI');
+ await expect(payroll.getByLabel('Advance amount',{exact:true})).toHaveValue('500');
+ await send(page,'no, make the amount 600');
+ await expect(payroll.getByLabel('Advance amount',{exact:true})).toHaveValue('600');
+ await send(page,'amount 800; method unknown');
+ await expect(payroll.getByLabel('Advance amount',{exact:true})).toHaveValue('600');
+ await expect(payroll.getByRole('button',{name:'Review in payroll',exact:true})).toBeDisabled();
+ await send(page,'switch to purchase order');
+ const order=page.getByLabel('Purchase order draft sheet',{exact:true});
+ await send(page,'product Synthetic Bottle A; quantity twelve; unit price 75');
+ await expect(order.getByLabel('Order row 1 quantity',{exact:true})).toHaveValue('12');
+ await send(page,'no, row 1 quantity to 15');
+ await expect(order.getByLabel('Order row 1 quantity',{exact:true})).toHaveValue('15');
+ await send(page,'switch to stock count');
+ const count=page.getByLabel('Physical count draft sheet',{exact:true});
+ await send(page,'count five of Synthetic Bottle A');
+ await expect(count.getByLabel('Count row 1 quantity',{exact:true})).toHaveValue('5');
+ await send(page,'no, row 1 count to seven');
+ await expect(count.getByLabel('Count row 1 quantity',{exact:true})).toHaveValue('7');
+ await send(page,'no, make it nine');
+ await expect(count.getByLabel('Count row 1 quantity',{exact:true})).toHaveValue('7');
+ await expect(count.getByRole('button',{name:'Review transfer to stock count',exact:true})).toBeDisabled();
+ expect(aiRequests).toHaveLength(0);expect(errors).toEqual([]);
+ expect(mutations.filter(x=>/payroll_pay|create_purchase_order|stock_count|adjust_stock/i.test(x))).toEqual([]);
+});
 test('real DEV: one synthetic AI inference using dedicated test credentials',async({page})=>{
  const email=process.env.DEV_E2E_EMAIL,password=process.env.DEV_E2E_PASSWORD;
  test.skip(!email||!password,'Dedicated DEV test account secrets are missing.');
