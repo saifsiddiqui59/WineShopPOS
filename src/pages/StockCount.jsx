@@ -14,6 +14,34 @@ export default function StockCount({sakshImport=null}={}) {
   const [activeId, setActiveId] = useState("");
   const [message, setMessage] = useState("");
   const [finder, setFinder] = useState("");
+  const [riskRows,setRiskRows]=useState([]);
+  const [riskSelected,setRiskSelected]=useState([]);
+  const [riskMessage,setRiskMessage]=useState("");
+  const [riskBusy,setRiskBusy]=useState(false);
+  const riskLock=useRef(false);
+  async function loadRisk(){
+    if(riskLock.current)return;
+    riskLock.current=true;setRiskBusy(true);
+    try {
+      const {data,error}=await supabase.rpc("stock_count_risk_v1",{p_limit:20});
+      if(error)throw error;
+      setRiskRows(data||[]);setRiskSelected((data||[]).slice(0,10).map(r=>r.product_id));
+      setRiskMessage(data?.length?"Ranked from recorded stock value, approved count differences and recent sales activity.":"No elevated signals found.");
+    }catch(e){setRiskRows([]);setRiskSelected([]);setRiskMessage("Risk ranking unavailable: "+e.message);}
+    finally{riskLock.current=false;setRiskBusy(false);}
+  }
+  async function startRiskCount(){
+    if(riskLock.current||!riskSelected.length||counts.some(c=>["OPEN","SUBMITTED"].includes(c.status)))return;
+    if(!window.confirm("Start a physical count of "+riskSelected.length+" selected products only? Count each selected product explicitly. Other inventory will not be included."))return;
+    riskLock.current=true;setRiskBusy(true);
+    try{
+      const {data,error}=await supabase.rpc("create_risk_stock_count_v1",{p_product_ids:riskSelected});
+      if(error)throw error;
+      setActiveId(data);await loadCounts();await loadItems(data);
+      setMessage("Targeted count started. Count every selected item; submit and approve through the existing workflow.");
+    }catch(e){setRiskMessage("Count not confirmed: "+e.message+" Refresh sessions before retrying.");await loadCounts();}
+    finally{riskLock.current=false;setRiskBusy(false);}
+  }
 
   const finderRef = useRef(null);
   const lastHandledScanIdRef = useRef(sakshImport?lastScan?.id||"":"");
@@ -74,6 +102,7 @@ export default function StockCount({sakshImport=null}={}) {
 
   const active = counts.find((count) => count.id === activeId);
   const activeStatus = active?.status || "";
+  const targeted=String(active?.notes||"").startsWith("Risk-priority count:");
 
   const itemByProductId = useMemo(
     () => Object.fromEntries(items.map((item) => [item.product_id, item])),
@@ -324,7 +353,7 @@ export default function StockCount({sakshImport=null}={}) {
   }
 
   async function markUnseenZero() {
-    if(importLock.current)return;
+    if(importLock.current||targeted)return;
     if (
       !window.confirm(
         "Mark every NOT COUNTED product as physical quantity ZERO? Use only after the physical walk/count is complete.",
@@ -435,6 +464,16 @@ export default function StockCount({sakshImport=null}={}) {
       {message ? <div className="purchase-message">{message}</div> : null}
       {sakshImport&&<section className="panel" aria-label="Reviewed stock count transfer"><h3>Transfer reviewed SAKSH counts</h3><p>{sakshImport.rows.length} product(s) · Revision {sakshImport.revision}. Only empty count entries are filled; identical counts are skipped. No stock adjustment.</p><p>{importDone?"Transfer verified.":activeStatus!=="OPEN"?"Start or select an OPEN count session first.":importPlan?.ok?importPlan.pending.length+" new counts; "+importPlan.unchanged+" already match.":importPlan?.reason}</p><button type="button" className="primary-button" disabled={importBusy||importDone||!importPlan?.ok} onClick={transferDraft}>{importBusy?"Transferring…":"Confirm transfer to count session"}</button></section>}
 
+      <section className="panel" aria-label="Risk-based stock count">
+        <h3>Count high-risk products first</h3>
+        <p>Risk signals are suggestions for physical verification, not proof of loss. Unselected stock is never included in a targeted session.</p>
+        <button type="button" className="secondary-button" disabled={riskBusy||importBusy} onClick={loadRisk}>{riskBusy?"Working…":"Find products to verify"}</button>
+        {riskMessage&&<p role="status">{riskMessage}</p>}
+        {riskRows.length>0&&<><div className="data-table-wrapper"><table className="data-table"><thead><tr><th>Select</th><th>Product</th><th>Risk score</th><th>Reason</th></tr></thead><tbody>{riskRows.map(r=><tr key={r.product_id}><td><input type="checkbox" aria-label={"Select "+r.product_name} checked={riskSelected.includes(r.product_id)} disabled={riskBusy} onChange={e=>setRiskSelected(old=>e.target.checked?[...old,r.product_id]:old.filter(id=>id!==r.product_id))}/></td><td>{r.product_name}</td><td>{r.score}</td><td>{Number(r.previous_variances)>0? r.previous_variances+" previous discrepancies · ":""}{Number(r.units_prior)>=8&&Number(r.units_recent)===0&&r.system_stock>0?"Recent sales inactivity · ":""}Stock at purchase cost ₹{Number(r.stock_value).toLocaleString("en-IN")}</td></tr>)}</tbody></table></div>
+        <button type="button" className="primary-button" disabled={riskBusy||importBusy||!riskSelected.length||counts.some(c=>["OPEN","SUBMITTED"].includes(c.status))} onClick={startRiskCount}>Start selected count ({riskSelected.length})</button></>}
+        {targeted&&<p role="status"><strong>Targeted session:</strong> count each selected SKU, including explicit zero if physically absent. Other products are not in this session.</p>}
+      </section>
+
       <div className="stats-grid">
         <div className="stat-card"><span>SKUs</span><strong>{summary.total}</strong></div>
         <div className="stat-card"><span>Matched</span><strong>{summary.match}</strong></div>
@@ -537,7 +576,7 @@ export default function StockCount({sakshImport=null}={}) {
           <div className="button-row" style={{ marginTop: 10 }}>
             {activeStatus === "OPEN" ? (
               <>
-                <button className="secondary-button" onClick={markUnseenZero}>
+                <button className="secondary-button" disabled={targeted||importBusy} onClick={markUnseenZero}>
                   Mark Unseen = 0
                 </button>
                 <button className="primary-button" onClick={submitCount}>
