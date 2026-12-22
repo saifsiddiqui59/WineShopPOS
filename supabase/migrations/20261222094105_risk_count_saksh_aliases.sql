@@ -1,5 +1,4 @@
 -- DEV: extend existing stock counts and SAKSH catalogue matching; no independent inventory ledger.
-begin;
 create table public.saksh_billing_aliases (
   shop_id uuid not null references public.shops(id) on delete cascade,
   name text not null check (char_length(name) between 1 and 80 and name=lower(btrim(name)) and name !~ '[[:cntrl:]]' and name not in ('can','bottle','beer','wine','pack','piece','ml','more','it','them','cash','upi','card','cancel','bill','billing','stop','checkout','payment')),
@@ -89,4 +88,3 @@ end;
 $$;
 revoke all on function public.create_risk_stock_count_v1(uuid[]) from public,anon,authenticated;
 grant execute on function public.create_risk_stock_count_v1(uuid[]) to authenticated;
-commit;
