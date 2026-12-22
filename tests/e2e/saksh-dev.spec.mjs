@@ -23,7 +23,7 @@ const rpc={
  vision_samples_v1:[],vision_events_list_v1:[],vision_share_settings_v1:{share_photos:false,use_shared:false},
 };
 const cors={'access-control-allow-origin':'*','access-control-allow-headers':'authorization,apikey,x-client-info,content-type,accept,accept-profile,content-profile,prefer,range,range-unit,x-supabase-api-version,x-retry-count','access-control-allow-methods':'GET,HEAD,POST,OPTIONS','access-control-expose-headers':'content-range,content-profile'};
-async function setup(page){
+async function setup(page,{catalog=[product]}={}){
  const mutations=[],errors=[],aiRequests=[];
  page.on('pageerror',e=>errors.push(e.message));
  await page.addInitScript(({session})=>localStorage.setItem('sb-juhcypzoacauzmtzqnwd-auth-token',JSON.stringify(session)),{session:{access_token:token(),refresh_token:'synthetic-refresh',token_type:'bearer',expires_in:3600,expires_at:Math.floor(Date.now()/1000)+3600,user}});
@@ -45,6 +45,7 @@ async function setup(page){
   }
   if(url.pathname.startsWith('/rest/v1/rpc/')){
    const name=url.pathname.split('/').at(-1);
+   if(name==='get_products')return respond(catalog);
    if(Object.hasOwn(rpc,name))return respond(rpc[name]);
    if(/^(?:get_|my_|list_|current_|owner_|purchase_alert|terminal_|counter_|pos_|vision_|shop_|payroll_month|payroll_employee)/.test(name)&&!/(?:record|insert|delete|update|save|add|set_|apply|open_shift|close_shift|confirm|approve|complete|send|sync)/.test(name))return respond([]);
    mutations.push('RPC '+name);return respond({message:'Blocked in synthetic browser test'},403);
@@ -52,8 +53,8 @@ async function setup(page){
   if(method==='GET'&&url.pathname.startsWith('/rest/v1/')){
    const name=url.pathname.split('/').at(-1);
    if(name==='expense_categories')return respond([{id:'10000000-0000-4000-8000-000000000009',name:'Rent',active:true}]);
-   if(name==='inventory')return respond([{product_id:pid,quantity:12,reserved_quantity:0}]);
-   if(name==='products')return respond([product]);
+   if(name==='inventory')return respond(catalog.map(p=>({product_id:p.id,quantity:12,reserved_quantity:0})));
+   if(name==='products')return respond(catalog);
    if(name==='shops')return respond([{id:shop,name:'Synthetic test shop',active:true}]);
    return respond([]);
   }
@@ -249,9 +250,14 @@ test('synthetic browser: silent live billing retains microphone and accepts corr
  expect(await page.evaluate(()=>window.__liveRecognizers.filter(r=>r.started).length)).toBe(1);
  expect(await page.evaluate(()=>window.__liveRecognizers.length)).toBe(1);
  await page.evaluate(()=>window.__liveRecognizers.at(-1).emit('no 4 bottles',false));
+ const preview=page.getByLabel('Provisional billing preview',{exact:true});
+ await expect(preview).toContainText('4 × Synthetic Bottle A');
+ await expect(draft).toContainText('3 × Synthetic Bottle A');
  await expect(draft.getByRole('button',{name:'Add to cart',exact:true})).toBeDisabled();
  await page.evaluate(()=>window.__liveRecognizers.at(-1).emit('no 4 bottles'));
  await expect(draft).toContainText('4 × Synthetic Bottle A');
+ await expect(preview).toHaveCount(0);
+ await expect(page.getByLabel('Local voice timing',{exact:true})).toContainText('Local event processing:');
  await page.evaluate(()=>window.__liveRecognizers.at(-1).emit('नहीं तीन बोतल कर दो'));
  await expect(draft).toContainText('3 × Synthetic Bottle A');
  await page.evaluate(()=>window.__liveRecognizers.at(-1).emit('नको ४ बाटल्या करा'));
@@ -295,6 +301,52 @@ test('synthetic browser: wake word opens billing and corrections use zero AI req
  await expect(draft).toContainText('2 × Synthetic Bottle A');
  await page.evaluate(()=>window.__wakeRecognizer.emit('no, make it three'));
  await expect(draft).toContainText('3 × Synthetic Bottle A');
+ expect(aiRequests).toHaveLength(0);expect(errors).toEqual([]);
+ expect(mutations.filter(x=>/complete_sale|adjust_stock|record_expense/i.test(x))).toEqual([]);
+});
+test('synthetic browser: shortened catalogue names and explicit duplicate-pack selection reach the cart',async({page})=>{
+ await page.addInitScript(()=>{
+   class RecognitionFixture{
+     constructor(){this.processLocally=false;this.results=[];window.__catalogueRecognizer=this;}
+     static async available(){return 'available';}
+     start(){this.onstart?.();}
+     abort(){this.onend?.();}
+     emit(text){const index=this.results.length,item=[{transcript:text}];item.isFinal=true;this.results.push(item);this.onresult?.({resultIndex:index,results:this.results});}
+   }
+   Object.defineProperty(window,'SpeechRecognition',{configurable:true,value:RecognitionFixture});
+ });
+ const classic={...product,product_name:'Tuborg Classic Premium Scotch beer CAN',size_ml:500,selling_price:200,mrp:200,sku:'CLASSIC-CAN',barcode:'8906018945192'};
+ const strong={...product,id:'10000000-0000-4000-8000-000000000031',product_name:'Tuborg Strong Premium Can',size_ml:500,selling_price:175,mrp:175,sku:'STRONG-CAN',barcode:'8906018940104'};
+ const small={...product,id:'10000000-0000-4000-8000-000000000032',product_name:'KF Ultra Max Strong Beer',size_ml:330,selling_price:195,mrp:195,sku:'KF-330',barcode:'8905002030012'};
+ const large={...small,id:'10000000-0000-4000-8000-000000000033',size_ml:650,selling_price:275,mrp:275,sku:'KF-650',barcode:'8905002030005'};
+ const {mutations,errors,aiRequests}=await setup(page,{catalog:[classic,strong,small,large]});
+ const draft=page.getByLabel('Live billing draft',{exact:true});
+ await page.getByRole('button',{name:'Speak',exact:true}).click();
+ await expect(page.getByText('Listening · live corrections enabled',{exact:true})).toBeVisible();
+ await page.evaluate(()=>window.__catalogueRecognizer.emit('bill for two Tuborg Classic cans'));
+ await expect(draft).toContainText('2 × Tuborg Classic Premium Scotch beer CAN');
+ await page.evaluate(()=>window.__catalogueRecognizer.emit('no three cans'));
+ await expect(draft).toContainText('3 × Tuborg Classic Premium Scotch beer CAN');
+ await expect(draft.getByRole('button',{name:'Add to cart',exact:true})).toBeEnabled();
+ await page.evaluate(()=>window.__catalogueRecognizer.emit('bill for 2 Tuborg'));
+ await expect(draft.getByRole('button',{name:'Add to cart',exact:true})).toBeDisabled();
+ await draft.getByRole('checkbox',{name:'Remember short name for row 1'}).check();
+ await draft.getByLabel('Choose catalogue product for row 1',{exact:true}).selectOption(classic.product_name);
+ await page.evaluate(()=>window.__catalogueRecognizer.emit('bill for two Tuborg'));
+ await expect(draft).toContainText('2 × Tuborg Classic Premium Scotch beer CAN');
+ await page.evaluate(()=>window.__catalogueRecognizer.emit('no three cans'));
+ await expect(draft).toContainText('3 × Tuborg Classic Premium Scotch beer CAN');
+ await page.evaluate(()=>window.__catalogueRecognizer.emit('bill for 2 Tuborg cans'));
+ await expect(draft.getByRole('button',{name:'Add to cart',exact:true})).toBeDisabled();
+ const picker=draft.getByLabel('Choose catalogue product for row 1',{exact:true});
+ await expect(picker.locator('option')).toHaveCount(3);
+ await page.evaluate(()=>window.__catalogueRecognizer.emit('bill for 2 Kingfisher Ultra Max Strong Beer'));
+ await expect(picker.locator('option')).toHaveCount(3);
+ await picker.selectOption(small.barcode);
+ await expect(draft).toContainText('330 ml');
+ await expect(draft.getByRole('button',{name:'Add to cart',exact:true})).toBeEnabled();
+ await draft.getByRole('button',{name:'Add to cart',exact:true}).click();
+ await expect(page.getByRole('log')).toContainText(/Added to cart|Draft added to the existing cart/);
  expect(aiRequests).toHaveLength(0);expect(errors).toEqual([]);
  expect(mutations.filter(x=>/complete_sale|adjust_stock|record_expense/i.test(x))).toEqual([]);
 });
@@ -558,6 +610,7 @@ test('synthetic browser: edit expense form and submit as local input without rec
  await send(page,"let's add an expense");
  const form=page.locator('form.panel').filter({has:page.getByRole('heading',{name:'Record Expense',exact:true})});
  await expect(form).toBeVisible();
+ await expect(form.getByLabel('Category',{exact:true}).locator('option',{hasText:'Rent'})).toHaveCount(1,{timeout:15000});
  await form.getByLabel('Category',{exact:true}).selectOption({label:'Rent'});
  await form.getByLabel('Amount',{exact:true}).fill('1250.50');
  await form.getByLabel('Description',{exact:true}).fill('Synthetic rent');

@@ -1,6 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {emptyLiveBill,reviseLiveBill,resolveLiveBill,chooseLiveBillProduct,isLiveBillInstruction,renewLiveVoiceDeadline,pendingVoiceCorrection} from '../src/lib/sakshLiveBill.mjs';
+import {emptyLiveBill,reviseLiveBill,resolveLiveBill,chooseLiveBillProduct,isLiveBillInstruction,renewLiveVoiceDeadline,pendingVoiceCorrection,previewLiveBill} from '../src/lib/sakshLiveBill.mjs';
+import {billingAliasKey,readBillingAliases,setBillingAlias,prepareBillCatalogue,matchBillProducts} from '../src/lib/sakshBillDraft.mjs';
+test('explicit aliases cannot shadow exact catalogue products or barcodes and are scoped to user and shop',()=>{
+ const p={id:'1',active:true,name:'Tuborg Classic CAN',barcode:'123',sizeMl:500},q={id:'2',active:true,name:'Tuborg Strong CAN',barcode:'456',sizeMl:500};
+ assert.deepEqual(setBillingAlias([], 'Tuborg',p,[p,q]),[{name:'tuborg',productId:'1'}]);
+ for(const name of ['Tuborg Strong CAN','456','can','checkout'])assert.equal(setBillingAlias([],name,p,[p,q]),null);
+ assert.notEqual(billingAliasKey('u','s1'),billingAliasKey('u','s2'));
+ const m=new Map([[billingAliasKey('u','s1'),JSON.stringify([{name:'tuborg',productId:'1'}])]]);const store={getItem:key=>m.get(key)};
+ assert.equal(readBillingAliases(store,billingAliasKey('u','s1')).length,1);assert.deepEqual(readBillingAliases(store,billingAliasKey('u','s2')),[]);
+});
 const bill=()=>reviseLiveBill(emptyLiveBill(),'bill for 2 Tuborg cans');
 const catalog=[{active:true,name:'Tuborg Can'},{active:true,name:'Budweiser'},{active:true,name:'Kingfisher'}];
 test('correction overwrites quantity, not adds; same utterance also works',()=>{
@@ -114,4 +123,45 @@ test('real catalogue shorthand resolves only a unique variant; duplicate names u
  assert.equal(resolveLiveBill(c,products,c.revision).ok,false);
  const selected=chooseLiveBillProduct(c,0,products[4].barcode,products,c.revision);
  assert.deepEqual(resolveLiveBill(selected,products,selected.revision),{ok:true,rows:[{query:products[4].barcode,quantity:2}]});
+});
+
+test('short names are explicit account-local aliases, with unique brand fallback and correction context',()=>{
+ const products=[
+ {id:'classic',active:true,name:'Tuborg Classic Premium Scotch beer CAN',barcode:'8906018945192',sizeMl:500,price:200},
+ {id:'strong',active:true,name:'Tuborg Strong Premium Can',barcode:'8906018940104',sizeMl:500,price:175},
+ {id:'corona',active:true,name:'Corona Extra Premium Beer',barcode:'9999',sizeMl:330,price:215}
+ ];
+ const a=reviseLiveBill(emptyLiveBill(),'bill for two Tuborg');
+ assert.equal(resolveLiveBill(a,products,a.revision).ok,false);
+ const aliases=[{name:'tuborg',productId:'classic'}];
+ assert.deepEqual(resolveLiveBill(a,products,a.revision,aliases),{ok:true,rows:[{query:products[0].name,quantity:2}]});
+ const corrected=reviseLiveBill(a,'no three cans',products,aliases);
+ assert.deepEqual(resolveLiveBill(corrected,products,corrected.revision,aliases),{ok:true,rows:[{query:products[0].name,quantity:3}]});
+ const specific=reviseLiveBill(emptyLiveBill(),'bill for 2 Tuborg Strong can');
+ assert.equal(resolveLiveBill(specific,products,specific.revision,aliases).rows[0].query,products[1].name);
+ assert.equal(resolveLiveBill(a,products.map(p=>p.id==='classic'?{...p,active:false}:p),a.revision,aliases).ok,false);
+ const unique=reviseLiveBill(emptyLiveBill(),'bill for 2 Corona');
+ assert.equal(resolveLiveBill(unique,products,unique.revision).rows[0].query,products[2].name);
+});
+
+test('partial speech previews are immutable, never resolve a transaction, and revise only the latest quantity',()=>{
+ const p={id:'p',active:true,name:'Tuborg Classic Premium Scotch beer CAN',barcode:'123',sizeMl:500},q={id:'q',active:true,name:'Tuborg Strong Premium CAN',barcode:'456',sizeMl:500};
+ const products=[p,q],aliases=[{name:'tuborg',productId:'p'}];
+ const original=reviseLiveBill(emptyLiveBill(),'bill for 2 Tuborg');
+ const before=JSON.stringify(original);
+ assert.equal(previewLiveBill(original,'no three',products,aliases).rows[0].quantity,3);
+ assert.equal(previewLiveBill(original,'no four cans',products,aliases).rows[0].quantity,4);
+ assert.equal(JSON.stringify(original),before);
+ assert.equal(previewLiveBill(original,'confirm payment',products,aliases),null);
+ assert.equal(previewLiveBill(original,'no',products,aliases),null);
+ assert.equal(previewLiveBill(original,'bill for 2 Tuborg cans',products,aliases).rows[0].ambiguous,true);
+});
+
+test('catalogue index is reused for the same snapshot and rebuilt for updated prices or active state',()=>{
+ const p={id:'a',active:true,name:'Tuborg Classic CAN',barcode:'123',sizeMl:500,price:200};
+ const list=[p];assert.equal(prepareBillCatalogue(list),prepareBillCatalogue(list));
+ assert.equal(matchBillProducts('Tuborg',list)[0],p);
+ const updated=[{...p,price:210}];assert.notEqual(prepareBillCatalogue(list),prepareBillCatalogue(updated));
+ assert.equal(matchBillProducts('Tuborg',updated)[0].price,210);
+ assert.equal(matchBillProducts('Tuborg',[{...p,active:false}]).length,0);
 });
