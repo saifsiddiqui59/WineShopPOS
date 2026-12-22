@@ -57,21 +57,22 @@ function readLine(text){
  if(!Number.isInteger(n)||n<1||n>100||!query||query.length>120||/[;\n]/u.test(query)||/\b(?:payment|confirm|checkout|send|delete|refund|finish|complete)\b/iu.test(query))return null;
  return {quantity:n,query};
 }
-function target(rows,query){
+function target(rows,query,products=[],aliases=[]){
  const q=normalized(query);
  if(!q)return rows.length===1?0:-1;
- if(/^(?:can|bottle|piece|pack)$/iu.test(q)){const matches=rows.map((r,i)=>normalized(r.query).split(" ").includes(q)?i:-1).filter(i=>i>=0);return matches.length===1?matches[0]:-1;}
+ if(/^(?:can|bottle|piece|pack)$/iu.test(q)){const matches=rows.map((r,i)=>{const items=matchingLiveProducts(r.query,products,aliases);const named=items.length===1?normalized(items[0].name).split(" "):[];return normalized(r.query).split(" ").includes(q)||named.includes(q)||(q==="bottle"&&items.length===1&&items[0].sizeMl>1&&!named.includes("can"))?i:-1;}).filter(i=>i>=0);return matches.length===1?matches[0]:-1;}
  if(unitOnly(q))return rows.length===1?0:-1;
- const matches=rows.map((r,i)=>normalized(r.query)===q?i:-1).filter(i=>i>=0);
+ const wanted=matchingLiveProducts(query,products,aliases);
+ const matches=rows.map((r,i)=>{if(normalized(r.query)===q)return i;const found=matchingLiveProducts(r.query,products,aliases);return wanted.length===1&&found.length===1&&wanted[0].id===found[0].id?i:-1;}).filter(i=>i>=0);
  return matches.length===1?matches[0]:-1;
 }
-function mergeAdd(rows,line){
+function mergeAdd(rows,line,products,aliases){
  const next=rows.map(r=>({...r}));
- const i=target(next,line.query);
+ const i=target(next,line.query,products,aliases);
  if(i>=0)next[i].quantity+=line.quantity;else next.push(line);
  return next;
 }
-export function reviseLiveBill(previous,raw){
+export function reviseLiveBill(previous,raw,products=[],aliases=[]){
  const state=previous||emptyLiveBill(),text=normalizeLiveInstruction(raw);
  if(!text||text.length>500)return fail(state,"Speech was incomplete or too long. Repeat the instruction.");
  if(cancel.test(text))return result(state,[],"Draft cancelled. No cart changes.");
@@ -81,14 +82,14 @@ export function reviseLiveBill(previous,raw){
    const lines=parts.shift().split(/\s*(?:;|\band\b|\s+और\s+|\s+आणि\s+)\s*/iu).map(readLine);
    if(!lines.length||lines.some(x=>!x))return fail(state,"Say bill for a quantity and exact product name.");
    let next=result(state,lines,"Draft prepared. Keep speaking to correct it.");
-   for(const correction of parts){if(next.status!=="ready")break;next=reviseLiveBill(next,correction);}
+   for(const correction of parts){if(next.status!=="ready")break;next=reviseLiveBill(next,correction,products,aliases);}
    return next;
  }
  if(!state.rows.length)return fail(state,"Start with: bill for 2 Tuborg cans.");
  const rows=state.rows.map(r=>({...r}));
  const set=text.match(new RegExp("^(?:no[, ]*(?:make it\\s+)?|actually[, ]*(?:make it\\s+)?|make it\\s+|change it to\\s+|set it to\\s+)("+NUM+")(?:\\s+(.+))?$","iu"));
  if(set){
-   const n=quantity(set[1]),i=target(rows,set[2]||"");
+   const n=quantity(set[1]),i=target(rows,set[2]||"",products,aliases);
    if(i<0||!Number.isInteger(n)||n<0||n>100)return fail(state,"Which product should I change? Say the exact product name and quantity.");
    if(n===0)rows.splice(i,1);else rows[i].quantity=n;
    return result(state,rows,"Quantity corrected.");
@@ -99,9 +100,9 @@ export function reviseLiveBill(previous,raw){
    if(!Number.isInteger(n)||n<1||n>100)return fail(state,"Use a quantity from 1 to 100.");
    if(/^add\b/iu.test(text)&&tail&&!unitOnly(tail)){
      const line=readLine(more[1]+" "+tail);
-     return line?result(state,mergeAdd(rows,line),"Product added to draft."):fail(state,"Check the product name.");
+     return line?result(state,mergeAdd(rows,line,products,aliases),"Product added to draft."):fail(state,"Check the product name.");
    }
-   const i=target(rows,tail);
+   const i=target(rows,tail,products,aliases);
    if(i<0)return fail(state,"Which product should I change? Say its exact name.");
    const next=rows[i].quantity+(/^add\b/iu.test(text)?n:-n);
    if(next<0)return fail(state,"Cannot remove more than the draft quantity.");
@@ -115,11 +116,11 @@ export function reviseLiveBill(previous,raw){
  return fail(state,"Not a recognized draft instruction. Repeat the correction or start a new draft.");
 }
 // Only a unique active catalogue match may be transferred to the existing review flow.
-export function resolveLiveBill(state,products,expectedRevision){
+export function resolveLiveBill(state,products,expectedRevision,aliases=[]){
  if(state?.revision!==expectedRevision||state.status!=="ready"||!state.rows.length)return {ok:false,error:"Draft changed or needs clarification. Review the latest version."};
  const rows=[];
  for(const row of state.rows){
-   const matches=matchingLiveProducts(row.query,products);
+   const matches=matchingLiveProducts(row.query,products,aliases);
    if(matches.length!==1)return {ok:false,error:"Choose a unique exact catalogue product: "+row.query};
    const key=catalogueBillKey(matches[0],products);
    if(!key)return {ok:false,error:"Catalogue item needs a unique barcode or SKU: "+row.query};
@@ -130,8 +131,8 @@ export function resolveLiveBill(state,products,expectedRevision){
 }
 
 
-export function matchingLiveProducts(query,products){
- return matchBillProducts(normalized(query),products);
+export function matchingLiveProducts(query,products,aliases=[]){
+ return matchBillProducts(normalized(query),products,aliases);
 }
 export function chooseLiveBillProduct(state,index,name,products,expectedRevision){
  if(state?.revision!==expectedRevision||state.status!=="ready"||!Number.isInteger(index)||index<0||index>=state.rows.length)return null;
@@ -155,7 +156,7 @@ export function renewLiveVoiceDeadline(session,now){
 
 // Only explicit correction markers supersede an in-flight request. A new ordinary
 // utterance is not consent to cancel, and an unrecognized replacement is reviewed.
-export function pendingVoiceCorrection(raw,draftSource=null){
+export function pendingVoiceCorrection(raw,draftSource=null,products=[],aliases=[]){
  const text=clean(raw);
  if(!text||text.length>500)return null;
  const normalizedText=normalizeLiveInstruction(text);
@@ -165,9 +166,9 @@ export function pendingVoiceCorrection(raw,draftSource=null){
  const replacement=marker[1].trim();
  if(draftSource){
    const initialText=normalizeLiveInstruction(draftSource);
-   const base=reviseLiveBill(emptyLiveBill(),initial.test(initialText)?initialText:"bill for "+initialText);
+   const base=reviseLiveBill(emptyLiveBill(),initial.test(initialText)?initialText:"bill for "+initialText,products,aliases);
    if(base.status==="ready"&&isLiveBillInstruction(normalizedText,true)){
-     const revised=reviseLiveBill(base,normalizedText);
+     const revised=reviseLiveBill(base,normalizedText,products,aliases);
      if(revised.status==="ready"||revised.status==="empty")return {kind:"bill",state:revised};
    }
    // Preserve the original request and correction for the user's explicit review.

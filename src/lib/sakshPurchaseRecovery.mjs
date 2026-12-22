@@ -5,10 +5,36 @@ import {newProductWorkspace} from "./sakshProductWorkspace.mjs";
 import {newCountWorkspace} from "./sakshCountWorkspace.mjs";
 import {newExtraSheet} from "./sakshExtraSheets.mjs";
 const TTL=7*86400000;
-const localFields={productSheet:["barcode","productName","brand","categoryId","subcategory","sizeMl","alcoholPercentage","purchasePrice","mrp","sellingPrice","minimumStock","unitsPerCase"],countSheet:["productId","name","quantity"],payrollSheet:["operation","employee","date","month","amount","method"],orderSheet:["productId","name","quantity","price"]};
-const kinds={productSheet:"productMaster",countSheet:"physicalCount",payrollSheet:"payroll",orderSheet:"purchaseOrder"};
+const localFields={billingRecovery:["query","quantity"],expenseSheet:["categoryId","date","amount","description","method","reference"],productSheet:["barcode","productName","brand","categoryId","subcategory","sizeMl","alcoholPercentage","purchasePrice","mrp","sellingPrice","minimumStock","unitsPerCase"],countSheet:["productId","name","quantity"],payrollSheet:["operation","employee","date","month","amount","method"],orderSheet:["productId","name","quantity","price"]};
+const kinds={billingRecovery:"billing",expenseSheet:"expense",productSheet:"productMaster",countSheet:"physicalCount",payrollSheet:"payroll",orderSheet:"purchaseOrder"};
+// A small session-scoped retirement list prevents a stale encrypted save from
+// resurrecting a draft after a user explicitly hands it to a transaction screen.
+export function retiredDraftIds(storage,scope,now=Date.now()){
+ if(!scope)return new Set();
+ const raw=storage.getItem(scope+":retired");
+ if(!raw)return new Set();
+ const entries=JSON.parse(raw);
+ if(!Array.isArray(entries)||entries.length>5000)throw Error("Invalid retired draft list");
+ return new Set(entries.filter(x=>validContextId(x?.id)&&Number.isFinite(x.at)&&x.at<=now&&now-x.at<=TTL).map(x=>x.id));
+}
+export function retireDraft(storage,scope,id,now=Date.now()){
+ if(!scope)return true;
+ if(!validContextId(id))return false;
+ try{const ids=retiredDraftIds(storage,scope,now);ids.add(id);if(ids.size>5000)return false;
+ storage.setItem(scope+":retired",JSON.stringify([...ids].map(id=>({id,at:now}))));
+ return true;}catch{return false;}
+}
 function localSheet(view,d){
  if(!Object.hasOwn(localFields,view)||d?.kind!==kinds[view]||d.status!=="editing"||!validContextId(d.id)||!Array.isArray(d.rows)||!d.rows.length||d.rows.length>MAX_ROWS)return null;
+ if(view==="billingRecovery"){
+  if(d.rows.length>20||!d.rows.every(r=>typeof r.query==="string"&&r.query.trim()&&r.query.length<=120&&!/[;\r\n]/.test(r.query)&&Number.isSafeInteger(r.quantity)&&r.quantity>=1&&r.quantity<=100)||d.rows.reduce((n,r)=>n+r.quantity,0)>200)return null;
+  return {kind:"billing",id:d.id,status:"editing",revision:Number.isSafeInteger(d.revision)&&d.revision>=0?d.revision:0,rows:d.rows.map(r=>({query:r.query,quantity:r.quantity})),unresolved:true};
+ }
+ if(view==="expenseSheet"){
+  if(d.rows.length!==1)return null;const r=d.rows[0];const row={id:d.id,...Object.fromEntries(localFields.expenseSheet.map(k=>[k,bounded(r?.[k],k==="description"?300:180)]))};
+  if(!row.amount&&!row.description&&!row.categoryId&&!row.reference)return null;
+  return {kind:"expense",id:d.id,status:"editing",revision:Number.isSafeInteger(d.revision)&&d.revision>=0?d.revision:0,rows:[row],unresolved:true};
+ }
  const rows=d.rows.map(r=>({id:r?.id,...Object.fromEntries(localFields[view].map(k=>[k,typeof r?.[k]==="number"?String(r[k]):bounded(r?.[k],180)])),...(view==="productSheet"?{source:"SAKSH",ocrLineIndex:null}:{})}));
  if(rows.some(r=>!validContextId(r.id))||new Set(rows.map(r=>r.id)).size!==rows.length||view==="payrollSheet"&&rows.length!==1)return null;
  if(view==="productSheet"&&!rows.some(r=>r.productName||r.barcode||r.sizeMl)||view==="payrollSheet"&&!rows[0].employee||view==="orderSheet"&&!rows.some(r=>r.productId||r.quantity||r.price)&&!d.header?.supplierId)return null;
@@ -23,7 +49,7 @@ export function localRecoveryEntries(threads){
  });});
 }
 export function restoreLocalEntries(entries){
- if(!Array.isArray(entries)||entries.length>48)return [];
+ if(!Array.isArray(entries)||entries.length>72)return [];
  const seen=new Set(),out=[];
  for(const e of entries){const sheet=localSheet(e.view,e.sheet),key=e.threadId+":"+e.view;if(!sheet||!validContextId(e.threadId)||seen.has(key))continue;seen.add(key);out.push({threadId:e.threadId,title:bounded(e.title,80),view:e.view,sheet});}
  return out;

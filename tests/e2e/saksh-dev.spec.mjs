@@ -1,5 +1,6 @@
 import {test,expect} from '@playwright/test';
-test.use({trace:'off',video:'off',screenshot:'off'});
+// Synthetic HTTP mocks must not be bypassed by the application service worker.
+test.use({trace:'off',video:'off',screenshot:'off',serviceWorkers:'block'});
 const WEB='https://wspv5qa3a5e8018.z29.web.core.windows.net';
 const DB='https://juhcypzoacauzmtzqnwd.supabase.co';
 const uid='10000000-0000-4000-8000-000000000001',shop='10000000-0000-4000-8000-000000000002',pid='10000000-0000-4000-8000-000000000003';
@@ -322,6 +323,14 @@ test('synthetic browser: shortened catalogue names and explicit duplicate-pack s
  await page.evaluate(()=>window.__catalogueRecognizer.emit('no three cans'));
  await expect(draft).toContainText('3 × Tuborg Classic Premium Scotch beer CAN');
  await expect(draft.getByRole('button',{name:'Add to cart',exact:true})).toBeEnabled();
+ await page.evaluate(()=>window.__catalogueRecognizer.emit('bill for 2 Tuborg'));
+ await expect(draft.getByRole('button',{name:'Add to cart',exact:true})).toBeDisabled();
+ await draft.getByRole('checkbox',{name:'Remember short name for row 1'}).check();
+ await draft.getByLabel('Choose catalogue product for row 1',{exact:true}).selectOption(classic.product_name);
+ await page.evaluate(()=>window.__catalogueRecognizer.emit('bill for two Tuborg'));
+ await expect(draft).toContainText('2 × Tuborg Classic Premium Scotch beer CAN');
+ await page.evaluate(()=>window.__catalogueRecognizer.emit('no three cans'));
+ await expect(draft).toContainText('3 × Tuborg Classic Premium Scotch beer CAN');
  await page.evaluate(()=>window.__catalogueRecognizer.emit('bill for 2 Tuborg cans'));
  await expect(draft.getByRole('button',{name:'Add to cart',exact:true})).toBeDisabled();
  const picker=draft.getByLabel('Choose catalogue product for row 1',{exact:true});

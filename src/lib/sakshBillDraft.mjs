@@ -6,7 +6,7 @@ const catalogueTokens=value=>String(value||"").normalize("NFKC").toLowerCase()
  .replace(/\b(?:cartsberg)\b/gu,"carlsberg")
  .replace(/[^\p{L}\p{M}\p{N}]+/gu," ").trim().split(/\s+/u).filter(Boolean);
 const normalizedCatalogue=value=>catalogueTokens(value).join(" ");
-export function matchBillProducts(query,products){
+export function matchBillProducts(query,products,aliases=[]){
  const q=normalizedCatalogue(query),raw=String(query||"").trim().toLowerCase();
  const active=products.filter(p=>p.active&&p.name);
  if(!q)return [];
@@ -14,16 +14,35 @@ export function matchBillProducts(query,products){
  if(identifiers.length)return identifiers;
  const exact=active.filter(p=>normalizedCatalogue(p.name)===q);
  if(exact.length)return exact;
+ const nickname=aliases.find(a=>a.name===q);
+ if(nickname)return active.filter(p=>p.id===nickname.productId);
  // A spoken shorthand must match every meaningful token; no editing distance.
  // Explicit quantities, variant words and sizes are never discarded.
  const tokens=catalogueTokens(query);
- if(tokens.length<2)return [];
+ if(!tokens.length||(tokens.length===1&&/^(?:can|bottle|beer|wine|pack|piece|ml|\d+)$/u.test(tokens[0])))return [];
  return active.filter(p=>{
    const name=catalogueTokens(p.name),details=new Set([...name,...catalogueTokens(p.brand),...catalogueTokens(p.sizeMl?String(p.sizeMl)+" ml":"")]);
    if(tokens.includes("bottle")&&!name.includes("bottle")&&name.includes("can"))return false;
    if(tokens.includes("bottle")&&!name.includes("bottle")&&Number(p.sizeMl)>1&&!name.includes("can"))details.add("bottle");
    return tokens.every(token=>details.has(token));
  });
+}
+export function billingAliasKey(userId,shopId){
+ return userId&&shopId?"saksh-billing-aliases:v1:"+encodeURIComponent(userId)+":"+encodeURIComponent(shopId):null;
+}
+export function readBillingAliases(storage,key){
+ if(!key)return [];
+ try{const data=JSON.parse(storage.getItem(key)||"[]");return Array.isArray(data)?data.filter(a=>a&&typeof a.name==="string"&&a.name.length<=80&&a.name===normalizedCatalogue(a.name)&&typeof a.productId==="string"&&a.productId.length<=100).slice(0,200):[];}catch{return [];}
+}
+export function setBillingAlias(aliases,raw,product,products){
+ const name=normalizedCatalogue(raw);
+ if(!name||name.length>80||!/\p{L}/u.test(name)||/^(?:can|bottle|beer|wine|pack|piece|ml|more|it|them|cash|upi|card|cancel|bill|billing|stop|checkout|payment)$/u.test(name))return null;
+ if(!product?.active||!product.id||!products.some(p=>p.id===product.id&&p.active))return null;
+ // Never override a genuine catalogue name or identifier, even on later catalogue changes.
+ if(products.some(p=>p.active&&(normalizedCatalogue(p.name)===name||[p.barcode,p.sku].some(x=>x&&normalizedCatalogue(x)===name))))return null;
+ const next=aliases.filter(a=>a.name!==name);
+ if(next.length>=200)return null;
+ return [...next,{name,productId:product.id}];
 }
 export function catalogueBillKey(product,products){
  if(!product?.active)return null;
