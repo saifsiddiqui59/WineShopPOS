@@ -1,0 +1,46 @@
+import {useEffect,useRef,useState} from "react";
+import * as THREE from "three";
+import {GLTFLoader} from "three/addons/loaders/GLTFLoader.js";
+import {createFashionPose} from "../lib/sakshFashionPose.mjs";
+
+function dispose(root){const all=new Set();root?.traverse(o=>{if(o.geometry)all.add(o.geometry);if(o.skeleton)all.add(o.skeleton);for(const m of (Array.isArray(o.material)?o.material:[o.material]))if(m){all.add(m);Object.values(m).forEach(v=>{if(v?.isTexture)all.add(v)});}});for(const a of all)a.dispose?.();}
+function validate(buffer){
+  if(buffer.byteLength<20)throw Error("Invalid GLB");
+  const v=new DataView(buffer),n=v.getUint32(12,true);
+  if(v.getUint32(0,true)!==0x46546c67||v.getUint32(4,true)!==2||v.getUint32(8,true)!==buffer.byteLength||v.getUint32(16,true)!==0x4e4f534a||n>buffer.byteLength-20)throw Error("Invalid GLB");
+  const j=JSON.parse(new TextDecoder().decode(new Uint8Array(buffer,20,n)));
+  if([...(j.buffers||[]),...(j.images||[])].some(x=>x.uri&&!x.uri.startsWith("data:")))throw Error("Use self-contained GLB");
+  if(j.extensionsRequired?.includes("KHR_draco_mesh_compression"))throw Error("Use the exported uncompressed concierge GLB");
+}
+export default function SakshConciergePreview({file}){
+  const host=useRef(null);const [status,setStatus]=useState("Loading");
+  useEffect(()=>{
+    let dead=false,renderer,root,mixer,observer,raf=0,visible=!document.hidden,action,scene,camera,finished,idx=0,steps=[],last=0,dirty=true,transition=null;
+    const media=window.matchMedia("(prefers-reduced-motion: reduce)");
+    const mount=host.current;if(!mount)return;
+    const cancel=()=>{if(raf)cancelAnimationFrame(raf);raf=0;};
+    function draw(){if(renderer&&root&&visible)renderer.render(scene,camera);}
+    function tick(now){raf=0;if(dead||!visible||media.matches||!action)return;const dt=last?Math.min(.08,(now-last)/1000):0;if(!last||now-last>=32){last=now;mixer.update(dt);if(transition){transition.left-=dt;if(transition.left<=0){transition.old.stop();transition=null;}}draw();}if(action)raf=requestAnimationFrame(tick);}
+    function start(){if(!dead&&visible&&!media.matches&&action&&!raf){last=0;raf=requestAnimationFrame(tick);}}
+    function choose(i){if(dead)return;if(i>=steps.length){action=null;cancel();setStatus("Ready");return;}idx=i;const old=action;action=mixer.clipAction(steps[i]);action.reset().setEffectiveWeight(1).setEffectiveTimeScale(1).setLoop(THREE.LoopOnce,1);action.clampWhenFinished=true;action.play();if(old&&old!==action){if(transition)transition.old.stop();old.fadeOut(.2);action.fadeIn(.2);transition={old,left:.2};}setStatus(["Entrance","Fashion pose","Full turn","Welcome","Ready"][i]||"Ready");start();}
+    function visibility(){visible=!document.hidden;if(!visible)cancel();else{draw();start();}}
+    function motion(){if(media.matches){cancel();mixer?.stopAllAction();action=null;transition=null;if(mixer&&steps.length){const a=mixer.clipAction(steps.at(-1));a.play();a.paused=true;mixer.update(0);}draw();setStatus("Ready · reduced motion");}else if(root){mixer.stopAllAction();action=null;transition=null;choose(0);}}
+    document.addEventListener("visibilitychange",visibility);media.addEventListener("change",motion);
+    (async()=>{try{
+      if(!file||!file.name.toLowerCase().endsWith(".glb")||file.size>30*1024*1024)throw Error("Choose the exported GLB under 30 MiB");
+      const data=await file.arrayBuffer();if(dead)return;validate(data);
+      const manager=new THREE.LoadingManager();manager.setURLModifier(url=>{if(url.startsWith("blob:")||url.startsWith("data:"))return url;throw Error("External model resource blocked");});
+      const gltf=await new GLTFLoader(manager).parseAsync(data,"");if(dead){dispose(gltf.scene);return;}root=gltf.scene;
+      const clip=rx=>gltf.animations.find(a=>rx.test(a.name));const idle=clip(/^idle$/i),walk=clip(/model.walk|catwalk/i),turn=clip(/full.turn|360/i),wave=clip(/wave/i);
+      if(!idle||!walk||!turn||!wave)throw Error("Expected concierge idle, walk, turn and wave clips");
+      const pose=createFashionPose(root,idle).clip;steps=[walk,pose,turn,wave,idle];
+      renderer=new THREE.WebGLRenderer({alpha:true,antialias:true});renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.25));renderer.setClearColor(0,0);mount.appendChild(renderer.domElement);
+      scene=new THREE.Scene();scene.add(root);scene.add(new THREE.HemisphereLight(0xffeee2,0x684757,2.4));const key=new THREE.DirectionalLight(0xffe2b5,2);key.position.set(3,5,4);scene.add(key);
+      camera=new THREE.PerspectiveCamera(35,1,.01,100);const box=new THREE.Box3().setFromObject(root),center=box.getCenter(new THREE.Vector3()),size=box.getSize(new THREE.Vector3());
+      const resize=()=>{if(dead)return;const w=Math.max(1,mount.clientWidth),h=Math.max(1,mount.clientHeight);renderer.setSize(w,h,false);camera.aspect=w/h;const distance=Math.max(.5,Math.max(size.y,size.x,size.z)*.5/Math.tan(THREE.MathUtils.degToRad(17.5))*1.25/Math.min(1,w/h));camera.position.set(center.x,center.y+distance*.06,center.z+distance);camera.lookAt(center);camera.updateProjectionMatrix();draw();};observer=new ResizeObserver(resize);observer.observe(mount);
+      mixer=new THREE.AnimationMixer(root);finished=e=>{if(e.action===action){const expected=action;queueMicrotask(()=>{if(!dead&&action===expected)choose(idx+1);});}};mixer.addEventListener("finished",finished);resize();if(media.matches)motion();else choose(0);
+    }catch(e){if(!dead){cancel();setStatus("Preview unavailable");console.warn("SAKSH concierge preview:",e.message);}}})();
+    return()=>{dead=true;cancel();document.removeEventListener("visibilitychange",visibility);media.removeEventListener("change",motion);observer?.disconnect();if(finished)mixer?.removeEventListener("finished",finished);mixer?.stopAllAction();if(root)mixer?.uncacheRoot(root);dispose(root);renderer?.dispose();renderer?.domElement.remove();};
+  },[file]);
+  return <div data-testid="saksh-concierge" className="no-print" style={{alignSelf:"center",width:"min(260px,100%)",flex:"0 0 auto",textAlign:"center",color:"var(--sk-text)",pointerEvents:"none"}}><div ref={host} style={{height:"clamp(100px,23vh,220px)",width:"100%",background:"radial-gradient(ellipse,#76546744,transparent 70%)",overflow:"hidden"}}/><small>SAKSH · Wine Concierge · {status}</small></div>;
+}

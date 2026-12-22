@@ -1369,3 +1369,18 @@ test('synthetic browser: purchase draft optional batch fields expand without los
  expect(aiRequests).toHaveLength(0);expect(errors).toEqual([]);
  expect(mutations.filter(x=>/receive_stock|purchase_receive|complete_sale|adjust_stock/i.test(x))).toEqual([]);
 });
+
+
+test('synthetic browser: optional concierge settings and safe invalid local asset fallback',async({page})=>{
+ test.skip(process.env.E2E_CONCIERGE_PREVIEW!=='true','Only the explicitly enabled DEV release exposes this preview.');
+ const {mutations,errors,aiRequests}=await setup(page);
+ await expect(page.getByTestId('saksh-concierge')).toHaveCount(0);
+ await page.getByRole('button',{name:'SAKSH settings',exact:true}).click();
+ await page.getByText('Wine Concierge (experimental)',{exact:true}).click();
+ await page.getByLabel('Local concierge model').setInputFiles({name:'invalid.glb',mimeType:'model/gltf-binary',buffer:Buffer.from('invalid local fixture')});
+ await expect(page.getByTestId('saksh-concierge')).toContainText('Preview unavailable');
+ await page.getByRole('button',{name:'Disable concierge preview',exact:true}).click();
+ await expect(page.getByTestId('saksh-concierge')).toHaveCount(0);
+ await expect(page.getByLabel('Saksh command',{exact:true})).toBeVisible();
+ expect(mutations).toEqual([]);expect(aiRequests).toEqual([]);expect(errors).toEqual([]);
+});

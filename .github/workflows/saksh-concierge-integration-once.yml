@@ -1,0 +1,59 @@
+name: SAKSH concierge integration candidate (one-shot)
+on:
+  push:
+    branches: [feat/saksh-concierge-integration-dev-20261223]
+    paths: ['.github/workflows/saksh-concierge-integration-once.yml']
+permissions:
+  contents: read
+jobs:
+  qualify:
+    if: github.repository == 'saifsiddiqui59/WineShopPOS' && github.ref == 'refs/heads/feat/saksh-concierge-integration-dev-20261223'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      ARA3D_TELEMETRY: '0'
+      DO_NOT_TRACK: '1'
+      CI: 'true'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - name: Build candidate model locally
+        run: npx --yes ara3d@0.31.0 export --params tools/saksh-runway/concierge.json --detail low --formats glb --animations idle,model_walk,turn_360,wave --out "$RUNNER_TEMP/saksh-avatar"
+      - name: Verify exact application build (DEV only, no deployment)
+        env:
+          BRANCH_NAME: dev
+          VITE_SUPABASE_URL: https://juhcypzoacauzmtzqnwd.supabase.co
+          SUPABASE_PROJECT_ID: juhcypzoacauzmtzqnwd
+          VITE_SUPABASE_ANON_KEY: sb_publishable_DhG0QdJY7ffQHa8xJNia-g_0SxrFWgI
+          VITE_SAKSH_ENABLED: 'true'
+          VITE_SAKSH_CONCIERGE_PREVIEW: 'true'
+        run: npm run build
+      - name: Verify local React component, actual model and activity guards
+        run: |
+          set -euo pipefail
+          npx playwright install --with-deps chromium
+          printf 'export default { publicDir: false, server: { host: "127.0.0.1", port: 4179, strictPort: true } };\n' > "$RUNNER_TEMP/saksh-vite.config.mjs"
+          ./node_modules/.bin/vite --config "$RUNNER_TEMP/saksh-vite.config.mjs" > "$RUNNER_TEMP/saksh-vite.log" 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true; cat "$RUNNER_TEMP/saksh-vite.log"' EXIT
+          for i in {1..40}; do
+            if curl -fsS http://127.0.0.1:4179/tools/saksh-runway/integration-harness.html >/dev/null; then break; fi
+            sleep 1
+          done
+          node tools/saksh-runway/integration-test.mjs "$RUNNER_TEMP/saksh-avatar" "$RUNNER_TEMP/saksh-evidence"
+          printf '%s\n' 'Ara 3D Gen MIT: https://github.com/olatunde85/3d-gen/blob/main/LICENSE' 'MakeHuman character assets CC0: https://github.com/olatunde85/3d-gen/blob/main/scripts/ASSETS_LICENSE.txt' 'The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217. Motion data must not be resold directly.' > "$RUNNER_TEMP/saksh-evidence/CREDITS.txt"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: saksh-concierge-local-preview
+          path: |
+            ${{ runner.temp }}/saksh-evidence/SAKSH_Wine_Concierge.glb
+            ${{ runner.temp }}/saksh-evidence/integration-preview.webm
+            ${{ runner.temp }}/saksh-evidence/concierge-ready.png
+            ${{ runner.temp }}/saksh-evidence/CREDITS.txt
+          retention-days: 1
+          if-no-files-found: error

@@ -1,0 +1,18 @@
+{
+  "$schema": "https://ara3dgen.com/schemas/character.v1.json",
+  "kind": "ara-character",
+  "version": 1,
+  "preset": "The Gala Guest",
+  "params": {
+    "name": "SAKSH Wine Concierge",
+    "outfitTint": "#151318",
+    "outfitPattern": "solid",
+    "hairTint": "#211719",
+    "garmentStyles": {
+      "heels": {
+        "pattern": "patent",
+        "color": "#171419"
+      }
+    }
+  }
+}
