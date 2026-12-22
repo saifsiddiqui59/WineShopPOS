@@ -9,6 +9,7 @@ import OwnerCenter from "./OwnerCenter";
 import PurchasePlanner from "./PurchasePlanner";
 import SakshPurchaseWorkspace from "../components/SakshPurchaseWorkspace";
 import SakshWorkspaceSend from "../components/SakshWorkspaceSend";
+import {isExpenseFieldText} from "../lib/sakshExpenseText.mjs";
 import SakshExtraSheet from "../components/SakshExtraSheet";
 import {extraKinds,extraStart,newExtraSheet,extraText,extraIssues,payrollData} from "../lib/sakshExtraSheets.mjs";
 import SakshCountWorkspace from "../components/SakshCountWorkspace";
@@ -249,6 +250,7 @@ function SakshWorkspace({active,onCounterState}){
     if(captureExtra(id,text))return true;
     if(captureCountSheet(id,text))return true;
     if(openExpenseFromText(id,text))return true;
+    if(captureExpenseFields(id,text)){sessionState.until=renewLiveVoiceDeadline(sessionState,Date.now());return true;}
     if(recallWorkspace(id,text)){sessionState.until=renewLiveVoiceDeadline(sessionState,Date.now());return true;}
     if(captureProducts(id,text)){sessionState.until=renewLiveVoiceDeadline(sessionState,Date.now());setVoiceNotice("Product draft updated locally. Continue speaking or edit the sheet.");return true;}
     if(capturePurchase(id,text)){sessionState.productTarget=false;sessionState.until=renewLiveVoiceDeadline(sessionState,Date.now());setVoiceNotice("Purchase draft updated locally. Continue speaking or edit the sheet.");return true;}
@@ -352,6 +354,8 @@ function SakshWorkspace({active,onCounterState}){
     if(t?.view!=="countSheet"||!/^count\s*:/i.test(String(raw).trim()))return false;
     const rowId=crypto.randomUUID();changeCountSheet(id,d=>applyCountText(d,raw,products,rowId));return true;
   }
+  const expenseHandlers=useRef(new Map());
+  function captureExpenseFields(id,raw){const t=threadsRef.current.find(t=>t.id===id);if(t?.view!=="expenses"||!isExpenseFieldText(raw))return false;const handler=expenseHandlers.current.get(id);if(!handler||!handler(raw))say(id,"Expense form is not ready for editing. Repeat when it is available.");return true;}
   function sendExpense(id,expenseDraft,expenseCategories){
     if(!visibleRef.current||activeRef.current!==id||document.hidden)return;
     const userTurnId=crypto.randomUUID(),replyTurnId=crypto.randomUUID();
@@ -682,6 +686,7 @@ function SakshWorkspace({active,onCounterState}){
     if(captureExtra(id,raw)){patch(id,{draft:""});return;}
     if(captureCountSheet(id,raw)){patch(id,{draft:""});return;}
     if(openExpenseFromText(id,raw))return;
+    if(captureExpenseFields(id,raw)){patch(id,{draft:""});return;}
     if(recallWorkspace(id,raw)){patch(id,{draft:""});return;}
     if(captureProducts(id,raw)){patch(id,{draft:""});return;}
     if(capturePurchase(id,raw)){patch(id,{draft:""});return;}
@@ -1231,7 +1236,7 @@ function SakshWorkspace({active,onCounterState}){
     {active&&thread.view==="telegram"&&<OwnerTelegram key={thread.id} sakshDraft={thread.telegramImport||null}/> }
     {active&&thread.view==="staff"&&<OwnerStaff key={thread.id}/>}
     {active&&thread.view==="payroll"&&<OwnerPayroll key={thread.id} sakshDraft={thread.financeImport?.data?.kind!=="expense"?thread.financeImport:null}/>}
-    {threads.filter(t=>t.expenseOpened||t.view==="expenses").map(t=><div key={t.id+":expense"} hidden={!active||thread.id!==t.id||thread.view!=="expenses"}><Expenses sakshMode sakshActive={active&&thread.id===t.id&&thread.view==="expenses"} sakshThread={t} sakshDraft={t.financeImport?.data?.kind==="expense"?t.financeImport:null} onSakshSend={(draft,cats)=>sendExpense(t.id,draft,cats)} onSakshDraftChange={draft=>patch(t.id,{expenseSheet:draft})} onSakshRetire={draftId=>retireDraft(window.sessionStorage,recoveryKey,draftId)}/></div>)}
+    {threads.filter(t=>t.expenseOpened||t.view==="expenses").map(t=><div key={t.id+":expense"} hidden={!active||thread.id!==t.id||thread.view!=="expenses"}><Expenses sakshMode sakshActive={active&&thread.id===t.id&&thread.view==="expenses"} sakshThread={t} sakshDraft={t.financeImport?.data?.kind==="expense"?t.financeImport:null} onSakshSend={(draft,cats)=>sendExpense(t.id,draft,cats)} onSakshDraftChange={draft=>patch(t.id,{expenseSheet:draft})} onSakshRetire={draftId=>retireDraft(window.sessionStorage,recoveryKey,draftId)} sakshVoiceBusy={Boolean(interim)||liveSpeechBusy.current} onSakshRegister={handler=>{expenseHandlers.current.set(t.id,handler);return()=>{if(expenseHandlers.current.get(t.id)===handler)expenseHandlers.current.delete(t.id);};}}/></div>)}
     {active&&thread.view==="profit"&&<OwnerProfit key={thread.id}/>}
     {active&&thread.view==="cameras"&&<VisionCameraWall/>}
     {active&&thread.view==="cameraSetup"&&<VisionCameras/>}

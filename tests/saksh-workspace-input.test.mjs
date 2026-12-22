@@ -101,3 +101,16 @@ test('payroll and purchase order sheets support corrections and separate review'
  o=extraText(o,'supplier: Test Supplier',[p],suppliers);o=extraText(o,'product: Synthetic A',[p],suppliers);o=extraText(o,'quantity: 12',[p],suppliers);o=extraText(o,'price: 75',[p],suppliers);
  assert.deepEqual(extraIssues(o,{products:[p],suppliers}),[]);
 });
+
+import {applyExpenseText,isExpenseFieldText} from '../src/lib/sakshExpenseText.mjs';
+test('expense field corrections are atomic, local and validate exact category and amount',()=>{
+ const form={categoryId:'',amount:'',method:'CASH',date:'2026-12-22',description:'',reference:''},cats=[{id:'rent',name:'Rent',active:true}];
+ const r=applyExpenseText(form,'category Rent; amount 500; payment method UPI; description shop rent',cats,'2026-12-22');
+ assert.equal(r.ok,true);assert.equal(r.form.categoryId,'rent');assert.equal(r.form.amount,'500');assert.equal(r.form.method,'UPI');assert.equal(form.amount,'');
+ assert.equal(applyExpenseText(r.form,'no, make the amount 600',cats,'2026-12-22').form.amount,'600');
+ assert.equal(applyExpenseText(r.form,'रक्कम ७००',cats,'2026-12-22').form.amount,'700');
+ const bad=applyExpenseText(r.form,'amount 800; category unknown',cats,'2026-12-22');assert.equal(bad.ok,false);assert.equal(bad.form,r.form);
+ assert.equal(applyExpenseText(r.form,'amount -4',cats,'2026-12-22').ok,false);
+ assert.equal(applyExpenseText(r.form,'date 2026-02-30',cats,'2026-12-22').ok,false);
+ assert.equal(isExpenseFieldText('no, make the amount 600'),true);assert.equal(isExpenseFieldText('show dashboard'),false);
+});
