@@ -106,3 +106,5 @@ jobs:
 # DEV release: preserve product names with conjunctions and verify compound draft rollback in the browser.
 
 # DEV release: keep a rejected live bill editable for correction and explicit retry.
+
+# DEV release: context-aware short-brand corrections with variant ambiguity regression.

@@ -390,6 +390,17 @@ test('synthetic browser: shortened catalogue names and explicit duplicate-pack s
  await page.evaluate(()=>window.__catalogueRecognizer.emit('no three cans'));
  await expect(draft).toContainText('3 × Tuborg Classic Premium Scotch beer CAN');
  await expect(draft.getByRole('button',{name:'Add to cart',exact:true})).toBeEnabled();
+ // Without a remembered alias, correct the one already resolved draft variant.
+ await page.evaluate(()=>window.__catalogueRecognizer.emit('no four Tuborg'));
+ await expect(draft).toContainText('4 × Tuborg Classic Premium Scotch beer CAN');
+ await page.evaluate(()=>window.__catalogueRecognizer.emit('remove one Tuborg'));
+ await expect(draft).toContainText('3 × Tuborg Classic Premium Scotch beer CAN');
+ await page.evaluate(()=>window.__catalogueRecognizer.emit('add one Tuborg Strong'));
+ await expect(draft).toContainText('1 × Tuborg Strong Premium Can');
+ await page.evaluate(()=>window.__catalogueRecognizer.emit('no five Tuborg'));
+ await expect(draft).toContainText('3 × Tuborg Classic Premium Scotch beer CAN');
+ await expect(draft).toContainText('1 × Tuborg Strong Premium Can');
+ await expect(draft.getByRole('button',{name:'Add to cart',exact:true})).toBeDisabled();
  await page.evaluate(()=>window.__catalogueRecognizer.emit('bill for 2 Tuborg'));
  await expect(draft.getByRole('button',{name:'Add to cart',exact:true})).toBeDisabled();
  await draft.getByRole('checkbox',{name:'Remember short name for row 1'}).check();
