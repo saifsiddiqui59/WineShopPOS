@@ -94,21 +94,60 @@ function SakshWorkspace({active,onCounterState}){
   const {lastScan}=useScanner();
   const {products,suppliers,categories,inventory,getStock,loadingData,dataError,stockSyncStatus,adjustStock}=useShop();
   const aliasKey=billingAliasKey(session?.user?.id,profile?.shop_id);
-  const [billingAliases,setBillingAliases]=useState(()=>{try{return readBillingAliases(window.localStorage,aliasKey);}catch{return [];}});
+  const [billingAliases,setBillingAliases]=useState([]);
+  const [localAliases]=useState(()=>readBillingAliases(window.localStorage,aliasKey));
   const [aliasText,setAliasText]=useState("");
   const [aliasProduct,setAliasProduct]=useState("");
   const [aliasNotice,setAliasNotice]=useState("");
+  const [aliasReady,setAliasReady]=useState(false);
+  const [aliasBusy,setAliasBusy]=useState(false);
   const [rememberAliasRow,setRememberAliasRow]=useState("");
-  function persistBillingAliases(next){
-    if(!aliasKey)return false;
-    try{window.localStorage.setItem(aliasKey,JSON.stringify(next));setBillingAliases(next);return true;}
-    catch{setAliasNotice("Could not save short names on this device.");return false;}
+  const aliasLock=useRef(false);
+  async function refreshAliases(){
+    const {data,error}=await supabase.from("saksh_billing_aliases").select("name,product_id").eq("shop_id",profile.shop_id).order("name").limit(201);
+    if(error)throw error;
+    if(data.length>200)throw Error("Too many shared aliases; contact an administrator.");
+    setBillingAliases(data.map(r=>({name:r.name,productId:r.product_id})));setAliasReady(true);
   }
-  function rememberBillingName(raw,product){
+  useEffect(()=>{
+    let alive=true;
+    supabase.from("saksh_billing_aliases").select("name,product_id").eq("shop_id",profile.shop_id).order("name").limit(201).then(({data,error})=>{
+      if(!alive)return;
+      if(error||!data||data.length>200){setAliasNotice("Shared short names unavailable. Exact catalogue matching still works.");return;}
+      setBillingAliases(data.map(r=>({name:r.name,productId:r.product_id})));setAliasReady(true);
+    });
+    return()=>{alive=false;};
+  },[profile.shop_id]);
+  async function syncAliases(){
+    if(aliasLock.current)return;
+    aliasLock.current=true;setAliasBusy(true);
+    try{await refreshAliases();setAliasNotice("Shared shop short names refreshed.");}
+    catch(e){setAliasNotice("Could not refresh shared short names: "+e.message);}
+    finally{aliasLock.current=false;setAliasBusy(false);}
+  }
+  async function rememberBillingName(raw,product){
+    if(!aliasReady||aliasLock.current)return false;
     const next=setBillingAlias(billingAliases,raw,product,products);
     if(!next){setAliasNotice("Choose a distinct short name and an active catalogue product.");return false;}
-    if(!persistBillingAliases(next))return false;
-    setAliasNotice("Short name saved on this device.");return true;
+    const a=next[next.length-1],existing=billingAliases.find(x=>x.name===a.name);
+    if(existing){setAliasNotice(existing.productId===a.productId?"Already saved for this shop.":"This short name is already assigned. Remove it explicitly before reassigning.");return existing.productId===a.productId;}
+    aliasLock.current=true;setAliasBusy(true);
+    try{
+      const {error}=await supabase.from("saksh_billing_aliases").insert({shop_id:profile.shop_id,name:a.name,product_id:a.productId});
+      if(error)throw error;
+      await refreshAliases();setAliasNotice("Short name saved for this shop across devices.");return true;
+    }catch(e){setAliasNotice("Save not confirmed: "+e.message+". Refresh before retrying.");return false;}
+    finally{aliasLock.current=false;setAliasBusy(false);}
+  }
+  async function removeBillingName(a){
+    if(!aliasReady||aliasLock.current||!window.confirm("Remove this shared short name for all devices in this shop?"))return;
+    aliasLock.current=true;setAliasBusy(true);
+    try{
+      const {error}=await supabase.from("saksh_billing_aliases").delete().eq("shop_id",profile.shop_id).eq("name",a.name).eq("product_id",a.productId);
+      if(error)throw error;
+      await refreshAliases();setAliasNotice("Shared short names refreshed.");
+    }catch(e){setAliasNotice("Removal not confirmed: "+e.message);}
+    finally{aliasLock.current=false;setAliasBusy(false);}
   }
   const lossPending=useRef(null);
   const archiveKey=historyKey(session?.user?.id,profile?.shop_id);
@@ -1189,11 +1228,13 @@ function SakshWorkspace({active,onCounterState}){
             <label className="saksh-check"><input type="checkbox" checked={inkEnabled} onChange={e=>toggleInk(e.target.checked)}/> Ink background</label>
             <label className="saksh-check"><input type="checkbox" checked={smartSpelling} onChange={e=>{setSmartSpelling(e.target.checked);try{localStorage.setItem("saksh-smart-spelling",e.target.checked?"on":"off");}catch{}}}/> Smart spelling correction (read-only commands)</label>
             <details><summary>Billing short names</summary>
-              <p>Save the product you mean by a short name, such as Tuborg. Saved for your account and shop on this browser; not shared across devices.</p>
+              <p>Save the product you mean by a short name, such as Tuborg. Saved for this shop, available to authorized SAKSH administrators on other devices after opening SAKSH or refreshing short names.</p>
               <label>Short name<input aria-label="Billing short name" maxLength={80} value={aliasText} onChange={e=>setAliasText(e.target.value)}/></label>
               <label>Default product<select aria-label="Short name default product" value={aliasProduct} onChange={e=>setAliasProduct(e.target.value)}><option value="">Choose product</option>{products.filter(p=>p.active).map(p=><option key={p.id} value={p.id}>{p.name} · {p.sizeMl} ml · ₹{p.price}</option>)}</select></label>
-              <button type="button" className="secondary-button" disabled={!aliasText.trim()||!aliasProduct||liveBilling||liveSpeechBusy.current||loadingData||Boolean(dataError)} onClick={()=>{if(rememberBillingName(aliasText,products.find(p=>p.id===aliasProduct))){setAliasText("");setAliasProduct("");}}}>Save short name</button>
-              {billingAliases.map(a=><div key={a.name}><small>{a.name} → {products.find(p=>p.id===a.productId&&p.active)?.name||"Unavailable product"}</small> <button type="button" className="secondary-button" disabled={liveBilling||liveSpeechBusy.current} aria-label={"Remove short name "+a.name} onClick={()=>persistBillingAliases(billingAliases.filter(x=>x.name!==a.name))}>Remove</button></div>)}
+              <button type="button" className="secondary-button" disabled={!aliasReady||aliasBusy||!aliasText.trim()||!aliasProduct||liveBilling||liveSpeechBusy.current||loadingData||Boolean(dataError)} onClick={async()=>{if(await rememberBillingName(aliasText,products.find(p=>p.id===aliasProduct))){setAliasText("");setAliasProduct("");}}}>Save short name</button>
+              <button type="button" className="secondary-button" disabled={aliasBusy||liveBilling||liveSpeechBusy.current} onClick={syncAliases}>Refresh shared short names</button>
+              {localAliases.filter(a=>!billingAliases.some(b=>b.name===a.name)).map(a=><div key={"legacy-"+a.name}><small>Old device-only name: {a.name}</small> <button type="button" className="secondary-button" disabled={!aliasReady||aliasBusy||liveBilling||liveSpeechBusy.current||loadingData||Boolean(dataError)||!products.some(p=>p.id===a.productId&&p.active)} onClick={()=>void rememberBillingName(a.name,products.find(p=>p.id===a.productId))}>Share with shop</button></div>)}
+              {billingAliases.map(a=><div key={a.name}><small>{a.name} → {products.find(p=>p.id===a.productId&&p.active)?.name||"Unavailable product"}</small> <button type="button" className="secondary-button" disabled={!aliasReady||aliasBusy||liveBilling||liveSpeechBusy.current} aria-label={"Remove short name "+a.name} onClick={()=>void removeBillingName(a)}>Remove</button></div>)}
               {aliasNotice&&<small role="status">{aliasNotice}</small>}
             </details>
             <label>Voice language<select aria-label="Voice language" value={language} disabled={packInstalling||liveBilling||voiceSession||listening||voiceMode==="checking"} onChange={e=>{setLanguage(e.target.value);setPackStatus("");}}>{Object.entries(LANGS).map(([id,name])=><option key={id} value={id}>{name}</option>)}</select></label>
@@ -1291,7 +1332,7 @@ function SakshWorkspace({active,onCounterState}){
                 if(liveSpeechBusy.current)return;
                 const next=chooseLiveBillProduct(liveBillsRef.current[thread.id],i,e.target.value,products,liveBill.revision);
                 if(next){
-                  if(rememberAliasRow===aliasRow){const selected=matchingLiveProducts(e.target.value,products);if(selected.length===1&&!rememberBillingName(row.query,selected[0]))setVoiceNotice("Product selected; short name was not saved.");}
+                  if(rememberAliasRow===aliasRow){const selected=matchingLiveProducts(e.target.value,products);if(selected.length===1)void rememberBillingName(row.query,selected[0]).then(ok=>{if(!ok)setVoiceNotice("Product selected; shared short name was not saved.");});}
                   setRememberAliasRow("");saveLiveBill(thread.id,next);
                 }
               }}>
@@ -1299,7 +1340,7 @@ function SakshWorkspace({active,onCounterState}){
                 {suggestions.length>0&&<optgroup label="Possible pronunciation matches — verify">{suggestions.map(p=>({p,key:catalogueBillKey(p,products)})).filter(x=>x.key).map(({p,key})=><option key={p.id} value={key}>{p.name}{p.sizeMl>1?" · "+p.sizeMl+" ml":""} · ₹{p.price}{p.barcode?" · "+p.barcode:""}</option>)}</optgroup>}
                 {(matches.length?matches:products.filter(p=>p.active&&p.name&&!suggestions.includes(p))).map(p=>({p,key:catalogueBillKey(p,products)})).filter(x=>x.key).map(({p,key})=><option key={p.id} value={key}>{p.name}{p.sizeMl>1?" · "+p.sizeMl+" ml":""} · ₹{p.price}{p.barcode?" · "+p.barcode:""}</option>)}
               </select>
-              <span className="saksh-check"><input type="checkbox" aria-label={"Remember short name for row "+(i+1)} checked={rememberAliasRow===aliasRow} disabled={Boolean(interim)||liveSpeechBusy.current||loadingData||Boolean(dataError)} onChange={e=>setRememberAliasRow(e.target.checked?aliasRow:"")}/> Remember “{row.query}” for future bills on this device</span>
+              <span className="saksh-check"><input type="checkbox" aria-label={"Remember short name for row "+(i+1)} checked={rememberAliasRow===aliasRow} disabled={!aliasReady||aliasBusy||Boolean(interim)||liveSpeechBusy.current||loadingData||Boolean(dataError)} onChange={e=>setRememberAliasRow(e.target.checked?aliasRow:"")}/> Remember “{row.query}” for future bills in this shop</span>
             </label>}
           </div>})}
           <div className="saksh-controls">
