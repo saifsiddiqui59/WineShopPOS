@@ -281,3 +281,29 @@ test('catalogue fixtures without IDs cannot conflate unrelated products',()=>{
  assert.equal(next.rows.length,2);
  assert.equal(reviseLiveBill(start,'no three Magnum',products).status,'clarify');
 });
+
+test('Hindi and Marathi product transcripts suggest only catalogue-matching variants',()=>{
+ const classic={id:'a',active:true,name:'Tuborg Classic CAN',barcode:'123',sizeMl:500};
+ const strong={id:'b',active:true,name:'Tuborg Strong CAN',barcode:'456',sizeMl:500};
+ const bottle={id:'c',active:true,name:'Tuborg Classic',barcode:'789',sizeMl:650};
+ const magnum={id:'d',active:true,name:'Budweiser Magnum CAN',barcode:'987',sizeMl:500};
+ const products=[classic,strong,bottle,magnum];
+ assert.deepEqual(suggestBillProducts('टुबॉर्ग',products).map(p=>p.id),['a','b','c']);
+ assert.deepEqual(suggestBillProducts('ट्यूबोर्ग क्लासिक कॅन',products),[classic]);
+ assert.deepEqual(suggestBillProducts('टुबॉर्ग क्लॅसिक बाटली',products),[bottle]);
+ assert.deepEqual(suggestBillProducts('बडवाइज़र मैग्नम 500 ml',products),[magnum]);
+ assert.deepEqual(suggestBillProducts('टुबॉर्ग strong 650 ml',products),[]);
+ assert.deepEqual(suggestBillProducts('टुबॉर्ग unknown',products),[]);
+ assert.deepEqual(suggestBillProducts('क्लासिक कॅन',products),[]);
+ assert.deepEqual(matchBillProducts('टुबॉर्ग क्लासिक कॅन',products),[]);
+ const start=emptyLiveBill();
+ const command=counterBillInstruction('दोन टुबॉर्ग क्लासिक कॅन',start,products,[],true);
+ assert.equal(isLiveBillInstruction(command),true);
+ const draft=reviseLiveBill(start,command,products);
+ assert.equal(draft.rows[0].quantity,2);
+ assert.equal(resolveLiveBill(draft,products,draft.revision).ok,false);
+ const alias=setBillingAlias([],'टुबॉर्ग क्लासिक कॅन',classic,products);
+ assert.deepEqual(matchBillProducts('टुबॉर्ग क्लासिक कॅन',products,alias),[classic]);
+ assert.deepEqual(suggestBillProducts('टुबॉर्ग क्लासिक कॅन',products,alias),[]);
+ assert.deepEqual(suggestBillProducts('टुबॉर्ग क्लासिक कॅन',[{...classic,active:false},strong,bottle]),[]);
+});
