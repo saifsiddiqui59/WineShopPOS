@@ -1670,3 +1670,6 @@ Luna approaches the center of the stage using three walk cycles, transitions int
 
 ### DEV login identity
 The current V5 DEV host shows QA / DEV · NOT PROD on login and the application strip. The demo link additionally shows DEMO LOGIN. Demo is an account entry mode on DEV, not a separate deployment. Full DEV demo shops retain their isolated test inventory; disposable demo accounts reset their temporary data.
+
+### DEV: Luna Black Cat
+The built-in idle-home character uses an original black feline-inspired outfit with boots, gloves, dark eyewear and rig-attached pointed ears. Two walk cycles, a waist pose, turn and final held stance replace the cocktail-dress sequence. Reduced-motion, voice and billing guards remain. Local GLB overrides retain their own appearance. DEV and full demo accounts use the same build.
