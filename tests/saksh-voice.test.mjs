@@ -69,3 +69,12 @@ test('billing wake navigation is exact and does not imply execution',()=>{
  for(const text of ['Hey SAKSH, billing','start billing','bill','बिलिंग शुरू करो','बिल करा'])assert.equal(isBillingWakeCommand(text),true);
  for(const text of ['Hey SAKSH','bill for 2 bottles','pay bill','complete billing','show bill 123'])assert.equal(isBillingWakeCommand(text),false);
 });
+
+import {localRecognitionRestart} from '../src/lib/sakshVoice.mjs';
+test('local recognition restarts promptly after normal speech and bounds rapid restart loops',()=>{
+ assert.deepEqual(localRecognitionRestart({elapsedMs:250,hadFinal:true,rapidEnds:4}),{rapidEnds:0,delayMs:100,stop:false});
+ assert.deepEqual(localRecognitionRestart({elapsedMs:2100,rapidEnds:4}),{rapidEnds:0,delayMs:100,stop:false});
+ let rapidEnds=0;const delays=[];
+ for(let i=0;i<5;i++){const result=localRecognitionRestart({elapsedMs:20,rapidEnds});rapidEnds=result.rapidEnds;delays.push(result.delayMs);assert.equal(result.stop,i===4);}
+ assert.deepEqual(delays,[200,400,800,1600,1600]);
+});

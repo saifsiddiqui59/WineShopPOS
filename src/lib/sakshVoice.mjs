@@ -70,3 +70,11 @@ export function isBillingWakeCommand(value){
  const wake=extractWakePhrase(value),text=String(wake.detected?wake.command:value||"").trim().replace(/[।.!?]+$/u,"").replace(/’/g,"'");
  return /^(?:bill|billing|(?:open|show|start|begin|do|let'?s (?:do|start)) (?:a )?(?:new )?(?:bill|billing)|बिल बनाओ|बिलिंग शुरू करो|बिलिंग चालू करा|बिल करा)$/iu.test(text);
 }
+
+// Resume rapidly after a normal recognizer stop, but never spin on a broken
+// browser, missing microphone, or repeatedly ending local recognition service.
+export function localRecognitionRestart({elapsedMs=0,rapidEnds=0,hadFinal=false}={}){
+ const stable=hadFinal||elapsedMs>=2000;
+ const failures=stable?0:Math.max(0,rapidEnds)+1;
+ return {rapidEnds:failures,delayMs:failures===0?100:Math.min(1600,100*2**failures),stop:failures>=5};
+}

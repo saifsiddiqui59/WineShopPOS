@@ -295,6 +295,35 @@ test('synthetic browser: silent live billing retains microphone and accepts corr
  expect(errors).toEqual([]);
  expect(mutations.filter(x=>/sale|adjust|expense|payroll_pay|telegram_send|purchase_order/i.test(x))).toEqual([]);
 });
+test('synthetic browser: recognizer restarts after final speech and rejects stale callbacks',async({page})=>{
+ await page.addInitScript(()=>{
+   window.__restartRecognizers=[];
+   class RecognitionFixture{
+     constructor(){this.processLocally=false;this.results=[];window.__restartRecognizers.push(this);}
+     static async available(){return 'available';}
+     start(){this.started=true;this.onstart?.();}
+     abort(){this.started=false;this.onend?.();}
+     emit(text){const index=this.results.length,item=[{transcript:text}];item.isFinal=true;this.results.push(item);this.onresult?.({resultIndex:index,results:this.results});}
+     finish(){this.started=false;this.onend?.();}
+   }
+   Object.defineProperty(window,'SpeechRecognition',{configurable:true,value:RecognitionFixture});
+ });
+ const {mutations,errors,aiRequests}=await setup(page);
+ await page.getByRole('button',{name:'Speak',exact:true}).click();
+ await expect(page.getByText('Listening · live corrections enabled',{exact:true})).toBeVisible();
+ const draft=page.getByLabel('Live billing draft',{exact:true});
+ await page.evaluate(()=>{const r=window.__restartRecognizers[0];r.onspeechstart?.();r.onspeechend?.();r.emit('bill for 2 Synthetic Bottle A');r.finish();});
+ await expect(draft).toContainText('2 × Synthetic Bottle A');
+ await expect.poll(()=>page.evaluate(()=>window.__restartRecognizers.length)).toBe(2);
+ await expect(page.getByText('Listening · live corrections enabled',{exact:true})).toBeVisible();
+ await expect(page.getByLabel('Local voice timing',{exact:true})).toContainText('Microphone restart:');
+ await page.evaluate(()=>{window.__restartRecognizers[0].emit('no nine');window.__restartRecognizers[1].emit('no three');});
+ await expect(draft).toContainText('3 × Synthetic Bottle A');
+ await expect(draft).not.toContainText('9 × Synthetic Bottle A');
+ expect(await page.evaluate(()=>window.__restartRecognizers.filter(r=>r.started).length)).toBe(1);
+ expect(aiRequests).toHaveLength(0);expect(errors).toEqual([]);
+ expect(mutations.filter(x=>/complete_sale|adjust_stock|record_expense/i.test(x))).toEqual([]);
+});
 test('synthetic browser: wake word opens billing and corrections use zero AI requests',async({page})=>{
  await page.addInitScript(()=>{
   class RecognitionFixture{
