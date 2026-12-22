@@ -22,8 +22,8 @@ const rpc={
  telegram_status_v1:{ready:false,chats:[],pending:[],recent:[]},
  vision_samples_v1:[],vision_events_list_v1:[],vision_share_settings_v1:{share_photos:false,use_shared:false},
 };
-const cors={'access-control-allow-origin':'*','access-control-allow-headers':'authorization,apikey,x-client-info,content-type,accept,accept-profile,content-profile,prefer,range,range-unit,x-supabase-api-version,x-retry-count','access-control-allow-methods':'GET,HEAD,POST,OPTIONS','access-control-expose-headers':'content-range,content-profile'};
-async function setup(page,{catalog=[product]}={}){
+const cors={'access-control-allow-origin':'*','access-control-allow-headers':'authorization,apikey,x-client-info,content-type,accept,accept-profile,content-profile,prefer,range,range-unit,x-supabase-api-version,x-retry-count','access-control-allow-methods':'GET,HEAD,POST,DELETE,OPTIONS','access-control-expose-headers':'content-range,content-profile'};
+async function setup(page,{catalog=[product],sharedAliases=[]}={}){
  const mutations=[],errors=[],aiRequests=[];
  page.on('pageerror',e=>errors.push(e.message));
  await page.addInitScript(({session})=>localStorage.setItem('sb-juhcypzoacauzmtzqnwd-auth-token',JSON.stringify(session)),{session:{access_token:token(),refresh_token:'synthetic-refresh',token_type:'bearer',expires_in:3600,expires_at:Math.floor(Date.now()/1000)+3600,user}});
@@ -49,6 +49,21 @@ async function setup(page,{catalog=[product]}={}){
    if(Object.hasOwn(rpc,name))return respond(rpc[name]);
    if(/^(?:get_|my_|list_|current_|owner_|purchase_alert|terminal_|counter_|pos_|vision_|shop_|payroll_month|payroll_employee)/.test(name)&&!/(?:record|insert|delete|update|save|add|set_|apply|open_shift|close_shift|confirm|approve|complete|send|sync)/.test(name))return respond([]);
    mutations.push('RPC '+name);return respond({message:'Blocked in synthetic browser test'},403);
+  }
+  // Synthetic shared alias backend; no actual Supabase writes.
+  if(url.pathname==='/rest/v1/saksh_billing_aliases'){
+   if(url.searchParams.get('shop_id')!=='eq.'+shop&&method!=='POST')return respond([]);
+   if(method==='GET')return respond(sharedAliases.map(a=>({name:a.name,product_id:a.product_id})));
+   if(method==='POST'){
+    const a=req.postDataJSON();
+    if(a.shop_id!==shop||!catalog.some(p=>p.id===a.product_id&&p.active)||sharedAliases.some(x=>x.name===a.name))return respond({message:'Invalid or conflicting alias'},409);
+    sharedAliases.push(a);return respond(null,201);
+   }
+   if(method==='DELETE'){
+    const i=sharedAliases.findIndex(a=>url.searchParams.get('name')==='eq.'+a.name&&url.searchParams.get('product_id')==='eq.'+a.product_id);
+    if(i>=0)sharedAliases.splice(i,1);
+    return respond(null);
+   }
   }
   if(method==='GET'&&url.pathname.startsWith('/rest/v1/')){
    const name=url.pathname.split('/').at(-1);
@@ -356,7 +371,8 @@ test('synthetic browser: shortened catalogue names and explicit duplicate-pack s
  const strong={...product,id:'10000000-0000-4000-8000-000000000031',product_name:'Tuborg Strong Premium Can',size_ml:500,selling_price:175,mrp:175,sku:'STRONG-CAN',barcode:'8906018940104'};
  const small={...product,id:'10000000-0000-4000-8000-000000000032',product_name:'KF Ultra Max Strong Beer',size_ml:330,selling_price:195,mrp:195,sku:'KF-330',barcode:'8905002030012'};
  const large={...small,id:'10000000-0000-4000-8000-000000000033',size_ml:650,selling_price:275,mrp:275,sku:'KF-650',barcode:'8905002030005'};
- const {mutations,errors,aiRequests}=await setup(page,{catalog:[classic,strong,small,large]});
+ const sharedAliases=[];
+ const {mutations,errors,aiRequests}=await setup(page,{catalog:[classic,strong,small,large],sharedAliases});
  const draft=page.getByLabel('Live billing draft',{exact:true});
  await page.getByRole('button',{name:'Speak',exact:true}).click();
  await expect(page.getByText('Listening · live corrections enabled',{exact:true})).toBeVisible();
@@ -368,7 +384,11 @@ test('synthetic browser: shortened catalogue names and explicit duplicate-pack s
  await page.evaluate(()=>window.__catalogueRecognizer.emit('bill for 2 Tuborg'));
  await expect(draft.getByRole('button',{name:'Add to cart',exact:true})).toBeDisabled();
  await draft.getByRole('checkbox',{name:'Remember short name for row 1'}).check();
+ const aliasRefresh=page.waitForResponse(r=>r.url().includes('/rest/v1/saksh_billing_aliases?')&&r.request().method()==='GET'&&r.ok());
  await draft.getByLabel('Choose catalogue product for row 1',{exact:true}).selectOption(classic.product_name);
+ await aliasRefresh;
+ expect(sharedAliases).toEqual([{shop_id:shop,name:'tuborg',product_id:classic.id}]);
+ await expect(draft).toContainText('2 × Tuborg Classic Premium Scotch beer CAN');
  await page.evaluate(()=>window.__catalogueRecognizer.emit('bill for two Tuborg'));
  await expect(draft).toContainText('2 × Tuborg Classic Premium Scotch beer CAN');
  await page.evaluate(()=>window.__catalogueRecognizer.emit('no three cans'));
@@ -966,4 +986,50 @@ test('real DEV: one synthetic AI inference using dedicated test credentials',asy
  const res=await result;expect(res.status()).toBe(200);
  const data=await res.json();expect(data.synthetic).toBe(true);expect(data.tools_called).toContain('get_sales_summary');expect(data.actions).toEqual([]);
  expect(data.answer).toMatch(/1[,\s]?234/);
+});
+
+test('synthetic browser: shared short names load on a second device and can be removed',async({page,browser})=>{
+ const sharedAliases=[{shop_id:shop,name:'fixture short',product_id:pid}];
+ const second=await browser.newContext({serviceWorkers:'block'});
+ try{
+  await setup(page,{sharedAliases});
+  await page.getByRole('button',{name:'SAKSH settings',exact:true}).click();
+  await page.getByText('Billing short names',{exact:true}).click();
+  await expect(page.getByText('fixture short → Synthetic Bottle A',{exact:true})).toBeVisible();
+  const other=await second.newPage();
+  const {errors,mutations}=await setup(other,{sharedAliases});
+  await other.getByRole('button',{name:'SAKSH settings',exact:true}).click();
+  await other.getByText('Billing short names',{exact:true}).click();
+  await expect(other.getByText('fixture short → Synthetic Bottle A',{exact:true})).toBeVisible();
+  other.once('dialog',d=>d.accept());
+  await other.getByRole('button',{name:'Remove short name fixture short',exact:true}).click();
+  await expect(other.getByText('fixture short → Synthetic Bottle A',{exact:true})).toHaveCount(0);
+  expect(sharedAliases).toEqual([]);
+  await page.getByRole('button',{name:'Refresh shared short names',exact:true}).click();
+  await expect(page.getByText('fixture short → Synthetic Bottle A',{exact:true})).toHaveCount(0);
+  expect(errors).toEqual([]);expect(mutations).toEqual([]);
+ }finally{await second.close();}
+});
+test('synthetic browser: risk-ranked count opens selected snapshot without inventory adjustment',async({page})=>{
+ const {mutations,errors}=await setup(page);
+ const countId='10000000-0000-4000-8000-000000000041',otherId='10000000-0000-4000-8000-000000000042';let created=false;
+ const respond=(route,data)=>route.fulfill({status:200,headers:cors,contentType:'application/json',body:JSON.stringify(data)});
+ await page.route('**/rest/v1/rpc/stock_count_risk_v1',route=>respond(route,[{product_id:pid,product_name:product.product_name,score:55,previous_variances:1,units_prior:10,units_recent:0,system_stock:12,stock_value:900},{product_id:otherId,product_name:'Other fixture',score:20,previous_variances:0,units_prior:0,units_recent:0,system_stock:12,stock_value:12000}]));
+ const selections=[];
+ await page.route('**/rest/v1/rpc/create_risk_stock_count_v1',route=>{selections.push(route.request().postDataJSON());created=true;return respond(route,countId);});
+ await page.route(url=>url.origin===DB&&url.pathname==='/rest/v1/stock_counts',route=>respond(route,created?[{id:countId,status:'OPEN',count_number:'TEST-RISK',notes:'Risk-priority count: selected products only'}]:[]));
+ await page.route(url=>url.origin===DB&&url.pathname==='/rest/v1/stock_count_items',route=>respond(route,created?[{id:'risk-item',product_id:pid,expected_quantity:12,counted_quantity:null}]:[]));
+ await page.goto(WEB+'/#/inventory/count');
+ const panel=page.getByLabel('Risk-based stock count',{exact:true});
+ await expect(panel).toBeVisible();
+ await panel.getByRole('button',{name:'Find products to verify'}).click();
+ await expect(panel.getByLabel('Select Other fixture',{exact:true})).toBeChecked();
+ await panel.getByLabel('Select Other fixture',{exact:true}).uncheck();
+ page.once('dialog',d=>d.accept());
+ await panel.getByRole('button',{name:'Start selected count (1)',exact:true}).click();
+ await expect(panel).toContainText('Targeted session:');
+ expect(selections).toEqual([{p_product_ids:[pid]}]);
+ await expect(page.getByRole('button',{name:'Mark Unseen = 0',exact:true})).toBeDisabled();
+ expect(mutations.filter(x=>/approve_stock_count|submit_stock_count|adjust_stock/i.test(x))).toEqual([]);
+ expect(errors).toEqual([]);
 });
