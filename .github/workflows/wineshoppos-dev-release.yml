@@ -102,3 +102,5 @@ jobs:
 # DEV release: atomic expense snapshot acknowledgement and interrupted-queue recovery warning.
 
 # DEV release: localized expense fields, methods and dates with exact validation.
+
+# DEV release: preserve product names with conjunctions and verify compound draft rollback in the browser.

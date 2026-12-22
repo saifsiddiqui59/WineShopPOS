@@ -1158,3 +1158,33 @@ test('synthetic browser: SAKSH opens existing risk count from text and local voi
  expect(mutations.filter(x=>/create_risk_stock_count|create_stock_count|approve_stock_count|submit_stock_count|adjust_stock/i.test(x))).toEqual([]);
  expect(errors).toEqual([]);
 });
+
+test('synthetic browser: compound billing preserves conjunctions in catalogue names',async({page})=>{
+ await page.addInitScript(()=>{
+  class RecognitionFixture{
+   constructor(){this.processLocally=false;this.results=[];window.__conjunctionRecognizer=this;}
+   static async available(){return 'available';}
+   start(){this.started=true;this.onstart?.();}
+   abort(){this.started=false;this.onend?.();}
+   emit(text){const index=this.results.length,item=[{transcript:text}];item.isFinal=true;this.results.push(item);this.onresult?.({resultIndex:index,results:this.results});}
+  }
+  Object.defineProperty(window,'SpeechRecognition',{configurable:true,value:RecognitionFixture});
+ });
+ const special={...product,id:'10000000-0000-4000-8000-000000000077',product_name:'Synthetic Black and White',sku:'TEST-BW',barcode:'8901234567899'};
+ const {mutations,errors,aiRequests}=await setup(page,{catalog:[product,special]});
+ await send(page,'return to billing');
+ await page.getByRole('button',{name:'Speak',exact:true}).click();
+ await expect.poll(()=>page.evaluate(()=>!!window.__conjunctionRecognizer?.started)).toBe(true);
+ await page.evaluate(()=>window.__conjunctionRecognizer.emit('two Synthetic Black and White'));
+ const draft=page.getByLabel('Live billing draft',{exact:true});
+ await expect(draft).toContainText('2 × Synthetic Black and White');
+ await page.evaluate(()=>window.__conjunctionRecognizer.emit('add one Synthetic Bottle A and no three Synthetic Black and White'));
+ await expect(draft).toContainText('3 × Synthetic Black and White');
+ await expect(draft).toContainText('1 × Synthetic Bottle A');
+ await page.evaluate(()=>window.__conjunctionRecognizer.emit('remove one Synthetic Bottle A and add 999 Synthetic Black and White'));
+ await expect(draft).toContainText('3 × Synthetic Black and White');
+ await expect(draft).toContainText('1 × Synthetic Bottle A');
+ await expect(draft.getByRole('button',{name:'Add to cart',exact:true})).toBeDisabled();
+ expect(aiRequests).toHaveLength(0);expect(errors).toEqual([]);
+ expect(mutations.filter(x=>/complete_sale|adjust_stock|record_expense/i.test(x))).toEqual([]);
+});
