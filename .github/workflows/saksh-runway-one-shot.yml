@@ -27,7 +27,7 @@ jobs:
         run: |
           set -euo pipefail
           npx --yes ara3d@0.31.0 animations
-          npx --yes ara3d@0.31.0 export --preset "The Gala Guest" --detail low --formats glb --animations idle,model_walk,turn_360 --out "$RUNNER_TEMP/saksh-avatar"
+          npx --yes ara3d@0.31.0 export --params tools/saksh-runway/concierge.json --detail low --formats glb --animations idle,model_walk,turn_360,wave --out "$RUNNER_TEMP/saksh-avatar"
       - name: Local browser qualification only (no cloud, credentials, billing or database)
         run: |
           set -euo pipefail
@@ -40,4 +40,14 @@ jobs:
             if curl -fsS http://127.0.0.1:4179/tools/saksh-runway/index.html >/dev/null; then break; fi
             sleep 1
           done
-          node tools/saksh-runway/qualify.mjs "$RUNNER_TEMP/saksh-avatar"
+          node tools/saksh-runway/qualify.mjs "$RUNNER_TEMP/saksh-avatar" "$RUNNER_TEMP/saksh-visual-evidence"
+      - name: Upload short-lived visual preview
+        uses: actions/upload-artifact@v4
+        with:
+          name: saksh-wine-concierge-preview
+          path: |
+            ${{ runner.temp }}/saksh-visual-evidence/concierge-preview.webm
+            ${{ runner.temp }}/saksh-visual-evidence/stage-*.png
+            ${{ runner.temp }}/saksh-visual-evidence/character-evidence.json
+          retention-days: 1
+          if-no-files-found: error
