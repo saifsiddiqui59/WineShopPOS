@@ -55,11 +55,34 @@ function oneEdit(a,b){
  return differences+(b.length-j)>1?false:true;
 }
 const fixedTokens=new Set(["can","bottle","pack","piece","ml","beer","wine","strong","classic","premium","light","ultra","max"]);
+// Curated Hindi/Marathi transcript spellings, for suggestions only.
+// Require every requested token (including package, size and variant).
+// No generic phonetic guessing, inferred alias, or automatic selection.
+const localBrandSpellings=new Map(Object.entries({
+ "टुबॉर्ग":"tuborg","टुबोर्ग":"tuborg","ट्यूबॉर्ग":"tuborg","ट्यूबोर्ग":"tuborg","टुबर्ग":"tuborg","ट्यूबर्ग":"tuborg",
+ "बडवाइजर":"budweiser","बडवाइज़र":"budweiser","बडवाईजर":"budweiser","बडवाईझर":"budweiser","बडवायझर":"budweiser",
+ "किंगफिशर":"kingfisher","किंगफिशर्":"kingfisher","कार्ल्सबर्ग":"carlsberg","कार्लसबर्ग":"carlsberg","कार्ल्सबर्ग्":"carlsberg",
+ "मॅग्नम":"magnum","मैग्नम":"magnum","मॅगनम":"magnum","मैगनम":"magnum"
+}));
+const localDescriptorSpellings=new Map(Object.entries({
+ "क्लासिक":"classic","क्लॅसिक":"classic","स्ट्रॉन्ग":"strong","स्ट्रॉंग":"strong","स्ट्रांग":"strong",
+ "प्रीमियम":"premium","अल्ट्रा":"ultra","मैक्स":"max","मॅक्स":"max","लाइट":"light","लाईट":"light",
+ "कैन":"can","कॅन":"can","कैन्स":"can","कॅन्स":"can","बोतल":"bottle","बोतलें":"bottle","बॉटल":"bottle","बाटली":"bottle","बाटल्या":"bottle",
+ "बीयर":"beer","बियर":"beer","बिअर":"beer","वाइन":"wine","वाईन":"wine","एमएल":"ml"
+}));
+function localScriptSuggestions(words,index){
+ if(!words.some(w=>localBrandSpellings.has(w)))return null;
+ const translated=words.map(w=>localBrandSpellings.get(w)||localDescriptorSpellings.get(w)||w);
+ const buckets=translated.map(w=>index.tokens.get(w)||[]).sort((a,b)=>a.length-b.length);
+ return buckets[0].filter(p=>buckets.every(b=>b.includes(p))).slice(0,12);
+}
 export function suggestBillProducts(query,products,aliases=[]){
  if(matchBillProducts(query,products,aliases).length)return [];
  const words=catalogueTokens(query);
  if(!words.length||words.length>10)return [];
  const index=prepareBillCatalogue(products),matched=new Map();
+ const local=localScriptSuggestions(words,index);
+ if(local!==null)return local;
  for(const word of words){
    const exact=index.tokens.get(word);
    if(exact?.length){matched.set(word,new Map(exact.map(p=>[p,0])));continue;}
