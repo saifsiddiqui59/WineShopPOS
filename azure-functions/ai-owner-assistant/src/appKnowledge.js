@@ -7,6 +7,7 @@ const USER_MANUAL_REFERENCE = {
 };
 
 const TOPICS = [
+  {id:"dev_compact_forms",title:"DEV preview: simple forms and fix next issue",route:"/purchasing/receive",area:"Stock In / Products / Expenses",roles:["ADMIN","MANAGER"],keywords:["compact view","full spreadsheet","fix next required step","duplicate barcode","payment reference"],summary:"DEV preview exposes essential fields first and reuses the existing validations. PROD availability is not assumed.",steps:["Show full spreadsheet for barcode, batch, size, MRP and unit cost.","Use Next Issue or Fix next required step to navigate to the outstanding check.","For a registered barcode open the existing product; receive stock through existing receiving controls.","For uncertain expense or receipt check history before retrying."],cautions:["No validation is bypassed. Do not retry uncertain transactions blindly. This guidance applies only to DEV preview until promoted."]},
   {
     id: "user_manual",
     title: "Open the WineShopPOS User Manual",
@@ -524,7 +525,7 @@ export function searchAppKnowledge(question) {
 
   return {
     question: cleaned,
-    knowledge_version: "2026-12-20-v9",
+    knowledge_version: "2026-12-23-v10-dev",
     read_only: true,
     manual_reference: USER_MANUAL_REFERENCE,
     found: selected.length > 0,

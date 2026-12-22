@@ -1647,3 +1647,6 @@ status. It is not a reporting/compliance function.
 Normal clean days close automatically. Use this page only if WineShopPOS shows
 an end-of-day issue that needs attention.
 <!-- /DAILY_CLOSING_OPERATIONS_20260920 -->
+
+## DEV preview — simpler forms and actionable errors
+In the DEV preview, Add/Edit Product shows essential fields before optional SKU, subcategory, alcohol percentage and image/online verification. Existing exact barcode matches show links to the existing product and (for new manual entry only) receiving more stock; no duplicate product is saved. In Stock In, compact receiving is the default. Show full spreadsheet restores the existing columns; Next Issue or Fix next required step takes you to the first outstanding header, product or financial check. Invoice charges and discounts are still editable and included in existing reconciliation. Expense reference is optional and expandable. A failed or uncertain expense or receipt must be checked in history before retrying. No automatic retry, approval, stock change or new AI service is introduced. Existing billing is unchanged. These DEV instructions do not describe a new PROD release.

@@ -71,11 +71,12 @@ function normalizedProduct(form) {
   };
 }
 
-export default function ProductForm({ initialValue, onSubmit, submitLabel, onApply, onCancel }) {
+export default function ProductForm({ initialValue, onSubmit, submitLabel, onApply, onCancel, allowReceiveLink=false }) {
   const { profile } = useAuth();
-  const { refreshAll } = useShop();
+  const { refreshAll, products=[] } = useShop();
   const [form, setForm] = useState(emptyProduct);
   const [message, setMessage] = useState("");
+  const [saveError,setSaveError]=useState("");
   const [busy, setBusy] = useState(false);
   const [imagePreview, setImagePreview] = useState("");
   const [imageChooserOpen, setImageChooserOpen] = useState(false);
@@ -448,14 +449,18 @@ export default function ProductForm({ initialValue, onSubmit, submitLabel, onApp
     form.imageFile,
   ]);
 
+  const barcodeConflicts=products.filter(item=>item.id!==initialValue?.id&&String(item.barcode||"").trim()!==""&&String(item.barcode).trim()===String(form.barcode||"").trim());
+  const barcodeConflict=barcodeConflicts.length===1?barcodeConflicts[0]:null;
   async function run(handler, successMessage = "") {
-    setBusy(true);
-    setMessage("");
-    const result = await handler(normalizedProduct(form));
-    if (!result?.ok) setMessage(result?.message || "Operation failed.");
-    else if (successMessage) setMessage(successMessage);
-    setBusy(false);
-    return result;
+    if(busy||barcodeConflicts.length)return;
+    setBusy(true);setMessage("");setSaveError("");
+    try{
+      const result=await handler(normalizedProduct(form));
+      if(!result?.ok)setSaveError(result?.message||"Operation not confirmed.");
+      else if(successMessage)setMessage(successMessage);
+      return result;
+    }catch{setSaveError("Save outcome unknown. Check Products before trying again.");}
+    finally{setBusy(false);}
   }
 
   async function submit(event) {
@@ -469,7 +474,7 @@ export default function ProductForm({ initialValue, onSubmit, submitLabel, onApp
   }
 
   return (
-    <form className="panel" onSubmit={submit}>
+    <form className="panel" onSubmit={submit} onInvalid={event=>{const detail=event.target.closest("details");if(detail)detail.open=true;}}>
       {/* PRODUCT_MASTER_REAL_CATALOGUE_20260831 */}
       <div className="purchase-message" style={{ marginBottom: 14 }}>
         SKU is generated automatically. Barcode is required when saving, but Find Product / Image can run before a barcode is known.
@@ -477,8 +482,112 @@ export default function ProductForm({ initialValue, onSubmit, submitLabel, onApp
         <a href="#/products/bulk-import">Bulk Product Import</a>.
       </div>
 
-      <div className="product-enrichment-form-tools">
         <MobileBarcodeScanner open={barcodeCameraOpen} title="Scan Product Barcode" onClose={()=>setBarcodeCameraOpen(false)} onDetected={(code)=>{set("barcode",code);setBarcodeCameraOpen(false);setMessage(`Barcode ${code} scanned. Review and Save Product to persist it.`);}}/>
+
+      <h3>Product essentials</h3>
+      <div className="form-grid">
+        <label>Barcode<div className="inline-field-actions"><input data-scanner-capture="barcode" inputMode="numeric" value={form.barcode} onChange={(e)=>set("barcode",e.target.value)} required/><button type="button" className="secondary-button" onClick={()=>setBarcodeCameraOpen(true)}>Scan Barcode</button></div></label>
+        <label>Product Name<input value={form.name} onChange={(e) => set("name", e.target.value)} required /></label>
+        <label>Brand<input value={form.brand} onChange={(e) => set("brand", e.target.value)} required /></label>
+
+        <label>
+          Category
+          <input
+            list="product-category-options"
+            value={form.category}
+            onChange={(e) => set("category", e.target.value)}
+            placeholder="Type to search or enter a custom category"
+            autoComplete="off"
+            required
+          />
+          <datalist id="product-category-options">
+            {CATEGORY_OPTIONS.map((option) => <option key={option} value={option} />)}
+          </datalist>
+          <small>Search by typing, or type your own custom category.</small>
+        </label>
+
+        <label>Size (ml)<input type="number" min="1" value={form.sizeMl} onChange={(e) => set("sizeMl", e.target.value)} required /></label>
+        <label>Purchase Price<input type="number" min="0" step="0.01" value={form.purchasePrice} onChange={(e) => set("purchasePrice", e.target.value)} onBlur={() => normalizeMoneyField("purchasePrice")} required /></label>
+        <label>MRP<input
+          type="number"
+          min="0"
+          step="0.01"
+          value={form.mrp}
+          onChange={(e) => {
+            const nextMrpText = e.target.value;
+            setForm((current) => {
+              const currentMrp = Number(current.mrp || 0);
+              const currentPrice = Number(current.price || 0);
+              const previousDefault = defaultSellingFromMrp(currentMrp);
+              const canApplyDefault =
+                !sellingPriceTouched ||
+                currentPrice === 0 ||
+                Math.abs(currentPrice - previousDefault) < 0.001;
+              const nextMrp = Number(nextMrpText || 0);
+              return {
+                ...current,
+                mrp: nextMrpText,
+                price:
+                  canApplyDefault && Number.isFinite(nextMrp) && nextMrp > 0
+                    ? moneyText(defaultSellingFromMrp(nextMrp))
+                    : current.price,
+              };
+            });
+          }}
+          onBlur={() => normalizeMoneyField("mrp")}
+          required
+        /></label>
+        <label>Selling Price<input
+          type="number"
+          min="0"
+          step="0.01"
+          value={form.price}
+          onChange={(e) => {
+            setSellingPriceTouched(true);
+            set("price", e.target.value);
+          }}
+          onBlur={() => normalizeMoneyField("price")}
+          required
+        /><small>Defaults to MRP + ₹15 for a new product; you can edit it.</small></label>
+        <label>Low-stock alert at<input type="number" min="0" step="1" value={form.minimumStock} onChange={(e) => set("minimumStock", e.target.value)} required /><small>Not your stock count. You get a low-stock warning when bottles fall to this number. Bottles are added only by receiving a purchase.</small></label>
+        <label>Bottles / Case<input type="number" min="1" step="1" value={form.unitsPerCase} onChange={(e) => set("unitsPerCase", e.target.value)} required /></label>
+      </div>
+
+      <details style={{marginTop:12}}>
+        <summary>More product details (SKU, subcategory, alcohol %)</summary>
+        <div className="form-grid" style={{marginTop:10}}>        <label>SKU<input value={initialValue?.sku || "Auto-generated on save"} readOnly /></label>
+        <label>
+          Subcategory
+          <select
+            value={subcategorySelectValue}
+            onChange={(event) => {
+              const value = event.target.value;
+              set("subcategory", value === "__CUSTOM__" ? "__CUSTOM__" : value);
+            }}
+          >
+            <option value="">Select subcategory</option>
+            {subcategoryOptions.map((option) => (
+              <option key={option} value={option}>{option}</option>
+            ))}
+            <option value="__CUSTOM__">Other / Custom</option>
+          </select>
+          {subcategorySelectValue === "__CUSTOM__" ? (
+            <input
+              value={form.subcategory === "__CUSTOM__" ? "" : String(form.subcategory || "")}
+              onChange={(event) => set("subcategory", event.target.value)}
+              placeholder="Type custom subcategory"
+              autoComplete="off"
+            />
+          ) : null}
+          <small>Choose a category suggestion or use Other / Custom.</small>
+        </label>
+
+        <label>Alcohol %<input type="number" min="0" step="0.1" value={form.alcoholPercentage ?? ""} onChange={(e) => set("alcoholPercentage", e.target.value)} /></label>
+</div>
+      </details>
+      <details style={{marginTop:12}}>
+        <summary>Product image and online verification</summary>
+              <div className="product-enrichment-form-tools">
 
       <div className="form-grid">
           <label>
@@ -772,107 +881,23 @@ export default function ProductForm({ initialValue, onSubmit, submitLabel, onApp
         </div>
       ) : null}
 
-      <div className="form-grid">
-        <label>Barcode<div className="inline-field-actions"><input data-scanner-capture="barcode" inputMode="numeric" value={form.barcode} onChange={(e)=>set("barcode",e.target.value)} required/><button type="button" className="secondary-button" onClick={()=>setBarcodeCameraOpen(true)}>Scan Barcode</button></div></label>
-        <label>SKU<input value={initialValue?.sku || "Auto-generated on save"} readOnly /></label>
-        <label>Product Name<input value={form.name} onChange={(e) => set("name", e.target.value)} required /></label>
-        <label>Brand<input value={form.brand} onChange={(e) => set("brand", e.target.value)} required /></label>
 
-        <label>
-          Category
-          <input
-            list="product-category-options"
-            value={form.category}
-            onChange={(e) => set("category", e.target.value)}
-            placeholder="Type to search or enter a custom category"
-            autoComplete="off"
-            required
-          />
-          <datalist id="product-category-options">
-            {CATEGORY_OPTIONS.map((option) => <option key={option} value={option} />)}
-          </datalist>
-          <small>Search by typing, or type your own custom category.</small>
-        </label>
-
-        <label>
-          Subcategory
-          <select
-            value={subcategorySelectValue}
-            onChange={(event) => {
-              const value = event.target.value;
-              set("subcategory", value === "__CUSTOM__" ? "__CUSTOM__" : value);
-            }}
-          >
-            <option value="">Select subcategory</option>
-            {subcategoryOptions.map((option) => (
-              <option key={option} value={option}>{option}</option>
-            ))}
-            <option value="__CUSTOM__">Other / Custom</option>
-          </select>
-          {subcategorySelectValue === "__CUSTOM__" ? (
-            <input
-              value={form.subcategory === "__CUSTOM__" ? "" : String(form.subcategory || "")}
-              onChange={(event) => set("subcategory", event.target.value)}
-              placeholder="Type custom subcategory"
-              autoComplete="off"
-            />
-          ) : null}
-          <small>Choose a category suggestion or use Other / Custom.</small>
-        </label>
-
-        <label>Size (ml)<input type="number" min="1" value={form.sizeMl} onChange={(e) => set("sizeMl", e.target.value)} required /></label>
-        <label>Alcohol %<input type="number" min="0" step="0.1" value={form.alcoholPercentage ?? ""} onChange={(e) => set("alcoholPercentage", e.target.value)} /></label>
-        <label>Purchase Price<input type="number" min="0" step="0.01" value={form.purchasePrice} onChange={(e) => set("purchasePrice", e.target.value)} onBlur={() => normalizeMoneyField("purchasePrice")} required /></label>
-        <label>MRP<input
-          type="number"
-          min="0"
-          step="0.01"
-          value={form.mrp}
-          onChange={(e) => {
-            const nextMrpText = e.target.value;
-            setForm((current) => {
-              const currentMrp = Number(current.mrp || 0);
-              const currentPrice = Number(current.price || 0);
-              const previousDefault = defaultSellingFromMrp(currentMrp);
-              const canApplyDefault =
-                !sellingPriceTouched ||
-                currentPrice === 0 ||
-                Math.abs(currentPrice - previousDefault) < 0.001;
-              const nextMrp = Number(nextMrpText || 0);
-              return {
-                ...current,
-                mrp: nextMrpText,
-                price:
-                  canApplyDefault && Number.isFinite(nextMrp) && nextMrp > 0
-                    ? moneyText(defaultSellingFromMrp(nextMrp))
-                    : current.price,
-              };
-            });
-          }}
-          onBlur={() => normalizeMoneyField("mrp")}
-          required
-        /></label>
-        <label>Selling Price<input
-          type="number"
-          min="0"
-          step="0.01"
-          value={form.price}
-          onChange={(e) => {
-            setSellingPriceTouched(true);
-            set("price", e.target.value);
-          }}
-          onBlur={() => normalizeMoneyField("price")}
-          required
-        /><small>Defaults to MRP + ₹15 for a new product; you can edit it.</small></label>
-        <label>Low-stock alert at<input type="number" min="0" step="1" value={form.minimumStock} onChange={(e) => set("minimumStock", e.target.value)} required /><small>Not your stock count. You get a low-stock warning when bottles fall to this number. Bottles are added only by receiving a purchase.</small></label>
-        <label>Bottles / Case<input type="number" min="1" step="1" value={form.unitsPerCase} onChange={(e) => set("unitsPerCase", e.target.value)} required /></label>
-      </div>
-
-      {message && <div className="purchase-message error" style={{ marginTop: 12 }}>{message}</div>}
+      </details>
+      {barcodeConflicts.length>0&&<div className="purchase-message error" role="alert" style={{marginTop:12}}>
+        <strong>This barcode is already registered.</strong>
+        <p>{barcodeConflict?barcodeConflict.name+" · "+barcodeConflict.sizeMl+" ml.":"More than one catalogue entry matches. Review Products before continuing."} Correct the physical barcode if this is a different product.</p>
+        {barcodeConflict&&<div className="button-row"><a className="secondary-button" target="_blank" rel="noopener noreferrer" href={"#/products/"+encodeURIComponent(barcodeConflict.id)+"/edit"}>Open existing product</a>{allowReceiveLink&&barcodeConflict.active===true&&<a className="primary-button" target="_blank" rel="noopener noreferrer" href={"#/purchasing/receive?newProduct="+encodeURIComponent(barcodeConflict.id)}>Receive stock for existing product</a>}</div>}
+      </div>}
+      {saveError&&<div className="purchase-message error" role="alert" style={{marginTop:12}}>
+        <strong>{/duplicate|unique constraint|already (?:exists|registered|used)|barcode.*belong/i.test(saveError)?"Product may already exist.":"Product save not confirmed."}</strong>
+        <p>{saveError}</p><p>Check Product Master before repeating the save. If it is a field error, correct the field first.</p>
+        <div className="button-row"><a className="secondary-button" href="#/products" target="_blank" rel="noopener noreferrer">Check existing products</a><button type="button" className="secondary-button" disabled={busy} onClick={()=>{void refreshAll();}}>Refresh catalogue</button></div>
+      </div>}
+      {message && <div className="purchase-message" role="status" style={{ marginTop: 12 }}>{message}</div>}
 
       <div className="button-row" style={{ marginTop: 16 }}>
-        <button type="submit" className="primary-button" disabled={busy}>{busy ? "Saving..." : submitLabel}</button>
-        {onApply ? <button type="button" className="secondary-button" disabled={busy} onClick={applyChanges}>Apply</button> : null}
+        <button type="submit" className="primary-button" disabled={busy||barcodeConflicts.length>0}>{busy ? "Saving..." : submitLabel}</button>
+        {onApply ? <button type="button" className="secondary-button" disabled={busy||barcodeConflicts.length>0} onClick={applyChanges}>Apply</button> : null}
         {onCancel ? <button type="button" className="secondary-button" disabled={busy} onClick={onCancel}>Cancel</button> : null}
       </div>
     </form>

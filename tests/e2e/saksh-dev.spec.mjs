@@ -1308,3 +1308,38 @@ test('synthetic browser: cancelled live bill cannot revive from a stale encrypte
  expect(aiRequests).toHaveLength(0);expect(errors).toEqual([]);
  expect(mutations.filter(x=>/complete_sale|adjust_stock|record_expense/i.test(x))).toEqual([]);
 });
+
+test('synthetic browser: compact receiving preserves spreadsheet and guides blocked purchase',async({page})=>{
+ const {mutations,errors,aiRequests}=await setup(page);
+ await send(page,'new purchase');
+ await send(page,'supplier: Synthetic Supplier');
+ await send(page,'invoice number: COMPACT-REVIEW-1');
+ await send(page,'invoice date: 2026-12-21');
+ await send(page,'add five cases of Synthetic Bottle A, at 1200 per case');
+ await page.getByLabel('Purchase draft sheet',{exact:true}).getByRole('button',{name:'Review receiving',exact:true}).click();
+ const table=page.locator('.purchase-receiving-table');
+ await expect(table.getByRole('columnheader',{name:'Cases',exact:true})).toBeVisible();
+ await expect(table.getByRole('columnheader',{name:'Barcode',exact:true})).toHaveCount(0);
+ await page.getByRole('button',{name:'Show full spreadsheet',exact:true}).click();
+ await expect(table.getByRole('columnheader',{name:'Barcode',exact:true})).toBeVisible();
+ await page.getByRole('button',{name:'Show compact view',exact:true}).click();
+ await page.getByRole('button',{name:'Fix next required step',exact:true}).click();
+ await expect(table.getByRole('columnheader',{name:'Barcode',exact:true})).toBeVisible();
+ await expect(page.getByRole('button',{name:'Approve & Receive Stock',exact:true})).toBeDisabled();
+ expect(aiRequests).toHaveLength(0);expect(errors).toEqual([]);
+ expect(mutations.filter(x=>/receive_stock|purchase_receive|complete_sale|adjust_stock/i.test(x))).toEqual([]);
+});
+test('synthetic browser: optional expense reference stays editable and preserves input',async({page})=>{
+ const {mutations,errors,aiRequests}=await setup(page);
+ await send(page,"let's add an expense");
+ const form=page.locator('form.panel').filter({has:page.getByRole('heading',{name:'Record Expense',exact:true})});
+ await expect(form.getByLabel('Category',{exact:true})).toBeVisible();
+ await expect(form.getByLabel('Reference',{exact:true})).not.toBeVisible();
+ await form.getByText('Payment reference (optional)',{exact:true}).click();
+ await form.getByLabel('Reference',{exact:true}).fill('SYNTH-REF');
+ await form.getByText('Payment reference (optional)',{exact:true}).click();
+ await form.getByText('Payment reference (optional)',{exact:true}).click();
+ await expect(form.getByLabel('Reference',{exact:true})).toHaveValue('SYNTH-REF');
+ expect(aiRequests).toHaveLength(0);expect(errors).toEqual([]);
+ expect(mutations.filter(x=>/record_expense|void_expense/i.test(x))).toEqual([]);
+});

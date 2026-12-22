@@ -215,6 +215,7 @@ export default function AddProduct() {
       <ProductForm
         key={`${barcode}-${params.get("name") || ""}-${fromOcr}`}
         initialValue={initial}
+        allowReceiveLink={!fromOcr}
         onSubmit={save}
         onCancel={cancel}
         submitLabel={fromOcr ? "Create & Return to OCR" : "Create Product"}
