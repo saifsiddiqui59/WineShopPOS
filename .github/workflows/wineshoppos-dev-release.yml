@@ -22,7 +22,7 @@ jobs:
       VITE_SUPABASE_URL: https://juhcypzoacauzmtzqnwd.supabase.co
       SUPABASE_PROJECT_ID: juhcypzoacauzmtzqnwd
       VITE_SUPABASE_ANON_KEY: sb_publishable_DhG0QdJY7ffQHa8xJNia-g_0SxrFWgI
-      # DEV release includes atomic multilingual compound billing and hosted regression checks.
+      # DEV release: extend simplified purchase drafts, procurement and count issue guidance.
       VITE_SAKSH_ENABLED: 'true'
       VITE_AI_OWNER_ENABLED: 'false'
       VITE_AI_API_URL: ''
@@ -112,3 +112,5 @@ jobs:
 # DEV release: verify cancelled billing and unfinished purchase recovery safeguards together.
 
 # DEV release: verify local Hindi and Marathi pronunciation suggestions and explicit variant selection.
+
+# DEV release: actionable ambiguous-bill acknowledgement and manual edit regression.

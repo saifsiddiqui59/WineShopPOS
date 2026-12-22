@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {emptyLiveBill,reviseLiveBill,resolveLiveBill,chooseLiveBillProduct,isLiveBillInstruction,renewLiveVoiceDeadline,pendingVoiceCorrection,previewLiveBill,counterBillInstruction,matchingLiveProducts} from '../src/lib/sakshLiveBill.mjs';
+import {emptyLiveBill,reviseLiveBill,resolveLiveBill,chooseLiveBillProduct,keepPreviousLiveBill,isLiveBillInstruction,renewLiveVoiceDeadline,pendingVoiceCorrection,previewLiveBill,counterBillInstruction,matchingLiveProducts} from '../src/lib/sakshLiveBill.mjs';
 import {billingAliasKey,readBillingAliases,setBillingAlias,prepareBillCatalogue,matchBillProducts,suggestBillProducts} from '../src/lib/sakshBillDraft.mjs';
 test('explicit aliases cannot shadow exact catalogue products or barcodes and are scoped to user and shop',()=>{
  const p={id:'1',active:true,name:'Tuborg Classic CAN',barcode:'123',sizeMl:500},q={id:'2',active:true,name:'Tuborg Strong CAN',barcode:'456',sizeMl:500};
@@ -292,6 +292,12 @@ test('Hindi and Marathi product transcripts suggest only catalogue-matching vari
  assert.deepEqual(suggestBillProducts('ट्यूबोर्ग क्लासिक कॅन',products),[classic]);
  assert.deepEqual(suggestBillProducts('टुबॉर्ग क्लॅसिक बाटली',products),[bottle]);
  assert.deepEqual(suggestBillProducts('बडवाइज़र मैग्नम 500 ml',products),[magnum]);
+ assert.deepEqual(suggestBillProducts('बडवाइज़र मैग्नम ५०० एमएल',products),[magnum]);
+ assert.deepEqual(suggestBillProducts('बडवाइज़र मैग्नम 500एमएल',products),[magnum]);
+ assert.deepEqual(suggestBillProducts('टुबॉर्ग क्लॅसिक ६५०मिलीलिटर',products),[bottle]);
+ assert.deepEqual(suggestBillProducts('टुबॉर्ग क्लासिक ५००मिलीलीटर कॅन',products),[classic]);
+ assert.deepEqual(suggestBillProducts('टुबॉर्ग क्लासिक ६५०एमएल कॅन',products),[]);
+ assert.deepEqual(matchBillProducts('टुबॉर्ग क्लासिक ५००एमएल कॅन',products),[]);
  assert.deepEqual(suggestBillProducts('टुबॉर्ग strong 650 ml',products),[]);
  assert.deepEqual(suggestBillProducts('टुबॉर्ग unknown',products),[]);
  assert.deepEqual(suggestBillProducts('क्लासिक कॅन',products),[]);
@@ -306,6 +312,23 @@ test('Hindi and Marathi product transcripts suggest only catalogue-matching vari
  assert.deepEqual(matchBillProducts('टुबॉर्ग क्लासिक कॅन',products,alias),[classic]);
  assert.deepEqual(suggestBillProducts('टुबॉर्ग क्लासिक कॅन',products,alias),[]);
  assert.deepEqual(suggestBillProducts('टुबॉर्ग क्लासिक कॅन',[{...classic,active:false},strong,bottle]),[]);
+});
+
+test('explicitly keeping an unclear bill preserves rows and all existing confirmation guards',()=>{
+ const products=[{id:'a',name:'Tuborg Classic CAN',active:true},{id:'b',name:'Tuborg Strong CAN',active:true}];
+ const draft=reviseLiveBill(emptyLiveBill(),'bill for 2 Tuborg Classic and 1 Tuborg Strong',products);
+ const unclear=reviseLiveBill(draft,'no three Tuborg',products);
+ assert.equal(unclear.status,'clarify');
+ assert.equal(keepPreviousLiveBill(unclear,draft.revision),null);
+ const kept=keepPreviousLiveBill({...unclear,recovered:true},unclear.revision);
+ assert.deepEqual(kept.rows,draft.rows);
+ assert.equal(kept.status,'ready');assert.equal(kept.recovered,true);
+ assert.equal(keepPreviousLiveBill(kept,kept.revision),null);
+ const ambiguous=reviseLiveBill(emptyLiveBill(),'bill for 2 Tuborg',products);
+ const blocked={...ambiguous,status:'clarify'};
+ const keptAmbiguous=keepPreviousLiveBill(blocked,blocked.revision);
+ assert.equal(resolveLiveBill(keptAmbiguous,products,keptAmbiguous.revision).ok,false);
+ assert.equal(keepPreviousLiveBill({...emptyLiveBill(),status:'clarify'},0),null);
 });
 
 test('remembered Hindi and Marathi pack names resolve consistently without conflicting aliases',()=>{

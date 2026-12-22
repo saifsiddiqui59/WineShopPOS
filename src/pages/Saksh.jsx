@@ -45,7 +45,7 @@ import SakshUsage from "../components/SakshUsage";
 import {mergeGroqUsage} from "../../supabase/functions/saksh-dev/usage.mjs";
 import {quotaCacheKey,loadQuota,saveQuota} from "../lib/sakshQuotaCache.mjs";
 import {parseBillDraft,formatBillDraft} from "../lib/sakshBillDraft.mjs";
-import {emptyLiveBill,reviseLiveBill,resolveLiveBill,matchingLiveProducts,chooseLiveBillProduct,editLiveBillQuantity,isLiveBillInstruction,renewLiveVoiceDeadline,pendingVoiceCorrection,previewLiveBill,counterBillInstruction} from "../lib/sakshLiveBill.mjs";
+import {emptyLiveBill,reviseLiveBill,resolveLiveBill,matchingLiveProducts,chooseLiveBillProduct,editLiveBillQuantity,keepPreviousLiveBill,isLiveBillInstruction,renewLiveVoiceDeadline,pendingVoiceCorrection,previewLiveBill,counterBillInstruction} from "../lib/sakshLiveBill.mjs";
 import {catalogueBillKey,billingAliasKey,readBillingAliases,setBillingAlias,prepareBillCatalogue,suggestBillProducts} from "../lib/sakshBillDraft.mjs";
 import {riskCountRequest,extractWakePhrase,isBillingWakeCommand,voiceFinal,canAutoSubmitVoice,joinVoiceSegments,isVoiceInterrupt,voiceHelpQuery,canMonitorInterruption,detectVoiceLanguage,isBareVoiceStop,prepareRecognitionAudio,releaseAudioStream,localRecognitionRestart} from "../lib/sakshVoice.mjs";
 import {readLines,splitSpeakable} from "../../supabase/functions/saksh-dev/voiceStream.mjs";
@@ -1374,6 +1374,14 @@ function SakshWorkspace({active,onCounterState}){
         {thread.view==="billing"&&(Boolean(liveBill?.rows.length)||liveBill?.status==="clarify")&&<div className="saksh-edit" aria-label="Live billing draft">
           <strong>Live billing draft</strong>
           <small role="status">{liveBill?.notice||"Listening for a bill instruction."}</small>{liveBill?.recovered&&<button type="button" className="secondary-button" disabled={Boolean(interim)||liveSpeechBusy.current} onClick={()=>{const d=liveBillsRef.current[thread.id];if(d?.recovered)saveLiveBill(thread.id,{...d,recovered:false,revision:d.revision+1,notice:"Recovered bill checked. Review current catalogue before adding to cart."});}}>I checked the recovered bill and previous sales</button>}
+          {liveBill?.status==="clarify"&&Boolean(liveBill.rows.length)&&<div className="saksh-controls">
+            <small>Repeat the correction, or keep the previous products and quantities to edit them manually.</small>
+            <button type="button" className="secondary-button" disabled={Boolean(interim)||liveSpeechBusy.current||Boolean(cartPending.current)||thread.pending} onClick={()=>{
+              if(!visibleRef.current||activeRef.current!==thread.id||document.hidden||liveSpeechBusy.current||cartPending.current||requests.current.has(thread.id))return;
+              const next=keepPreviousLiveBill(liveBillsRef.current[thread.id],liveBill.revision);
+              if(next)saveLiveBill(thread.id,next);
+            }}>Keep previous draft</button>
+          </div>}
           {liveBill?.rows.map((row,i)=>{const matches=matchingLiveProducts(row.query,products,billingAliases),matched=matches.length===1?matches[0]:null,aliasRow=thread.id+":"+liveBill.revision+":"+i,suggestions=matches.length?[]:suggestBillProducts(row.query,products,billingAliases);return <div key={i}>
             <div>{row.quantity} × {matched?.name||row.query}</div>{matched&&<small>{matched.sizeMl>1?matched.sizeMl+" ml · ":""}₹{Number(matched.price).toFixed(2)} each · Stock {getStock(matched.id)}</small>}<label className="saksh-bill-quantity">Quantity <input aria-label={"Bill row "+(i+1)+" quantity"} type="number" min={1} max={100} step={1} value={row.quantity} disabled={liveBill.status!=="ready"||Boolean(interim)||liveSpeechBusy.current} onChange={e=>{if(liveSpeechBusy.current)return;const next=editLiveBillQuantity(liveBillsRef.current[thread.id],i,e.target.value,liveBill.revision);if(next)saveLiveBill(thread.id,next);}}/></label>
             {liveBill.status==="ready"&&matchingLiveProducts(row.query,products,billingAliases).length!==1&&<label>Choose exact catalogue product

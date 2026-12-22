@@ -91,7 +91,7 @@ export default function Procurement({sakshImport=null}={}) {
       p_expected_date: expected || null,
       p_notes: null,
     });
-    setMessage(error ? "Unable to create purchase order." : "Draft purchase order created.");
+    setMessage(error ? "Purchase order not confirmed. Check order history before retrying." : "Draft purchase order created.");
     if (!error) { setItems([line()]); await load(); }
     }catch{setMessage("Purchase order outcome unknown. Check order history before retrying.");}finally{submitLock.current=false;}
   }
@@ -196,7 +196,7 @@ export default function Procurement({sakshImport=null}={}) {
 
   return <div>
     <PageHeader title="Advanced Supplier & Procurement" subtitle="Draft → approval → send → receive → supplier balance/payment → purchase return." tier="PLUS" />
-    {message ? <div className="purchase-message">{message}</div> : null}
+    {message ? <div className="purchase-message" role="status">{message}{/unable|unknown|not confirmed|not posted/i.test(message)&&<div className="button-row"><button type="button" className="secondary-button" onClick={async()=>{await load();document.getElementById("procurement-orders")?.scrollIntoView({block:"start",behavior:"smooth"});}}>Refresh orders and check history</button></div>}</div> : null}
 
     <div className="settings-grid">
       <form className="panel" onSubmit={createPO}>
@@ -208,7 +208,7 @@ export default function Procurement({sakshImport=null}={}) {
               {suppliers.filter((s) => s.active !== false).map((s) => <option key={s.id} value={s.id}>{s.supplier_name}</option>)}
             </select>
           </label>
-          <label>Expected Date<input type="date" value={expected} onChange={(e) => setExpected(e.target.value)} /></label>
+          <details open={expected?true:undefined}><summary>Expected delivery date (optional)</summary><label>Expected Date<input type="date" value={expected} onChange={(e) => setExpected(e.target.value)} /></label></details>
         </div>
         <div className="button-row compact supplier-inline-actions">
           <button type="button" className="secondary-button" onClick={() => setSupplierEditor({ open: true, supplier: null })}>+ New Supplier</button>
@@ -234,6 +234,8 @@ export default function Procurement({sakshImport=null}={}) {
           <label>Purchase Order<select value={receive.poId} onChange={(e) => setReceive({ ...receive, poId: e.target.value })} required><option value="">Select ready PO</option>{orders.filter((o) => ["APPROVED", "SENT", "PARTIALLY_RECEIVED"].includes(o.status)).map((o) => <option key={o.id} value={o.id}>{o.po_number} · {o.status}</option>)}</select></label>
           <label>Supplier Invoice<input required value={receive.invoice} onChange={(e) => setReceive({ ...receive, invoice: e.target.value })} /></label>
           <label>Invoice Date<input type="date" required value={receive.date} onChange={(e) => setReceive({ ...receive, date: e.target.value })} /></label>
+        </div>
+        <details style={{marginTop:12}}><summary>Invoice charges and discounts · {money.format(receiveAdjustment)}</summary><div className="settings-fields">
           <label>Freight<input type="number" min="0" step="0.01" value={receive.freightAmount} onChange={(e) => setReceive({ ...receive, freightAmount: e.target.value })} /></label>
           <label>Transport<input type="number" min="0" step="0.01" value={receive.transportAmount} onChange={(e) => setReceive({ ...receive, transportAmount: e.target.value })} /></label>
           <label>Handling<input type="number" min="0" step="0.01" value={receive.handlingAmount} onChange={(e) => setReceive({ ...receive, handlingAmount: e.target.value })} /></label>
@@ -242,7 +244,7 @@ export default function Procurement({sakshImport=null}={}) {
           <label>Invoice Discount<input type="number" min="0" step="0.01" value={receive.invoiceDiscountAmount} onChange={(e) => setReceive({ ...receive, invoiceDiscountAmount: e.target.value })} /></label>
           <label>Miscellaneous<input type="number" min="0" step="0.01" value={receive.miscellaneousAmount} onChange={(e) => setReceive({ ...receive, miscellaneousAmount: e.target.value })} /></label>
           <label>Rounding Adjustment<input type="number" step="0.01" value={receive.roundingAdjustment} onChange={(e) => setReceive({ ...receive, roundingAdjustment: e.target.value })} /></label>
-        </div>
+        </div></details>
         <p className="muted-text">Inventory changes remain inside the controlled PO receive RPC. Net landed-cost adjustment: <strong>{money.format(receiveAdjustment)}</strong></p>
         <button className="primary-button">Receive Goods</button>
       </form>
@@ -255,7 +257,7 @@ export default function Procurement({sakshImport=null}={}) {
           <label>Supplier<select value={payment.supplierId} onChange={(e) => setPayment({ ...payment, supplierId: e.target.value })} required><option value="">Select</option>{suppliers.map((s) => <option key={s.id} value={s.id}>{s.supplier_name}</option>)}</select></label>
           <label>Amount<input type="number" min="0.01" step="0.01" value={payment.amount} onChange={(e) => setPayment({ ...payment, amount: e.target.value })} required /></label>
           <label>Method<select value={payment.method} onChange={(e) => setPayment({ ...payment, method: e.target.value })}>{["BANK_TRANSFER", "UPI", "CASH", "CARD", "CHEQUE", "OTHER"].map((method) => <option key={method}>{method}</option>)}</select></label>
-          <label>Reference<input value={payment.reference} onChange={(e) => setPayment({ ...payment, reference: e.target.value })} /></label>
+          <details open={payment.reference?true:undefined}><summary>Payment reference (optional)</summary><label>Reference<input value={payment.reference} onChange={(e) => setPayment({ ...payment, reference: e.target.value })} /></label></details>
         </div>
         <button className="primary-button">Record Payment</button>
       </form>
@@ -273,7 +275,7 @@ export default function Procurement({sakshImport=null}={}) {
     </div>
 
     <section className="panel" style={{ marginTop: 16 }}>
-      <h3>Purchase Orders</h3>
+      <h3 id="procurement-orders">Purchase Orders</h3>
       {orders.length === 0 ? <EmptyState title="No purchase orders" message="Create a draft purchase order to begin procurement." /> : <div className="data-table-wrapper"><table className="data-table sticky">
         <thead><tr><th>PO</th><th>Supplier</th><th>Status</th><th>Expected</th><th>Total</th><th>Next Action</th></tr></thead>
         <tbody>{orders.map((order) => <tr key={order.id}>

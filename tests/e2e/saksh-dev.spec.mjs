@@ -1166,6 +1166,10 @@ test('synthetic browser: risk-ranked count opens selected snapshot without inven
  await expect(panel).toContainText('Targeted session:');
  expect(selections).toEqual([{p_product_ids:[pid]}]);
  await expect(page.getByRole('button',{name:'Mark Unseen = 0',exact:true})).toBeDisabled();
+ await page.getByRole('button',{name:'Submit Count',exact:true}).click();
+ await expect(page.getByText('Some products have not been counted. Enter actual quantities, including explicit zero for physically absent products.',{exact:true})).toBeVisible();
+ await expect(page.getByRole('button',{name:'Uncounted only (1)',exact:true})).toHaveAttribute('aria-pressed','true');
+ await expect(page.getByLabel('Actual count for Synthetic Bottle A',{exact:true})).toHaveValue('');
  expect(mutations.filter(x=>/approve_stock_count|submit_stock_count|adjust_stock/i.test(x))).toEqual([]);
  expect(errors).toEqual([]);
 });
@@ -1228,6 +1232,13 @@ test('synthetic browser: compound billing preserves conjunctions in catalogue na
  await expect(draft).toContainText('3 × Synthetic Black and White');
  await expect(draft).toContainText('1 × Synthetic Bottle A');
  await expect(draft.getByRole('button',{name:'Add to cart',exact:true})).toBeDisabled();
+ await draft.getByRole('button',{name:'Keep previous draft',exact:true}).click();
+ await expect(draft.getByLabel('Bill row 1 quantity',{exact:true})).toBeEnabled();
+ await expect(draft).toContainText('3 × Synthetic Black and White');
+ await expect(draft).toContainText('1 × Synthetic Bottle A');
+ await draft.getByLabel('Bill row 1 quantity',{exact:true}).fill('2');
+ await expect(draft).toContainText('2 × Synthetic Black and White');
+ await expect(draft.getByRole('button',{name:'Add to cart',exact:true})).toBeEnabled();
  expect(aiRequests).toHaveLength(0);expect(errors).toEqual([]);
  expect(mutations.filter(x=>/complete_sale|adjust_stock|record_expense/i.test(x))).toEqual([]);
 });
@@ -1307,4 +1318,54 @@ test('synthetic browser: cancelled live bill cannot revive from a stale encrypte
  await expect(draft).toHaveCount(0);
  expect(aiRequests).toHaveLength(0);expect(errors).toEqual([]);
  expect(mutations.filter(x=>/complete_sale|adjust_stock|record_expense/i.test(x))).toEqual([]);
+});
+
+test('synthetic browser: compact receiving preserves spreadsheet and guides blocked purchase',async({page})=>{
+ const {mutations,errors,aiRequests}=await setup(page);
+ await send(page,'new purchase');
+ await send(page,'supplier: Synthetic Supplier');
+ await send(page,'invoice number: COMPACT-REVIEW-1');
+ await send(page,'invoice date: 2026-12-21');
+ await send(page,'add five cases of Synthetic Bottle A, at 1200 per case');
+ await page.getByLabel('Purchase draft sheet',{exact:true}).getByRole('button',{name:'Review receiving',exact:true}).click();
+ const table=page.locator('.purchase-receiving-table');
+ await expect(table.getByRole('columnheader',{name:'Cases',exact:true})).toBeVisible();
+ await expect(table.getByRole('columnheader',{name:'Barcode',exact:true})).toHaveCount(0);
+ await page.getByRole('button',{name:'Show full spreadsheet',exact:true}).click();
+ await expect(table.getByRole('columnheader',{name:'Barcode',exact:true})).toBeVisible();
+ await page.getByRole('button',{name:'Show compact view',exact:true}).click();
+ await page.getByRole('button',{name:'Fix next required step',exact:true}).click();
+ await expect(table.getByRole('columnheader',{name:'Barcode',exact:true})).toBeVisible();
+ await expect(page.getByRole('button',{name:'Approve & Receive Stock',exact:true})).toBeDisabled();
+ expect(aiRequests).toHaveLength(0);expect(errors).toEqual([]);
+ expect(mutations.filter(x=>/receive_stock|purchase_receive|complete_sale|adjust_stock/i.test(x))).toEqual([]);
+});
+test('synthetic browser: optional expense reference stays editable and preserves input',async({page})=>{
+ const {mutations,errors,aiRequests}=await setup(page);
+ await send(page,"let's add an expense");
+ const form=page.locator('form.panel').filter({has:page.getByRole('heading',{name:'Record Expense',exact:true})});
+ await expect(form.getByLabel('Category',{exact:true})).toBeVisible();
+ await expect(form.getByLabel('Reference',{exact:true})).not.toBeVisible();
+ await form.getByText('Payment reference (optional)',{exact:true}).click();
+ await form.getByLabel('Reference',{exact:true}).fill('SYNTH-REF');
+ await form.getByText('Payment reference (optional)',{exact:true}).click();
+ await form.getByText('Payment reference (optional)',{exact:true}).click();
+ await expect(form.getByLabel('Reference',{exact:true})).toHaveValue('SYNTH-REF');
+ expect(aiRequests).toHaveLength(0);expect(errors).toEqual([]);
+ expect(mutations.filter(x=>/record_expense|void_expense/i.test(x))).toEqual([]);
+});
+
+test('synthetic browser: purchase draft optional batch fields expand without losing entered data',async({page})=>{
+ const {errors,mutations,aiRequests}=await setup(page);
+ await send(page,'new purchase');
+ await send(page,'add five cases of Synthetic Bottle A, at 1200 per case');
+ const sheet=page.getByLabel('Purchase draft sheet',{exact:true});
+ await expect(sheet.getByLabel('Row 1 Cases',{exact:true})).toHaveValue('5');
+ await expect(sheet.getByLabel('Row 1 Batch',{exact:true})).toHaveCount(0);
+ await sheet.getByRole('button',{name:'Show batch and expiry',exact:true}).click();
+ await sheet.getByLabel('Row 1 Batch',{exact:true}).fill('SYN-BATCH');
+ await expect(sheet.getByLabel('Row 1 Cases',{exact:true})).toHaveValue('5');
+ await expect(sheet.getByLabel('Row 1 Batch',{exact:true})).toHaveValue('SYN-BATCH');
+ expect(aiRequests).toHaveLength(0);expect(errors).toEqual([]);
+ expect(mutations.filter(x=>/receive_stock|purchase_receive|complete_sale|adjust_stock/i.test(x))).toEqual([]);
 });

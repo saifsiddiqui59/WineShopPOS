@@ -14,6 +14,8 @@ export default function StockCount({sakshImport=null,sakshRiskLimit=null}={}) {
   const [activeId, setActiveId] = useState("");
   const [message, setMessage] = useState("");
   const [finder, setFinder] = useState("");
+  const [uncountedOnly,setUncountedOnly]=useState(false);
+  const [countAction,setCountAction]=useState("");
   const [riskRows,setRiskRows]=useState([]);
   const [riskSelected,setRiskSelected]=useState([]);
   const [riskMessage,setRiskMessage]=useState("");
@@ -380,11 +382,13 @@ export default function StockCount({sakshImport=null,sakshRiskLimit=null}={}) {
 
   async function submitCount() {
     if(importLock.current)return;
+    if(items.some(item=>item.counted_quantity==null)){setMessage("Some products have not been counted. Enter actual quantities, including explicit zero for physically absent products.");showUncounted();return;}
     const { error } = await supabase.rpc("submit_stock_count", {
       p_stock_count_id: activeId,
     });
 
-    setMessage(error ? error.message : "Count submitted for approval.");
+    setMessage(error ? "Submission not confirmed. Refresh the count session and review its status before repeating. "+error.message : "Count submitted for approval.");
+    setCountAction(error?"refresh":"");
     if (!error) await loadCounts();
   }
 
@@ -404,10 +408,11 @@ export default function StockCount({sakshImport=null,sakshRiskLimit=null}={}) {
 
     setMessage(
       error
-        ? error.message
+        ? "Approval not confirmed. Check the session status and inventory before repeating. "+error.message
         : "Stock count approved; inventory adjusted and audited.",
     );
 
+    setCountAction(error?"refresh":"");
     if (!error) {
       await Promise.all([loadCounts(), refreshAll()]);
       await loadItems(activeId);
@@ -427,6 +432,8 @@ export default function StockCount({sakshImport=null,sakshRiskLimit=null}={}) {
   );
 
   const visibleItems = activeId ? items : baselineItems;
+  const displayedItems=uncountedOnly&&activeStatus==="OPEN"?visibleItems.filter(item=>item.counted_quantity==null):visibleItems;
+  function showUncounted(){setUncountedOnly(true);requestAnimationFrame(()=>{const node=document.querySelector(".stock-count-page [data-uncounted=\"true\"] input");node?.scrollIntoView({block:"center"});node?.focus({preventScroll:true});});}
 
   const summary = useMemo(
     () =>
@@ -464,7 +471,7 @@ export default function StockCount({sakshImport=null,sakshRiskLimit=null}={}) {
         ) : null}
       </div>
 
-      {message ? <div className="purchase-message">{message}</div> : null}
+      {message ? <div className="purchase-message" role="status">{message}{countAction==="refresh"&&<div className="button-row"><button type="button" className="secondary-button" disabled={importBusy} onClick={async()=>{await loadCounts();await loadItems(activeId);await refreshAll();}}>Refresh session and inventory</button></div>}</div> : null}
       {sakshImport&&<section className="panel" aria-label="Reviewed stock count transfer"><h3>Transfer reviewed SAKSH counts</h3><p>{sakshImport.rows.length} product(s) · Revision {sakshImport.revision}. Only empty count entries are filled; identical counts are skipped. No stock adjustment.</p><p>{importDone?"Transfer verified.":activeStatus!=="OPEN"?"Start or select an OPEN count session first.":importPlan?.ok?importPlan.pending.length+" new counts; "+importPlan.unchanged+" already match.":importPlan?.reason}</p><button type="button" className="primary-button" disabled={importBusy||importDone||!importPlan?.ok} onClick={transferDraft}>{importBusy?"Transferring…":"Confirm transfer to count session"}</button></section>}
 
       <section className="panel" aria-label="Risk-based stock count">
@@ -597,6 +604,11 @@ export default function StockCount({sakshImport=null,sakshRiskLimit=null}={}) {
       </div>
 
       <section className="panel" style={{ marginTop: 16 }}>
+        {activeStatus==="OPEN"&&<div className="button-row" style={{marginBottom:12}}>
+          <button type="button" className="secondary-button" aria-pressed={!uncountedOnly} onClick={()=>setUncountedOnly(false)}>All products</button>
+          <button type="button" className="secondary-button" aria-pressed={uncountedOnly} onClick={showUncounted}>Uncounted only ({summary.unseen})</button>
+          <small>{summary.unseen?"Enter the actual quantity for each uncounted product. Zero means physically absent.":"Every loaded product has a count. Review differences before submitting."}</small>
+        </div>}
         {!activeId ? (
           <div className="stock-count-guidance">
             <strong>No physical count session is open.</strong>
@@ -618,7 +630,7 @@ export default function StockCount({sakshImport=null,sakshRiskLimit=null}={}) {
               </tr>
             </thead>
             <tbody>
-              {visibleItems.map((item) => {
+              {displayedItems.map((item) => {
                 const product = products.find(
                   (row) => row.id === item.product_id,
                 );
@@ -635,12 +647,13 @@ export default function StockCount({sakshImport=null,sakshRiskLimit=null}={}) {
                 }
 
                 return (
-                  <tr key={item.id}>
+                  <tr key={item.id} data-uncounted={item.counted_quantity==null?"true":"false"}>
                     <td>{product?.name || item.product_id.slice(0, 8)}</td>
                     <td>{item.expected_quantity}</td>
                     <td>
                       {activeId ? (
                         <input
+                          aria-label={"Actual count for "+(product?.name||item.product_id.slice(0,8))}
                           type="number"
                           min="0"
                           step="1"
