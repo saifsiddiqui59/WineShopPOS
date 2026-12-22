@@ -1230,3 +1230,49 @@ test('synthetic browser: rejected live bill retains editable quantities and allo
  expect(aiRequests).toHaveLength(0);expect(errors).toEqual([]);
  expect(mutations.filter(x=>/complete_sale|adjust_stock|record_expense/i.test(x))).toEqual([]);
 });
+
+test('synthetic browser: cancelled live bill cannot revive from a stale encrypted snapshot',async({page})=>{
+ await page.addInitScript(()=>{
+  class RecognitionFixture{
+   constructor(){this.processLocally=false;this.results=[];window.__cancelBillRecognizer=this;}
+   static async available(){return 'available';}
+   start(){this.started=true;this.onstart?.();}
+   abort(){this.started=false;this.onend?.();}
+   emit(text){const index=this.results.length,item=[{transcript:text}];item.isFinal=true;this.results.push(item);this.onresult?.({resultIndex:index,results:this.results});}
+  }
+  Object.defineProperty(window,'SpeechRecognition',{configurable:true,value:RecognitionFixture});
+ });
+ const {mutations,errors,aiRequests}=await setup(page);
+ await send(page,'return to billing');
+ await page.getByRole('button',{name:'Speak',exact:true}).click();
+ await expect.poll(()=>page.evaluate(()=>!!window.__cancelBillRecognizer?.started)).toBe(true);
+ await page.evaluate(()=>window.__cancelBillRecognizer.emit('bill for 4 Synthetic Bottle A'));
+ const draft=page.getByLabel('Live billing draft',{exact:true});
+ await expect(draft).toContainText('4 × Synthetic Bottle A');
+ await expect.poll(async()=> (await savedLocalSheet(page,'billingRecovery'))?.sheet?.rows[0]?.quantity).toBe(4);
+ const oldId=(await savedLocalSheet(page,'billingRecovery')).sheet.id;
+ const oldRecord=await page.evaluate(async()=>{
+  const db=await new Promise((resolve,reject)=>{const q=indexedDB.open('wineshoppos_purchase_drafts_v1');q.onsuccess=()=>resolve(q.result);q.onerror=reject;});
+  try{return await new Promise((resolve,reject)=>{const q=db.transaction('purchase_drafts').objectStore('purchase_drafts').getAll();q.onsuccess=()=>resolve(q.result.find(r=>r.id.startsWith('saksh-sheet:')));q.onerror=reject;});}finally{db.close();}
+ });
+ await page.evaluate(()=>window.__cancelBillRecognizer.emit('cancel draft'));
+ await expect(draft).toHaveCount(0);
+ await expect.poll(()=>page.evaluate(id=>Object.keys(sessionStorage).filter(k=>k.endsWith(':retired')).some(k=>JSON.parse(sessionStorage.getItem(k)).some(x=>x.id===id)),oldId)).toBe(true);
+ await page.evaluate(()=>window.__cancelBillRecognizer.emit('bill for 2 Synthetic Bottle A'));
+ await expect(draft).toContainText('2 × Synthetic Bottle A');
+ await expect.poll(async()=> (await savedLocalSheet(page,'billingRecovery'))?.sheet?.rows[0]?.quantity).toBe(2);
+ expect((await savedLocalSheet(page,'billingRecovery')).sheet.id).not.toBe(oldId);
+ await draft.getByRole('button',{name:'Discard draft',exact:true}).click();
+ await expect(draft).toHaveCount(0);
+ await expect.poll(async()=> (await savedLocalSheet(page,'billingRecovery'))?.sheet||null).toBe(null);
+ await page.evaluate(async record=>{
+  const db=await new Promise((resolve,reject)=>{const q=indexedDB.open('wineshoppos_purchase_drafts_v1');q.onsuccess=()=>resolve(q.result);q.onerror=reject;});
+  try{await new Promise((resolve,reject)=>{const tx=db.transaction('purchase_drafts','readwrite');tx.objectStore('purchase_drafts').put(record);tx.oncomplete=resolve;tx.onerror=reject;});}finally{db.close();}
+ },oldRecord);
+ await page.reload();
+ await expect(page.locator('.saksh-input')).toHaveAttribute('data-purchase-recovery-ready','yes');
+ await send(page,'return to billing');
+ await expect(draft).toHaveCount(0);
+ expect(aiRequests).toHaveLength(0);expect(errors).toEqual([]);
+ expect(mutations.filter(x=>/complete_sale|adjust_stock|record_expense/i.test(x))).toEqual([]);
+});

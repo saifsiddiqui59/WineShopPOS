@@ -296,12 +296,18 @@ function SakshWorkspace({active,onCounterState}){
   const liveInputRef=useRef(null);
   liveInputRef.current=acceptLiveBillInput;
   const liveBill=liveBills[thread.id];
-  function saveLiveBill(id,value){
+  function saveLiveBill(id,value,{alreadyRetired=false}={}){
     const previous=liveBillsRef.current[id];
-    const next=value.rows.length?{...value,recoveryId:value.recoveryId||previous?.recoveryId||crypto.randomUUID(),recovered:value.recovered??previous?.recovered??false}:value;
+    // Retire a cancelled draft before its asynchronous encrypted deletion.
+    if(!value.rows.length&&previous?.rows.length&&!alreadyRetired&&!retireDraft(window.sessionStorage,recoveryKey,previous.recoveryId)){
+      setVoiceNotice("Cannot safely discard the saved bill. Check browser storage; the previous draft was kept.");
+      return false;
+    }
+    const next=value.rows.length?{...value,recoveryId:previous?.rows.length?(previous.recoveryId||crypto.randomUUID()):crypto.randomUUID(),recovered:value.recovered??previous?.recovered??false}:{...value,recoveryId:undefined,recovered:false};
     liveBillsRef.current={...liveBillsRef.current,[id]:next};
     setLiveBills(liveBillsRef.current);
     patch(id,{billingRecovery:next.rows.length?{kind:"billing",id:next.recoveryId,status:"editing",revision:next.revision,rows:next.rows}:null});
+    return true;
   }
   function acceptLiveBillInput(id,text,{spoken=true}={}){
     const sessionState=liveSession.current;
@@ -350,7 +356,7 @@ function SakshWorkspace({active,onCounterState}){
     if(isLiveBillInstruction(text,hasDraft)){
       if(!hasDraft&&requests.current.has(id))cancelPendingRequest(id);
       const next=reviseLiveBill(state,text,products,billingAliases);
-      saveLiveBill(id,next);
+      if(!saveLiveBill(id,next))return true;
       if(next.rows.length){sessionState.targetView="billing";patch(id,{view:"billing"});}
       setVoiceNotice(next.notice);
       return true;
@@ -1080,7 +1086,7 @@ function SakshWorkspace({active,onCounterState}){
     const event={type:"draft",rows:resolved.rows,id:crypto.randomUUID(),threadId:id,draftId:turnId,liveRevision:revision+1};
     if(!retireDraft(window.sessionStorage,recoveryKey,liveBillsRef.current[id]?.recoveryId)){setVoiceNotice("Cannot safely retire the saved bill. Keep the draft open and check browser storage.");return;}
     cartPending.current=event.id;
-    stopVoice();saveLiveBill(id,{...emptyLiveBill(),revision:revision+1});
+    stopVoice();saveLiveBill(id,{...emptyLiveBill(),revision:revision+1},{alreadyRetired:true});
     setThreads(old=>patchThread(appendTurn(old,id,{id:turnId,role:"Saksh",message:formatBillDraft(resolved.rows),kind:"billDraft",rows:resolved.rows,draftStatus:"applying"}),id,{view:"billing"}));
     setCommand(event);
     setVoiceNotice("Adding the latest reviewed quantities to the cart. Checkout remains manual.");
