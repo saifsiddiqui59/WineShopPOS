@@ -197,3 +197,42 @@ test('synthetic indexed catalogue performance sample: 1000 mixed lookups against
  durations.sort((a,b)=>a-b);
  t.diagnostic('synthetic catalog 5000 items; build '+buildMs.toFixed(2)+' ms; lookup median '+durations[500].toFixed(3)+' ms; p95 '+durations[950].toFixed(3)+' ms');
 });
+
+test('compound counter speech applies corrections and additions in one revision',()=>{
+ const products=[
+ {id:'a',active:true,name:'Tuborg Classic CAN',barcode:'123',sizeMl:500},
+ {id:'b',active:true,name:'Budweiser Magnum CAN',barcode:'456',sizeMl:500},
+ {id:'c',active:true,name:'Kingfisher Ultra CAN',barcode:'789',sizeMl:500}
+ ],aliases=[{name:'tuborg',productId:'a'}];
+ const empty=emptyLiveBill();
+ const take=(state,raw)=>reviseLiveBill(state,counterBillInstruction(raw,state,products,aliases,true),products,aliases);
+ const s=take(empty,'Two Tuborg, no three, and add two Magnum');
+ assert.equal(s.status,'ready');assert.equal(s.revision,1);
+ assert.deepEqual(s.rows,[{quantity:3,query:'Tuborg'},{quantity:2,query:'Magnum'}]);
+ const corrected=take(s,'Remove one Magnum and add two KF');
+ assert.equal(corrected.status,'ready');assert.equal(corrected.revision,2);
+ assert.deepEqual(corrected.rows.map(r=>r.quantity),[3,1,2]);
+ const extra=take(corrected,'One more Tuborg');
+ assert.equal(extra.rows[0].quantity,4);
+ const hindi=take(extra,'Tuborg तीन कर दो');
+ assert.equal(hindi.rows[0].quantity,3);
+ const marathi=take(hindi,'आणखी दोन Tuborg');
+ assert.equal(marathi.rows[0].quantity,5);
+ const mixed=take(marathi,'नहीं चार Tuborg कर दो और add one Magnum');
+ assert.equal(mixed.status,'ready');assert.deepEqual(mixed.rows.map(r=>r.quantity),[4,2,2]);
+ assert.deepEqual(previewLiveBill(empty,counterBillInstruction('Two Tuborg, no three, and add two Magnum',empty,products,aliases,true),products,aliases).rows.map(r=>r.quantity),[3,2]);
+ assert.deepEqual(empty.rows,[]);
+ assert.equal(isLiveBillInstruction(counterBillInstruction('Two Tuborg, no three',empty,products,aliases,false)),false);
+});
+test('compound draft corrections are atomic if a clause is ambiguous, invalid, or unrelated',()=>{
+ const products=[{id:'a',active:true,name:'Tuborg CAN'},{id:'b',active:true,name:'Magnum CAN'}];
+ const original=reviseLiveBill(emptyLiveBill(),'bill for 2 Tuborg and 2 Magnum',products);
+ for(const text of ['remove one Tuborg and add 999 Magnum','remove one Tuborg and no three cans','remove one Tuborg and add two UnknownBrand','remove one Tuborg and cancel draft']){
+   const next=reviseLiveBill(original,text,products);
+   assert.equal(next.status,'clarify',text);assert.deepEqual(next.rows,original.rows,text);
+   assert.equal(resolveLiveBill(next,products,next.revision).ok,false);
+ }
+ const preserved=reviseLiveBill(original,'no three Tuborg, make it four Tuborg',products);
+ assert.equal(preserved.rows[0].quantity,4);
+ assert.equal(preserved.revision,original.revision+1);
+});
