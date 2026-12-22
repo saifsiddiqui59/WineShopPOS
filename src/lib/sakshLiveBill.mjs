@@ -1,14 +1,12 @@
 // Silent live billing is local-only. Final utterances revise an uncommitted draft,
 // never the POS cart, payment, sale, stock or other shop data.
-import {parseBillDraft,formatBillDraft,matchBillProducts,catalogueBillKey,suggestBillProducts} from "./sakshBillDraft.mjs";
+import {parseBillDraft,formatBillDraft,matchBillProducts,catalogueBillKey,suggestBillProducts,normalizeBillUnitToken} from "./sakshBillDraft.mjs";
 const words={zero:0,one:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10,eleven:11,twelve:12,thirteen:13,fourteen:14,fifteen:15,sixteen:16,seventeen:17,eighteen:18,nineteen:19,twenty:20};
 Object.assign(words,{"शून्य":0,"एक":1,"दो":2,"दोन":2,"तीन":3,"चार":4,"पाँच":5,"पांच":5,"पाच":5,"छह":6,"सहा":6,"सात":7,"आठ":8,"नौ":9,"नऊ":9,"दस":10,"दहा":10,"ग्यारह":11,"अकरा":11,"बारह":12,"बारा":12,"तेरह":13,"तेरा":13,"चौदह":14,"चौदा":14,"पंद्रह":15,"पंधरा":15,"सोलह":16,"सोळा":16,"सत्रह":17,"सतरा":17,"अठारह":18,"अठरा":18,"उन्नीस":19,"एकोणीस":19,"बीस":20,"वीस":20,ek:1,do:2,don:2,teen:3,tin:3,chaar:4,char:4,paanch:5,panch:5,paach:5,chhe:6,saha:6,saat:7,aath:8,nau:9,nauu:9,das:10,daha:10});
 const NUM="(?:\\d{1,3}|"+Object.keys(words).sort((a,b)=>b.length-a.length).join("|")+")";
 const quantity=x=>/^\d+$/u.test(x)?Number(x):words[x.toLowerCase()];
 const clean=x=>String(x||"").normalize("NFC").replace(/[०-९]/gu,d=>String(d.charCodeAt(0)-0x0966)).trim().replace(/[.!?।]+$/u,"").trim();
-const unitWords={"कैन":"can","कॅन":"can","केन":"can","कॅन्स":"can","कैन्स":"can","बोतल":"bottle","बोतलें":"bottle","बॉटल":"bottle","बाटली":"bottle","बाटल्या":"bottle","बॉटल्स":"bottle","पीस":"piece","नग":"piece","पैक":"pack","पॅक":"pack","पैकेट":"pack","पॅकेट":"pack"};
-const unitToken=x=>Object.hasOwn(unitWords,x)?unitWords[x]:x;
-const normalized=x=>clean(x).toLowerCase().replace(/\b(cans|bottles|pieces|packs)\b/gu,m=>m.slice(0,-1)).split(/\s+/u).map(unitToken).join(" ").trim();
+const normalized=x=>clean(x).toLowerCase().replace(/\b(cans|bottles|pieces|packs)\b/gu,m=>m.slice(0,-1)).split(/\s+/u).map(normalizeBillUnitToken).join(" ").trim();
 const unitOnly=x=>/^(?:more|can|bottle|piece|pack|of them|of those|of these|it|them)$/iu.test(normalized(x));
 const initial=/^(?:(?:prepare|make|create|draft)(?:\s+(?:a|the|new))?\s+bill|bill)(?:\s+for|\s*:)\s*/iu;
 const cancel=/^(?:cancel (?:that|this|the bill|bill|draft)|discard (?:that|this|the bill|bill|draft)|start over)$/iu;
