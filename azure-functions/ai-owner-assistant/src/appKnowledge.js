@@ -7,6 +7,7 @@ const USER_MANUAL_REFERENCE = {
 };
 
 const TOPICS = [
+  {id:"dev_environment_strip",title:"DEV indicator and mode switch",route:"/saksh",area:"Luna",roles:["ADMIN"],keywords:["qa badge","dev badge","normal app","luna switch"],summary:"The DEV indicator is a non-overlapping strip above the application. Use Normal app or Luna AI in the header to switch modes.",steps:["Use the Normal app button to exit Luna.","Use Luna AI in the normal application to return."],cautions:["DEV indicator is not rendered in PROD."]},
   {id:"dev_luna_auto",title:"Luna automatic Wine Concierge (DEV)",route:"/saksh",area:"Luna",roles:["ADMIN","MANAGER"],keywords:["luna","hey luna","wine concierge","animation"],summary:"Luna is the new DEV assistant name. The built-in character loads automatically on the idle home screen.",steps:["Open the AI assistant.","Say Hey Luna if local wake recognition is enabled.","Turn off Show Wine Concierge on home page in Settings if desired."],cautions:["Old Hey Saksh wake phrase remains compatible. PROD is unchanged."]},
   {id:"dev_concierge_preview",title:"Experimental SAKSH Wine Concierge",route:"/saksh",area:"SAKSH",roles:["ADMIN","MANAGER"],keywords:["wine concierge","concierge animation","local concierge model"],summary:"Optional developer preview only when the dedicated build flag is enabled; not available by default or in PROD.",steps:["Open SAKSH settings and choose Wine Concierge (experimental), if available.","Choose the approved local GLB. The animation appears only on an empty home view when the counter and voice are idle.","Disable concierge preview to remove it."],cautions:["File stays local. No AI calls, sales, microphone access or shop data changes. This is not a released feature."]},
   {id:"dev_compact_forms",title:"DEV preview: simple forms and fix next issue",route:"/purchasing/receive",area:"Stock In / Products / Expenses",roles:["ADMIN","MANAGER"],keywords:["compact view","full spreadsheet","fix next required step","duplicate barcode","payment reference"],summary:"DEV preview exposes essential fields first and reuses the existing validations. PROD availability is not assumed.",steps:["Show full spreadsheet for barcode, batch, size, MRP and unit cost.","Use Next Issue or Fix next required step to navigate to the outstanding check.","For a registered barcode open the existing product; receive stock through existing receiving controls.","For uncertain expense, receipt or purchase order check history before retrying. In physical stock count use Uncounted only and enter an explicit zero only when the product is physically absent. Optional batch, expiry and delivery fields can be expanded."],cautions:["No validation is bypassed. Do not retry uncertain transactions blindly. This guidance applies only to DEV preview until promoted."]},
@@ -527,7 +528,7 @@ export function searchAppKnowledge(question) {
 
   return {
     question: cleaned,
-    knowledge_version: "2026-12-23-v13-dev",
+    knowledge_version: "2026-12-23-v14-dev",
     read_only: true,
     manual_reference: USER_MANUAL_REFERENCE,
     found: selected.length > 0,

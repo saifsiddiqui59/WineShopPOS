@@ -1404,3 +1404,27 @@ test('synthetic browser: Luna built-in V4 concierge loads automatically on home'
  await expect(view).toHaveCount(0);
  expect(mutations).toEqual([]);expect(aiRequests).toEqual([]);expect(errors).toEqual([]);
 });
+
+
+test('synthetic browser: QA DEV strip never overlaps the normal and Luna mode switch',async({page})=>{
+ const {mutations,errors,aiRequests}=await setup(page);
+ const badge=page.locator('[data-environment-badge="QA-DEV-V5"]');
+ async function check(name){
+  const button=page.getByRole('button',{name,exact:true});
+  await expect(badge).toBeVisible();await expect(button).toBeVisible();
+  expect(await badge.evaluate(e=>getComputedStyle(e).position)).toBe('static');
+  const bb=await badge.boundingBox(),tb=await button.boundingBox();
+  expect(bb&&tb).toBeTruthy();
+  expect(bb.y+bb.height).toBeLessThanOrEqual(tb.y+1);
+  await button.click({trial:true});
+  return button;
+ }
+ for(const viewport of [{width:1280,height:800},{width:390,height:844}]){
+  await page.setViewportSize(viewport);await page.evaluate(()=>window.scrollTo(0,0));
+  await (await check('Normal app')).click();
+  await expect(page).toHaveURL(/#\\/owner/);
+  await (await check('Luna AI')).click();
+  await expect(page.getByRole('heading',{name:'LUNA',exact:true})).toBeVisible();
+ }
+ expect(mutations).toEqual([]);expect(aiRequests).toEqual([]);expect(errors).toEqual([]);
+});

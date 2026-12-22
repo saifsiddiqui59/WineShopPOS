@@ -126,3 +126,5 @@ jobs:
 # DEV release: verify local Hindi and Marathi pronunciation suggestions and explicit variant selection.
 
 # DEV release: actionable ambiguous-bill acknowledgement and manual edit regression.
+
+# DEV release: keep the environment label in document flow and verify the mode switch at desktop and mobile widths.

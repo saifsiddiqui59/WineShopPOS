@@ -1661,3 +1661,6 @@ In a developer build explicitly enabling the preview, open SAKSH Settings → Wi
 
 ## DEV: Luna (formerly SAKSH) automatic concierge
 The assistant is now named Luna in DEV. Open the existing AI assistant route to see the built-in V4 character automatically on the idle home screen. No model upload is needed. Use Settings → Wine Concierge (experimental) → Show Wine Concierge on home page to turn it off. Optional local overrides remain available. Say Hey Luna; Hey Saksh remains a compatibility wake phrase. Animation unloads during active voice or billing. No new AI provider or database operations. PROD is unchanged.
+
+### DEV environment indicator
+The red QA / DEV · V5 · NOT PROD indicator is a narrow strip above the application rather than a floating badge. It does not cover the Normal app / Luna AI switch or other header controls. The production application does not display this DEV indicator.
