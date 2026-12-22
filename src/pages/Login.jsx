@@ -129,7 +129,7 @@ export default function Login() {
             fontWeight:900,
             letterSpacing:".08em"
           }}>
-            {environment.label}
+            <span data-testid="login-environment">{environment.label}</span>
           </span>
           {demoMode ? (
             <span style={{
@@ -148,7 +148,7 @@ export default function Login() {
         <h1>WineShop POS</h1>
         <p>
           {demoMode
-            ? "Try the disposable demo workspace. Business changes stay in this browser session only."
+            ? (environment.qa ? "Sign in to the DEV demo account. Your account permissions determine which workspace opens." : "Try the disposable demo workspace. Business changes stay in this browser session only.")
             : "Sign in to your shop"}
         </p>
 
@@ -184,8 +184,7 @@ export default function Login() {
             lineHeight:1.5,
             color:"#bae6fd"
           }}>
-            Demo data resets after logout/new browser session. The server-side
-            trial timer does not reset when browser data is cleared.
+            {environment.qa ? "DEV demo access is isolated from production. Full DEV demo shops retain test data; disposable demos reset after logout. Trial expiry is enforced by the server." : "Demo data resets after logout/new browser session. The server-side trial timer does not reset when browser data is cleared."}
           </div>
         ) : null}
 

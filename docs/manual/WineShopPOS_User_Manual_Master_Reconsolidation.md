@@ -1667,3 +1667,6 @@ The red QA / DEV · V5 · NOT PROD indicator is a narrow strip above the applica
 
 ### DEV Luna runway choreography
 Luna approaches the center of the stage using three walk cycles, transitions into a held waist pose, turns, greets, and finishes in a stationary fashion stance. The same reduced-motion and billing/voice safeguards apply. The demo login uses the same DEV build.
+
+### DEV login identity
+The current V5 DEV host shows QA / DEV · NOT PROD on login and the application strip. The demo link additionally shows DEMO LOGIN. Demo is an account entry mode on DEV, not a separate deployment. Full DEV demo shops retain their isolated test inventory; disposable demo accounts reset their temporary data.

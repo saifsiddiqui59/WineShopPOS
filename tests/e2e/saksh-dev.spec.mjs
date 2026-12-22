@@ -22,6 +22,8 @@ const rpc={
  telegram_status_v1:{ready:false,chats:[],pending:[],recent:[]},
  // Existing stable SELECT-only owner alert RPC; not a stock or financial mutation.
  loss_control_exceptions_v3:[],
+ // Verified STABLE read-only demand calendar; normal owner page requests it during mode switch.
+ demand_events_v1:[],
  vision_samples_v1:[],vision_events_list_v1:[],vision_share_settings_v1:{share_photos:false,use_shared:false},
 };
 const cors={'access-control-allow-origin':'*','access-control-allow-headers':'authorization,apikey,x-client-info,content-type,accept,accept-profile,content-profile,prefer,range,range-unit,x-supabase-api-version,x-retry-count','access-control-allow-methods':'GET,HEAD,POST,DELETE,OPTIONS','access-control-expose-headers':'content-range,content-profile'};
@@ -1445,4 +1447,19 @@ test('synthetic browser: Luna runway moves across the stage and reaches the fash
  await expect(view).toContainText('Ready',{timeout:30000});
  await view.screenshot({path:'test-results/luna-final-stance.png'});
  expect(mutations).toEqual([]);expect(aiRequests).toEqual([]);expect(errors).toEqual([]);
+});
+
+
+test('synthetic browser: login clearly identifies DEV and demo entry',async({page})=>{
+ await page.route('**/*',async route=>{
+  const req=route.request(),url=new URL(req.url());
+  if(url.origin===WEB&&['GET','HEAD'].includes(req.method()))return route.continue();
+  return route.abort();
+ });
+ await page.goto(WEB+'/?utm_source=chatgpt.com#/saksh');
+ await expect(page.getByTestId('login-environment')).toHaveText('QA / DEV · NOT PROD',{timeout:20000});
+ await page.goto(WEB+'/#/login?mode=demo');
+ await expect(page.getByTestId('login-environment')).toHaveText('QA / DEV · NOT PROD');
+ await expect(page.getByText('DEMO LOGIN',{exact:true})).toBeVisible();
+ await expect(page.getByText('Sign in to the DEV demo account.',{exact:false})).toBeVisible();
 });
