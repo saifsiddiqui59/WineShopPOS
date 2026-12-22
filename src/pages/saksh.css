@@ -156,3 +156,8 @@ html[data-theme="dark"] .saksh-dev-design .saksh-workspace .saksh-input input{ba
 .saksh-chat-only .saksh-console.saksh-empty.saksh-concierge-home{padding-bottom:20px;overflow-y:auto;justify-content:safe center;gap:8px}
 .saksh-concierge-home .saksh-welcome{margin-bottom:4px}
 .saksh-concierge-home .saksh-input{flex-shrink:0}
+
+/* Account for the in-flow QA/DEV strip only when it actually renders. */
+#root:has(> .environment-preview-badge[data-environment-visible="true"]) .saksh-workspace{min-height:calc(100dvh - 90px)}
+#root:has(> .environment-preview-badge[data-environment-visible="true"]) .saksh-chat-only .saksh-console{height:calc(100dvh - 154px);max-height:calc(100dvh - 154px)}
+@media(max-width:620px){#root:has(> .environment-preview-badge[data-environment-visible="true"]) .saksh-chat-only .saksh-console{height:calc(100dvh - 254px);max-height:none}}
