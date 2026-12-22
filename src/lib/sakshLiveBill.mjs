@@ -140,7 +140,9 @@ function reviseSingleBill(previous,raw,products=[],aliases=[]){
  if(initial.test(text)){
    // A correction can occur inside the same final speech result.
    const parts=text.replace(initial,"").split(/\s*[,;]\s*(?=(?:no|actually|make it|change it)\b)|\s+(?=(?:no|actually)\s+(?:\d|one|two|three|four|five|six|seven|eight|nine|ten)\b)/iu);
-   const lines=parts.shift().split(/\s*(?:;|\band\b|\s+और\s+|\s+आणि\s+)\s*/iu).map(readLine);
+   // compoundParts already identifies explicit quantity/operation boundaries.
+   // Keep ordinary conjunctions inside a catalogue name.
+   const lines=[readLine(parts.shift())];
    if(!lines.length||lines.some(x=>!x))return fail(state,"Say bill for a quantity and exact product name.");
    let next=result(state,lines,"Draft prepared. Keep speaking to correct it.");
    for(const correction of parts){if(next.status!=="ready")break;next=reviseLiveBill(next,correction,products,aliases);}
@@ -199,7 +201,8 @@ export function counterBillInstruction(raw,state,products,aliases=[],inBilling=f
  const text=normalizeLiveInstruction(raw);
  if(!inBilling||isLiveBillInstruction(text,Boolean(state?.rows.length)))return text;
  if(!text||text.length>500)return text;
- const parts=text.split(/\s*(?:;|\band\b|\s+और\s+|\s+आणि\s+)\s*/iu).map(readLine);
+ // A single remaining clause can contain a conjunction in a product name.
+ const parts=[readLine(text)];
  if(!parts.length||parts.some(line=>!line||unitOnly(line.query)||(!matchingLiveProducts(line.query,products,aliases).length&&!suggestBillProducts(normalized(line.query),products,aliases).length)))return text;
  if(!state?.rows.length)return "bill for "+text;
  // Preserve all validated items without treating a second bare quantity as a replacement.

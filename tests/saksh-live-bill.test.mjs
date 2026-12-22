@@ -237,6 +237,22 @@ test('compound draft corrections are atomic if a clause is ambiguous, invalid, o
  assert.equal(preserved.revision,original.revision+1);
 });
 
+test('ordinary conjunctions remain part of catalogue names in compound voice billing',()=>{
+ const products=[{id:'a',name:'Fixture Black and White',active:true},{id:'b',name:'Fixture Magnum',active:true},{id:'c',name:'Fixture Red और Blue',active:true},{id:'d',name:'Fixture Green आणि Gold',active:true}];
+ const take=(state,raw)=>reviseLiveBill(state,counterBillInstruction(raw,state,products,[],true),products);
+ let draft=take(emptyLiveBill(),'two Fixture Black and White');
+ assert.equal(draft.status,'ready');assert.deepEqual(draft.rows,[{quantity:2,query:'Fixture Black and White'}]);
+ draft=take(draft,'add one Fixture Red और Blue and two Fixture Magnum');
+ assert.equal(draft.status,'ready');assert.deepEqual(draft.rows.map(r=>r.quantity),[2,1,2]);
+ draft=take(draft,'one Fixture Green आणि Gold');
+ assert.equal(draft.status,'ready');assert.equal(draft.rows.at(-1).query,'Fixture Green आणि Gold');
+ assert.equal(resolveLiveBill(draft,products,draft.revision).ok,true);
+ const explicit=reviseLiveBill(emptyLiveBill(),'bill for 2 Fixture Black and White and 3 Fixture Magnum',products);
+ assert.deepEqual(explicit.rows,[{quantity:2,query:'Fixture Black and White'},{quantity:3,query:'Fixture Magnum'}]);
+ const invalid=take(draft,'remove one Fixture Magnum and add 999 Fixture Black and White');
+ assert.equal(invalid.status,'clarify');assert.deepEqual(invalid.rows,draft.rows);
+});
+
 test('short brand corrections use the draft context but new additions require independent resolution',()=>{
  const classic={id:'classic',active:true,name:'Tuborg Classic CAN',barcode:'123',sizeMl:500};
  const strong={id:'strong',active:true,name:'Tuborg Strong CAN',barcode:'456',sizeMl:500};
