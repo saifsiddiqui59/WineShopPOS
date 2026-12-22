@@ -1,4 +1,7 @@
-import { Suspense, useEffect, useRef, useState } from "react";
+import { Suspense, lazy, useEffect, useRef, useState } from "react";
+import { conciergeVisible } from "../lib/sakshConcierge.mjs";
+const CONCIERGE_PREVIEW=import.meta.env.VITE_SAKSH_CONCIERGE_PREVIEW==="true";
+const ConciergePreview=lazy(()=>import("../components/SakshConciergePreview").catch(()=>({default:()=>null})));
 import { ArrowUp, ChevronDown, CircleHelp, LayoutGrid, Mic, MicOff, PanelLeftClose, PanelLeftOpen, Plus, Search, Settings2, SquarePen, X } from "lucide-react";
 import {lazyPage} from "../lib/lazyPage";
 import {EXTRA_VIEWS,extraView,approvedIntentCommand} from "../../supabase/functions/saksh-dev/intent.mjs";
@@ -240,6 +243,7 @@ function SakshWorkspace({active,onCounterState}){
   const ExtraComponent=Object.hasOwn(EXTRA_COMPONENTS,thread.view)?EXTRA_COMPONENTS[thread.view]:null;
   const [command,setCommand]=useState(null);
   const [sidebarOpen,setSidebarOpen]=useState(true);
+  const [conciergeFile,setConciergeFile]=useState(null);
   const [inkEnabled,setInkEnabled]=useState(()=>{try{return localStorage.getItem("saksh_home_ink_v1")!=="off";}catch{return true;}});
   function toggleInk(enabled){setInkEnabled(enabled);try{localStorage.setItem("saksh_home_ink_v1",enabled?"on":"off");}catch{}}
   const [menu,setMenu]=useState(null);
@@ -1274,6 +1278,7 @@ function SakshWorkspace({active,onCounterState}){
           </div>}
           {menu==="settings"&&<div className="saksh-popover saksh-settings" aria-label="SAKSH settings panel">
             <h3>Settings</h3><small role="status">{connection}</small>
+            {CONCIERGE_PREVIEW&&<details><summary>Wine Concierge (experimental)</summary><p>Choose the approved local SAKSH GLB. Nothing is uploaded. Preview stops during billing and voice work.</p><input type="file" aria-label="Local concierge model" accept=".glb" onChange={e=>setConciergeFile(e.target.files?.[0]||null)}/>{conciergeFile&&<button type="button" className="secondary-button" onClick={()=>setConciergeFile(null)}>Disable concierge preview</button>}</details>}
             <label className="saksh-check"><input type="checkbox" checked={inkEnabled} onChange={e=>toggleInk(e.target.checked)}/> Ink background</label>
             <label className="saksh-check"><input type="checkbox" checked={smartSpelling} onChange={e=>{setSmartSpelling(e.target.checked);try{localStorage.setItem("saksh-smart-spelling",e.target.checked?"on":"off");}catch{}}}/> Smart spelling correction (read-only commands)</label>
             <details><summary>Billing short names</summary>
@@ -1306,6 +1311,7 @@ function SakshWorkspace({active,onCounterState}){
         </div>
       </div>
       <section className={"saksh-console no-print"+(emptyHome?" saksh-empty":"")} aria-label="Saksh conversation">
+        {conciergeVisible({enabled:CONCIERGE_PREVIEW,file:conciergeFile,active,emptyHome,listening,voiceSession,voiceMode,liveBilling,pending:thread.pending,counterHasWork})&&<Suspense fallback={null}><ConciergePreview file={conciergeFile}/></Suspense>}
         {emptyHome&&<h2 className="saksh-welcome">Welcome, {String(profile?.shop_name||access?.shop_name||"").trim()||"your shop"}</h2>}
         <div ref={logRef} className="saksh-log" role="log" aria-live="polite">
           {thread.turns.length?thread.turns.map(t=><article className={"saksh-turn "+(t.role==="You"?"saksh-user":"saksh-assistant")} key={t.id}>
