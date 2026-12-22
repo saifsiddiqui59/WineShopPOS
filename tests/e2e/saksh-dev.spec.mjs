@@ -25,8 +25,9 @@ const rpc={
  vision_samples_v1:[],vision_events_list_v1:[],vision_share_settings_v1:{share_photos:false,use_shared:false},
 };
 const cors={'access-control-allow-origin':'*','access-control-allow-headers':'authorization,apikey,x-client-info,content-type,accept,accept-profile,content-profile,prefer,range,range-unit,x-supabase-api-version,x-retry-count','access-control-allow-methods':'GET,HEAD,POST,DELETE,OPTIONS','access-control-expose-headers':'content-range,content-profile'};
-async function setup(page,{catalog=[product],sharedAliases=[]}={}){
+async function setup(page,{catalog=[product],sharedAliases=[],autoConcierge=false}={}){
  const mutations=[],errors=[],aiRequests=[];
+ if(!autoConcierge)await page.addInitScript(()=>localStorage.setItem('saksh_concierge_auto_v1','off'));
  page.on('pageerror',e=>errors.push(e.message));
  await page.addInitScript(({session})=>localStorage.setItem('sb-juhcypzoacauzmtzqnwd-auth-token',JSON.stringify(session)),{session:{access_token:token(),refresh_token:'synthetic-refresh',token_type:'bearer',expires_in:3600,expires_at:Math.floor(Date.now()/1000)+3600,user}});
  await page.route('**/*',async route=>{
@@ -79,11 +80,11 @@ async function setup(page,{catalog=[product],sharedAliases=[]}={}){
   mutations.push(method+' '+url.pathname);return respond({message:'Blocked in synthetic browser test'},403);
  });
  await page.goto(WEB+'/#/saksh');
- await expect(page.getByRole('heading',{name:'SAKSH',exact:true})).toBeVisible({timeout:20000});
+ await expect(page.getByRole('heading',{name:'LUNA',exact:true})).toBeVisible({timeout:20000});
  await expect(page.locator('.saksh-input')).toHaveAttribute('data-purchase-recovery-ready','yes');
  return {mutations,errors,aiRequests};
 }
-async function send(page,value){await page.getByLabel('Saksh command',{exact:true}).fill(value);await page.locator('.saksh-input').getByRole('button',{name:'Send',exact:true}).click();}
+async function send(page,value){await page.getByLabel('Luna command',{exact:true}).fill(value);await page.locator('.saksh-input').getByRole('button',{name:'Send',exact:true}).click();}
 test('synthetic browser: reviewed drafts, isolated conversations, stock scan and mode switch',async({page})=>{
  const {mutations,errors}=await setup(page);
  const log=page.getByRole('log');
@@ -93,7 +94,7 @@ test('synthetic browser: reviewed drafts, isolated conversations, stock scan and
  await expect(page.getByRole('button',{name:'Today\'s sales',exact:true})).toBeVisible();
  await expect.poll(()=>page.getByTestId('saksh-ink-background').locator('canvas').evaluate(c=>{const pixels=c.getContext('2d').getImageData(0,0,c.width,c.height).data;for(let i=3;i<pixels.length;i+=4)if(pixels[i]>0)return true;return false;})).toBe(true);
 
- await page.getByRole('button',{name:'SAKSH settings',exact:true}).click();
+ await page.getByRole('button',{name:'Luna settings',exact:true}).click();
  await page.getByLabel('Ink background',{exact:true}).uncheck();
  await expect(page.getByTestId('saksh-ink-background')).toHaveCount(0);
  await page.getByLabel('Ink background',{exact:true}).check();
@@ -109,7 +110,7 @@ test('synthetic browser: reviewed drafts, isolated conversations, stock scan and
  await expect(page.getByTestId('saksh-ink-background')).toHaveCount(0);
  await expect(log.getByRole('button',{name:'Review & add to cart'})).toBeVisible();
  const first=await log.locator('.saksh-user').first().boundingBox();const canvas=await log.boundingBox();expect(first.y-canvas.y).toBeLessThan(65);
- await log.getByRole('button',{name:'Edit Saksh reply'}).click();
+ await log.getByRole('button',{name:'Edit Luna reply'}).click();
  await log.getByLabel('Correct Saksh’s reply').fill('3 x Synthetic Bottle A');
  await log.getByRole('button',{name:'OK · Send as my reply'}).click();
  await expect(log).toContainText('Replaced by correction');
@@ -123,7 +124,7 @@ test('synthetic browser: reviewed drafts, isolated conversations, stock scan and
  await expect(page.getByRole('heading',{name:'Current stock',exact:true})).toBeVisible();
  await expect(log).not.toContainText('Try a shop command');
  await expect(page.getByRole('cell',{name:'Synthetic Bottle A',exact:true})).toBeVisible();
- await page.getByLabel('Saksh command',{exact:true}).focus();
+ await page.getByLabel('Luna command',{exact:true}).focus();
  await page.keyboard.type(product.barcode,{delay:5});await page.keyboard.press('Enter');
  await expect(log).toContainText('12 units in the current shop snapshot.');
  await page.getByRole('button',{name:'Counter',exact:true}).click();
@@ -185,7 +186,7 @@ test('synthetic browser: language pack install and local multilingual navigation
   Object.defineProperty(window,'SpeechRecognition',{configurable:true,value:RecognitionFixture});
  });
  const {mutations,errors,aiRequests}=await setup(page);
- await page.getByRole('button',{name:'SAKSH settings',exact:true}).click();
+ await page.getByRole('button',{name:'Luna settings',exact:true}).click();
  await page.getByLabel('Voice language',{exact:true}).selectOption('en-US');
  await page.getByRole('button',{name:'Install local language pack',exact:true}).click();
  await expect(page.getByText('Language pack installed. Press Speak again.',{exact:true})).toBeVisible();
@@ -210,7 +211,7 @@ test('synthetic browser: streamed app guidance queues spoken phrases and preserv
  });
  const {mutations,errors}=await setup(page);
  const log=page.getByRole('log');
- await page.getByRole('button',{name:'SAKSH settings',exact:true}).click();
+ await page.getByRole('button',{name:'Luna settings',exact:true}).click();
  await page.getByLabel('Spoken replies',{exact:true}).check();
  await page.keyboard.press('Escape');
  await send(page,'AI help: how to receive stock');
@@ -224,7 +225,7 @@ test('synthetic browser: streamed app guidance queues spoken phrases and preserv
  await expect.poll(()=>page.evaluate(()=>window.__fixtureSpoken)).toEqual(['Open Stock In.','Review the receipt.','A barcode identifies a product.','A scanner reads it.']);
  await send(page,'AI chat: customer password');
  await expect(log).toContainText('Keep sensitive shop details out of general AI chat.');
- await page.getByRole('button',{name:'SAKSH settings',exact:true}).click();
+ await page.getByRole('button',{name:'Luna settings',exact:true}).click();
  await expect(page.getByLabel('Match spoken reply to detected text language')).toBeChecked();
  await expect(page.getByLabel('Enhanced microphone (experimental echo/noise suppression)')).not.toBeChecked();
  await page.keyboard.press('Escape');
@@ -336,8 +337,8 @@ test('synthetic browser: wake word opens billing and corrections use zero AI req
   Object.defineProperty(window,'SpeechRecognition',{configurable:true,value:RecognitionFixture});
  });
  const {mutations,errors,aiRequests}=await setup(page);
- await page.getByRole('button',{name:'SAKSH settings',exact:true}).click();
- await page.getByRole('button',{name:'Enable Hey Saksh (optional local wake word)',exact:true}).click();
+ await page.getByRole('button',{name:'Luna settings',exact:true}).click();
+ await page.getByRole('button',{name:'Enable Hey Luna (optional local wake word)',exact:true}).click();
  await expect.poll(()=>page.evaluate(()=>!!window.__wakeRecognizer?.started)).toBe(true);
  await page.evaluate(()=>window.__wakeRecognizer.emit('ambient bill for 9 Synthetic Bottle A'));
  expect(aiRequests).toHaveLength(0);
@@ -1061,7 +1062,7 @@ test('synthetic browser: natural payroll, order and count corrections are local 
 });
 test('synthetic browser: explicit OpenRouter diagnostic excludes private history',async({page})=>{
  const {mutations,errors,aiRequests}=await setup(page);
- await page.getByRole('button',{name:'SAKSH settings',exact:true}).click();
+ await page.getByRole('button',{name:'Luna settings',exact:true}).click();
  await page.getByRole('button',{name:'Test OpenRouter (free)',exact:true}).click();
  await expect(page.getByRole('log')).toContainText('Synthetic OpenRouter test: Synthetic connectivity confirmed.');
  expect(aiRequests).toHaveLength(1);expect(aiRequests[0].mode).toBe('smoke');expect(aiRequests[0].test_provider).toBe('openrouter');expect(aiRequests[0].history||[]).toEqual([]);expect(aiRequests[0].message).toBeUndefined();expect(errors).toEqual([]);
@@ -1077,9 +1078,9 @@ test('real DEV: one synthetic AI inference using dedicated test credentials',asy
  await page.getByRole('button',{name:'Login',exact:true}).click();
  await page.waitForURL(u=>u.hash!=='#/login',{timeout:20000});
  await page.goto(WEB+'/#/saksh');
- await expect(page.getByRole('heading',{name:'SAKSH',exact:true})).toBeVisible({timeout:20000});
+ await expect(page.getByRole('heading',{name:'LUNA',exact:true})).toBeVisible({timeout:20000});
  const result=page.waitForResponse(r=>r.url()===DB+'/functions/v1/saksh-dev'&&r.request().method()==='POST');
- await page.getByRole('button',{name:'SAKSH settings',exact:true}).click();
+ await page.getByRole('button',{name:'Luna settings',exact:true}).click();
  await page.getByRole('button',{name:'Test AI (synthetic)',exact:true}).click();
  const res=await result;expect(res.status()).toBe(200);
  const data=await res.json();expect(data.synthetic).toBe(true);expect(data.tools_called).toContain('get_sales_summary');expect(data.actions).toEqual([]);
@@ -1101,9 +1102,9 @@ test('real DEV: explicit OpenRouter Free inference with dedicated credentials',a
  await page.getByRole('button',{name:'Login',exact:true}).click();
  await page.waitForURL(u=>u.hash!=='#/login',{timeout:20000});
  await page.goto(WEB+'/#/saksh');
- await expect(page.getByRole('heading',{name:'SAKSH',exact:true})).toBeVisible({timeout:20000});
+ await expect(page.getByRole('heading',{name:'LUNA',exact:true})).toBeVisible({timeout:20000});
  const result=page.waitForResponse(r=>r.url()===DB+'/functions/v1/saksh-dev'&&r.request().method()==='POST'&&r.request().postDataJSON()?.test_provider==='openrouter',{timeout:25000});
- await page.getByRole('button',{name:'SAKSH settings',exact:true}).click();
+ await page.getByRole('button',{name:'Luna settings',exact:true}).click();
  await page.getByRole('button',{name:'Test OpenRouter (free)',exact:true}).click();
  const res=await result;
  // Assert sanitized response properties only; never print request headers or bodies.
@@ -1122,12 +1123,12 @@ test('synthetic browser: shared short names can be created, refreshed and remove
  const second=await browser.newContext({serviceWorkers:'block'});
  try{
   await setup(page,{sharedAliases});
-  await page.getByRole('button',{name:'SAKSH settings',exact:true}).click();
+  await page.getByRole('button',{name:'Luna settings',exact:true}).click();
   await page.getByText('Billing short names',{exact:true}).click();
   await expect(page.getByText('fixture short → Synthetic Bottle A',{exact:true})).toBeVisible();
   const other=await second.newPage();
   const {errors,mutations}=await setup(other,{sharedAliases});
-  await other.getByRole('button',{name:'SAKSH settings',exact:true}).click();
+  await other.getByRole('button',{name:'Luna settings',exact:true}).click();
   await other.getByText('Billing short names',{exact:true}).click();
   await expect(other.getByText('fixture short → Synthetic Bottle A',{exact:true})).toBeVisible();
   await other.getByLabel('Billing short name',{exact:true}).fill('fixture new');
@@ -1375,12 +1376,31 @@ test('synthetic browser: optional concierge settings and safe invalid local asse
  test.skip(process.env.E2E_CONCIERGE_PREVIEW!=='true','Only the explicitly enabled DEV release exposes this preview.');
  const {mutations,errors,aiRequests}=await setup(page);
  await expect(page.getByTestId('saksh-concierge')).toHaveCount(0);
- await page.getByRole('button',{name:'SAKSH settings',exact:true}).click();
+ await page.getByRole('button',{name:'Luna settings',exact:true}).click();
  await page.getByText('Wine Concierge (experimental)',{exact:true}).click();
  await page.getByLabel('Local concierge model').setInputFiles({name:'invalid.glb',mimeType:'model/gltf-binary',buffer:Buffer.from('invalid local fixture')});
  await expect(page.getByTestId('saksh-concierge')).toContainText('Preview unavailable');
- await page.getByRole('button',{name:'Disable concierge preview',exact:true}).click();
+ await page.getByLabel('Show Wine Concierge on home page').uncheck();
  await expect(page.getByTestId('saksh-concierge')).toHaveCount(0);
- await expect(page.getByLabel('Saksh command',{exact:true})).toBeVisible();
+ await expect(page.getByLabel('Luna command',{exact:true})).toBeVisible();
+ expect(mutations).toEqual([]);expect(aiRequests).toEqual([]);expect(errors).toEqual([]);
+});
+
+
+test('synthetic browser: Luna built-in V4 concierge loads automatically on home',async({page})=>{
+ test.skip(process.env.E2E_CONCIERGE_PREVIEW!=='true','DEV concierge only.');
+ await page.emulateMedia({reducedMotion:'reduce'});
+ const asset=page.waitForResponse(r=>r.url()===WEB+'/saksh-assets/concierge-v4.glb'&&r.ok());
+ const {mutations,errors,aiRequests}=await setup(page,{autoConcierge:true});
+ await asset;
+ const view=page.getByTestId('saksh-concierge');
+ await expect(view.locator('canvas')).toBeVisible({timeout:30000});
+ await expect(view).toContainText('Ready · reduced motion',{timeout:30000});
+ await expect(page.getByLabel('Luna command',{exact:true})).toBeVisible();
+ await page.getByRole('button',{name:'Luna settings',exact:true}).click();
+ await page.getByText('Wine Concierge (experimental)',{exact:true}).click();
+ await expect(page.getByLabel('Show Wine Concierge on home page')).toBeChecked();
+ await page.getByLabel('Show Wine Concierge on home page').uncheck();
+ await expect(view).toHaveCount(0);
  expect(mutations).toEqual([]);expect(aiRequests).toEqual([]);expect(errors).toEqual([]);
 });

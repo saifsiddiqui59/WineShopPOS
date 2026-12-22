@@ -1657,3 +1657,7 @@ SAKSH purchase drafts show core quantities and prices first. Show batch and expi
 
 ## Experimental DEV-only SAKSH Wine Concierge preview
 In a developer build explicitly enabling the preview, open SAKSH Settings → Wine Concierge (experimental). Choose the approved uncompressed local GLB file. It remains on this device in memory; the model is not uploaded or saved. The preview appears only on the idle empty home screen and is removed during active voice, billing, pending commands or open counter work. Choose Disable concierge preview to remove it. Browser reduced-motion settings are respected. If the preview is unavailable, continue normal billing; no business logic, AI quota or data is affected. This feature is not deployed or enabled in PROD.
+
+
+## DEV: Luna (formerly SAKSH) automatic concierge
+The assistant is now named Luna in DEV. Open the existing AI assistant route to see the built-in V4 character automatically on the idle home screen. No model upload is needed. Use Settings → Wine Concierge (experimental) → Show Wine Concierge on home page to turn it off. Optional local overrides remain available. Say Hey Luna; Hey Saksh remains a compatibility wake phrase. Animation unloads during active voice or billing. No new AI provider or database operations. PROD is unchanged.
