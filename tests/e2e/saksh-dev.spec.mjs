@@ -1188,3 +1188,34 @@ test('synthetic browser: compound billing preserves conjunctions in catalogue na
  expect(aiRequests).toHaveLength(0);expect(errors).toEqual([]);
  expect(mutations.filter(x=>/complete_sale|adjust_stock|record_expense/i.test(x))).toEqual([]);
 });
+
+test('synthetic browser: rejected live bill retains editable quantities and allows one corrected retry',async({page})=>{
+ await page.addInitScript(()=>{
+  class RecognitionFixture{
+   constructor(){this.processLocally=false;this.results=[];window.__retryBillRecognizer=this;}
+   static async available(){return 'available';}
+   start(){this.started=true;this.onstart?.();}
+   abort(){this.started=false;this.onend?.();}
+   emit(text){const index=this.results.length,item=[{transcript:text}];item.isFinal=true;this.results.push(item);this.onresult?.({resultIndex:index,results:this.results});}
+  }
+  Object.defineProperty(window,'SpeechRecognition',{configurable:true,value:RecognitionFixture});
+ });
+ const {mutations,errors,aiRequests}=await setup(page);
+ await send(page,'return to billing');
+ await page.getByRole('button',{name:'Speak',exact:true}).click();
+ await expect.poll(()=>page.evaluate(()=>!!window.__retryBillRecognizer?.started)).toBe(true);
+ await page.evaluate(()=>window.__retryBillRecognizer.emit('bill for 13 Synthetic Bottle A'));
+ const draft=page.getByLabel('Live billing draft',{exact:true});
+ await expect(draft).toContainText('13 × Synthetic Bottle A');
+ await draft.getByRole('button',{name:'Add to cart',exact:true}).click();
+ await expect(draft).toContainText('Insufficient stock');
+ await expect(draft.getByLabel('Bill row 1 quantity',{exact:true})).toHaveValue('13');
+ await expect(page.getByRole('button',{name:'Review & add to cart',exact:true})).toHaveCount(0);
+ await draft.getByLabel('Bill row 1 quantity',{exact:true}).fill('3');
+ await expect(draft).toContainText('3 × Synthetic Bottle A');
+ await draft.getByRole('button',{name:'Add to cart',exact:true}).click();
+ await expect(page.getByRole('log')).toContainText(/Added to cart|Draft added to the existing cart/);
+ await expect(draft).toHaveCount(0);
+ expect(aiRequests).toHaveLength(0);expect(errors).toEqual([]);
+ expect(mutations.filter(x=>/complete_sale|adjust_stock|record_expense/i.test(x))).toEqual([]);
+});

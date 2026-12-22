@@ -886,8 +886,15 @@ function SakshWorkspace({active,onCounterState}){
   function onCounterResult(message,ok=false){
     if(!command||cartPending.current!==command.id)return;
     cartPending.current=null;
-    if(command.draftId)patch(command.threadId,t=>({turns:t.turns.map(x=>x.id===command.draftId?{...x,draftStatus:ok?"applied":"ready"}:x)}));
-    say(command.threadId,message);setCommand(null);
+    // POS explicitly rejected the draft before modifying its cart. Restore only
+    // the exact empty revision we created for this handoff, never a newer draft.
+    const id=command.threadId,latest=liveBillsRef.current[id];
+    const restore=!ok&&Number.isSafeInteger(command.liveRevision)&&latest?.revision===command.liveRevision&&!latest.rows.length&&latest.status==="empty"&&activeRef.current===id&&visibleRef.current&&threadsRef.current.find(t=>t.id===id)?.view==="billing";
+    if(restore){
+      saveLiveBill(id,{revision:latest.revision+1,rows:command.rows,status:"ready",notice:message+" Edit the draft and review again."});
+    }
+    if(command.draftId)patch(id,t=>({turns:t.turns.map(x=>x.id===command.draftId?{...x,draftStatus:ok?"applied":restore?"superseded":"ready"}:x)}));
+    say(id,message);setCommand(null);
   }
   function correctReply(id,edit){
     if(!edit)return;
@@ -1070,7 +1077,7 @@ function SakshWorkspace({active,onCounterState}){
     // One explicit button transfers the latest verified revision into the existing POS cart.
     // Keep the existing POS stock, price, shift, checkout and payment guards.
     const turnId=crypto.randomUUID();
-    const event={type:"draft",rows:resolved.rows,id:crypto.randomUUID(),threadId:id,draftId:turnId};
+    const event={type:"draft",rows:resolved.rows,id:crypto.randomUUID(),threadId:id,draftId:turnId,liveRevision:revision+1};
     if(!retireDraft(window.sessionStorage,recoveryKey,liveBillsRef.current[id]?.recoveryId)){setVoiceNotice("Cannot safely retire the saved bill. Keep the draft open and check browser storage.");return;}
     cartPending.current=event.id;
     stopVoice();saveLiveBill(id,{...emptyLiveBill(),revision:revision+1});

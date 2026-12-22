@@ -104,3 +104,5 @@ jobs:
 # DEV release: localized expense fields, methods and dates with exact validation.
 
 # DEV release: preserve product names with conjunctions and verify compound draft rollback in the browser.
+
+# DEV release: keep a rejected live bill editable for correction and explicit retry.
