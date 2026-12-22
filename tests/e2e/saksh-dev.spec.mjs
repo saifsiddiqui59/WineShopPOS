@@ -111,7 +111,7 @@ test('synthetic browser: reviewed drafts, isolated conversations, stock scan and
  await expect(log.getByRole('button',{name:'Review & add to cart'})).toBeVisible();
  const first=await log.locator('.saksh-user').first().boundingBox();const canvas=await log.boundingBox();expect(first.y-canvas.y).toBeLessThan(65);
  await log.getByRole('button',{name:'Edit Luna reply'}).click();
- await log.getByLabel('Correct Saksh’s reply').fill('3 x Synthetic Bottle A');
+ await log.getByLabel('Correct Luna’s reply').fill('3 x Synthetic Bottle A');
  await log.getByRole('button',{name:'OK · Send as my reply'}).click();
  await expect(log).toContainText('Replaced by correction');
  await expect(log).toContainText('3 × Synthetic Bottle A');
@@ -131,7 +131,7 @@ test('synthetic browser: reviewed drafts, isolated conversations, stock scan and
  await expect(log).toContainText('3 × Synthetic Bottle A');
  await page.getByRole('button',{name:'Normal app',exact:true}).click();
  await expect(page.getByRole('navigation',{name:'Main navigation'})).toBeVisible();
- await page.getByRole('button',{name:'SAKSH mode',exact:true}).click();
+ await page.getByRole('button',{name:'Luna AI',exact:true}).click();
  await expect(log).toContainText('3 × Synthetic Bottle A');
  expect(errors).toEqual([]);
  expect(mutations.filter(x=>/sale|adjust|expense|payroll_pay|telegram_send|purchase_order/i.test(x))).toEqual([]);

@@ -1285,7 +1285,7 @@ function SakshWorkspace({active,onCounterState}){
             <label className="saksh-check"><input type="checkbox" checked={inkEnabled} onChange={e=>toggleInk(e.target.checked)}/> Ink background</label>
             <label className="saksh-check"><input type="checkbox" checked={smartSpelling} onChange={e=>{setSmartSpelling(e.target.checked);try{localStorage.setItem("saksh-smart-spelling",e.target.checked?"on":"off");}catch{}}}/> Smart spelling correction (read-only commands)</label>
             <details><summary>Billing short names</summary>
-              <p>Save the product you mean by a short name, such as Tuborg. Saved for this shop, available to authorized SAKSH administrators on other devices after opening SAKSH or refreshing short names.</p>
+              <p>Save the product you mean by a short name, such as Tuborg. Saved for this shop, available to authorized Luna administrators on other devices after opening Luna or refreshing short names.</p>
               <label>Short name<input aria-label="Billing short name" maxLength={80} value={aliasText} onChange={e=>setAliasText(e.target.value)}/></label>
               <label>Default product<select aria-label="Short name default product" value={aliasProduct} onChange={e=>setAliasProduct(e.target.value)}><option value="">Choose product</option>{products.filter(p=>p.active).map(p=><option key={p.id} value={p.id}>{p.name} · {p.sizeMl} ml · ₹{p.price}</option>)}</select></label>
               <button type="button" className="secondary-button" disabled={!aliasReady||aliasBusy||!aliasText.trim()||!aliasProduct||liveBilling||liveSpeechBusy.current||loadingData||Boolean(dataError)} onClick={async()=>{if(await rememberBillingName(aliasText,products.find(p=>p.id===aliasProduct))){setAliasText("");setAliasProduct("");}}}>Save short name</button>
@@ -1313,7 +1313,7 @@ function SakshWorkspace({active,onCounterState}){
           </div>}
         </div>
       </div>
-      <section className={"saksh-console no-print"+(emptyHome?" saksh-empty":"")+(showConcierge?" saksh-concierge-home":"")} aria-label="Saksh conversation">
+      <section className={"saksh-console no-print"+(emptyHome?" saksh-empty":"")+(showConcierge?" saksh-concierge-home":"")} aria-label="Luna conversation">
         {showConcierge&&<Suspense fallback={null}><ConciergePreview file={conciergeFile} autoLoad={!conciergeFile}/></Suspense>}
         {emptyHome&&<h2 className="saksh-welcome">Welcome, {String(profile?.shop_name||access?.shop_name||"").trim()||"your shop"}</h2>}
         <div ref={logRef} className="saksh-log" role="log" aria-live="polite">
@@ -1343,11 +1343,11 @@ function SakshWorkspace({active,onCounterState}){
               {t.draftStatus==="ready"&&<button type="button" className="primary-button" disabled={Boolean(thread.edit)} onClick={()=>useIntent(thread.id,t)}>Use reviewed command</button>}
             </div>}
             {thread.edit?.id===t.id&&<form className="saksh-edit" onSubmit={e=>{e.preventDefault();correctReply(thread.id,thread.edit);}}>
-              <label>Correct Saksh’s reply<textarea value={thread.edit.text} maxLength={4000} rows={4} onChange={e=>patch(thread.id,{edit:{id:t.id,text:e.target.value}})}/></label>
+              <label>Correct Luna’s reply<textarea value={thread.edit.text} maxLength={4000} rows={4} onChange={e=>patch(thread.id,{edit:{id:t.id,text:e.target.value}})}/></label>
               <div className="saksh-controls"><button type="submit" className="primary-button" disabled={!thread.edit.text.trim()||thread.edit.text.trim()===t.message}>OK · Send as my reply</button><button type="button" className="secondary-button" onClick={()=>patch(thread.id,{edit:null})}>Cancel</button></div>
             </form>}
           </article>):null}
-          {thread.pending&&<div><p role="status">Saksh is working on this conversation. You can switch to another or correct your request.</p><button type="button" className="secondary-button" onClick={()=>{if(cancelPendingRequest(thread.id))setVoiceNotice("Previous request cancelled.");}}>Cancel active request</button></div>}
+          {thread.pending&&<div><p role="status">Luna is working on this conversation. You can switch to another or correct your request.</p><button type="button" className="secondary-button" onClick={()=>{if(cancelPendingRequest(thread.id))setVoiceNotice("Previous request cancelled.");}}>Cancel active request</button></div>}
         </div>
         <form data-purchase-recovery-ready={recoveryReady?"yes":"no"} className="saksh-input" onSubmit={e=>{e.preventDefault();submit(thread.draft,thread.id);}}>
           <input ref={composerRef} value={thread.draft} onChange={e=>patch(thread.id,{draft:e.target.value})} maxLength={500} aria-label="Luna command" placeholder="Ask Luna anything"/>

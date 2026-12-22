@@ -2,6 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {extractWakePhrase,voiceFinal,canAutoSubmitVoice,joinVoiceSegments,isVoiceInterrupt,voiceHelpQuery,canMonitorInterruption,detectVoiceLanguage,isBareVoiceStop,prepareRecognitionAudio,releaseAudioStream} from '../src/lib/sakshVoice.mjs';
 test('wake detection recognizes bounded English and Devanagari phrases',()=>{
+  assert.deepEqual(extractWakePhrase('Hey Luna, show dashboard'),{detected:true,command:'show dashboard'});
+  assert.deepEqual(extractWakePhrase('हे लूना बिलिंग'),{detected:true,command:'बिलिंग'});
+  assert.equal(extractWakePhrase('hey lunar').detected,false);
+  assert.equal(isVoiceInterrupt('Hey Luna, stop'),true);
   assert.deepEqual(extractWakePhrase('Hey Saksh, show dashboard'),{detected:true,command:'show dashboard'});
   assert.deepEqual(extractWakePhrase('हे साक्ष डॅशबोर्ड दाखवा'),{detected:true,command:'डॅशबोर्ड दाखवा'});
   assert.equal(extractWakePhrase('they saksh').detected,false);
