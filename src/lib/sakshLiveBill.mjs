@@ -171,9 +171,9 @@ function reviseSingleBill(previous,raw,products=[],aliases=[]){
 // Short quantity-first phrases are accepted only after entering Billing.
 // A repeated quantity-first phrase adds a line; explicit "no/make it" changes it.
 export function counterBillInstruction(raw,state,products,aliases=[],inBilling=false){
- const input=clean(raw),parts=compoundParts(input);
- if(parts.length>1){
-   const first=normalizeLiveInstruction(parts[0]);
+ const input=clean(raw),clauses=compoundParts(input);
+ if(clauses.length>1){
+   const first=normalizeLiveInstruction(clauses[0]);
    if(isLiveBillInstruction(first,Boolean(state?.rows.length)))return input;
    if(inBilling){
      const lead=readLine(first);
