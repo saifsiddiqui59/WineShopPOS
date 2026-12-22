@@ -41,3 +41,8 @@ Run: https://github.com/saifsiddiqui59/WineShopPOS/actions/runs/51172701049 (suc
 - Environment Isolation CI passed on the tested commit.
 - No artifact/model uploaded, no cloud deployments or provider calls.
 - Visual quality and real shop-PC performance still require review; not a finished SAKSH production asset. A dedicated hands-on-hips pose is not part of this export.
+
+## Wine Concierge V2
+The wine-shop-specific concept uses the existing adult Gala Guest preset with a black gown and shoes, dark brunette hair, and a burgundy/gold preview stage. The character recipe is stored in concierge.json. Its exported clips are idle, model_walk, turn_360 and wave. The preview's explicit concierge sequence blends these in order: entrance, full turn, welcome, relaxed idle. Wave is a temporary greeting substitute, NOT a dedicated fashion pose. No cat ears, custom skeletal rig, or licensed third-party character asset has been added.
+
+The one-shot qualification workflow now tests the updated sequence and records actual browser frames and a WebM video. Short-lived visual evidence has a one-day retention period; no recurring schedule. The previous unmodified Gala Guest technical test remains separate evidence. Do not deploy until visual quality and shop-PC performance are accepted; the lab is not connected to real POS state yet.
