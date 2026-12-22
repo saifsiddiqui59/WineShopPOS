@@ -27,3 +27,21 @@ export function applyExpenseText(form,raw,categories,today){
  }
  return {ok:true,form:next,notice:"Expense draft updated locally. Review before recording."};
 }
+
+ // Bounded, ephemeral per-conversation input queue. Overflow is an explicit
+ // unresolved instruction, not a silently dropped correction.
+ export function enqueueExpenseCommand(queue,id,raw){
+  const old=Array.isArray(queue)?queue:[];
+  if(old.length>=17)return old;
+  const text=String(raw||"");
+  return [...old,{id,raw:old.length>=16||text.length>500?"correction: incomplete instruction":text}];
+ }
+ export function applyExpenseCommands(state,commands,categories,today){
+  if(state.status!=="editing")return {...state,notice:"Expense has already been attempted. Check history before starting a new draft."};
+  let next=state;
+  for(const command of commands){
+   const result=applyExpenseText(next.form,command.raw,categories,today);
+   next={...next,revision:next.revision+1,form:result.form,unclear:!result.ok||next.unclear,notice:result.notice};
+  }
+  return next;
+ }

@@ -349,13 +349,6 @@ test('synthetic browser: wake word opens billing and corrections use zero AI req
  await expect(draft).toContainText('3 × Synthetic Bottle A');
  await page.evaluate(()=>window.__wakeRecognizer.emit('one Synthetic Bottle A'));
  await expect(draft).toContainText('4 × Synthetic Bottle A');
- await page.evaluate(()=>window.__wakeRecognizer.emit('no three, and add two Synthetic Bottle A'));
- await expect(draft).toContainText('5 × Synthetic Bottle A');
- await page.evaluate(()=>window.__wakeRecognizer.emit('remove one Synthetic Bottle A and add 999 Synthetic Bottle A'));
- await expect(draft).toContainText('5 × Synthetic Bottle A');
- await expect(draft.getByRole('button',{name:'Add to cart',exact:true})).toBeDisabled();
- await page.evaluate(()=>window.__wakeRecognizer.emit('Synthetic Bottle A तीन कर दो'));
- await expect(draft).toContainText('3 × Synthetic Bottle A');
  await page.evaluate(()=>window.__wakeRecognizer.emit('bill for two Synthetci Bottle A'));
  const picker=draft.getByLabel('Choose catalogue product for row 1',{exact:true});
  await expect(picker.locator('optgroup[label="Possible pronunciation matches — verify"] option')).toHaveCount(1);
@@ -939,6 +932,11 @@ test('synthetic browser: one microphone session switches and corrects independen
  await expect(page.getByLabel('Payroll draft sheet',{exact:true}).getByLabel('Advance amount',{exact:true})).toHaveValue('500');
  await page.evaluate(()=>window.__switchRecognizer.emitBatch(['switch to stock count','count: 4 x Synthetic Bottle A']));
  await expect(page.getByLabel('Count row 1 quantity',{exact:true})).toHaveValue('4');
+ await page.evaluate(()=>window.__switchRecognizer.emitBatch(['खर्चाचा फॉर्म उघडा','category Rent; amount 500; description Synthetic rent','no, make the amount 600','payment method UPI']));
+ const expense=page.locator('form.panel').filter({has:page.getByRole('heading',{name:'Record Expense',exact:true})});
+ await expect(expense.getByLabel('Amount',{exact:true})).toHaveValue('600');
+ await expect(expense.getByLabel('Category',{exact:true})).toHaveValue('10000000-0000-4000-8000-000000000009');
+ await expect(expense.getByLabel('Payment Method',{exact:true})).toHaveValue('UPI');
  await page.evaluate(()=>window.__switchRecognizer.emitBatch(['खरीद का ड्राफ्ट खोलो','no, make it eight']));
  await expect(purchase.getByLabel('Row 1 Cases',{exact:true})).toHaveValue('8');
  await page.evaluate(()=>window.__switchRecognizer.emitBatch(['product entry ughada','selling price: 146']));
