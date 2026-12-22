@@ -902,6 +902,13 @@ test('synthetic browser: expense text corrections update the form locally withou
  await expect(form.getByLabel('Payment Method',{exact:true})).toHaveValue('UPI');
  await send(page,'no, make the amount 600');
  await expect(form.getByLabel('Amount',{exact:true})).toHaveValue('600');
+ await send(page,'नाही, रक्कम ६५०; पेमेंट पद्धत रोख; तपशील दुकान क्रमांक ५');
+ await expect(form.getByLabel('Amount',{exact:true})).toHaveValue('650');
+ await expect(form.getByLabel('Payment Method',{exact:true})).toHaveValue('CASH');
+ await expect(form.getByLabel('Description',{exact:true})).toHaveValue('दुकान क्रमांक ५');
+ await send(page,'राशि ६००; भुगतान का तरीका यूपीआई');
+ await expect(form.getByLabel('Amount',{exact:true})).toHaveValue('600');
+ await expect(form.getByLabel('Payment Method',{exact:true})).toHaveValue('UPI');
  await send(page,'amount 800; category unknown');
  await expect(form.getByLabel('Amount',{exact:true})).toHaveValue('600');
  await expect(form.getByRole('button',{name:'Record Expense',exact:true})).toBeDisabled();

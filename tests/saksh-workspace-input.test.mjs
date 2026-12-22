@@ -181,3 +181,18 @@ test('queued expense commands preserve order and overflow requires verification'
  const attempted={...initial,status:'attempted'};
  assert.equal(applyExpenseCommands(attempted,queue,cats,'2026-12-22').form,initial.form);
 });
+
+test('localized expense fields preserve exact descriptions and reject ambiguous financial instructions',()=>{
+ const form={categoryId:'',amount:'',method:'CASH',date:'2026-12-22',description:'',reference:''};
+ const cats=[{id:'rent',name:'Rent',active:true}];
+ const command='श्रेणी Rent; रक्कम ५०० रुपये; पेमेंट पद्धत यूपीआय; दिनांक आज; तपशील दुकान क्रमांक ५; संदर्भ ००१';
+ assert.equal(isExpenseFieldText(command),true);
+ const r=applyExpenseText(form,command,cats,'2026-12-22');
+ assert.equal(r.ok,true);assert.equal(r.form.categoryId,'rent');assert.equal(r.form.amount,'500');assert.equal(r.form.method,'UPI');assert.equal(r.form.date,'2026-12-22');assert.equal(r.form.description,'दुकान क्रमांक ५');assert.equal(r.form.reference,'००१');
+ assert.equal(applyExpenseText(r.form,'नाही, रक्कम ६००',cats,'2026-12-22').form.amount,'600');
+ assert.equal(applyExpenseText(r.form,'भुगतान का तरीका नकद',cats,'2026-12-22').form.method,'CASH');
+ for(const raw of ['रक्कम ७००; श्रेणी Unknown','दिनांक २०२६-०२-३०','रक्कम ५००; amount 600','रक्कम ५०० और पेमेंट करो']){
+  const bad=applyExpenseText(r.form,raw,cats,'2026-12-22');assert.equal(bad.ok,false,raw);assert.equal(bad.form,r.form);
+ }
+ assert.equal(isExpenseFieldText('खर्च मंजूर करा'),false);assert.equal(isExpenseFieldText('रक्कम'),true);
+});

@@ -100,3 +100,5 @@ jobs:
 # DEV release: retain bounded expense instructions spoken before the form mounts.
 
 # DEV release: atomic expense snapshot acknowledgement and interrupted-queue recovery warning.
+
+# DEV release: localized expense fields, methods and dates with exact validation.
