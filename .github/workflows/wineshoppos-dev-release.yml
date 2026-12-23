@@ -54,7 +54,7 @@ jobs:
           mkdir -p public/saksh-assets
           cp "$model" public/saksh-assets/concierge-cat-v2.glb
           cp tools/saksh-runway/CREDITS.txt public/saksh-assets/CREDITS.txt
-          node --test tests/environment-label.test.mjs tests/shopAlerts.test.mjs tests/luna-suggestions.test.mjs
+          node --test tests/environment-label.test.mjs tests/shopAlerts.test.mjs tests/luna-suggestions.test.mjs tests/luna-home-background.test.mjs
           node --check src/lib/lunaBlackCat.mjs
           node --check tests/e2e/saksh-dev.spec.mjs
           npm run build
@@ -159,3 +159,5 @@ jobs:
 # DEV release: preserve scoped recent normal-module activity across Luna navigation.
 
 # DEV release: draft undo, running totals, row removal, speech confidence review and cached catalogue suggestions.
+
+# DEV release: original brewery/cellar idle backdrop, theme selection and mobile regression.

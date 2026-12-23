@@ -1685,3 +1685,6 @@ The isolated full DEV demo shop excludes stock-adjustment entries from the high-
 
 ### DEV adaptive Luna prompts
 Four locally ranked suggestions reflect verified stock, current-day sales/purchases, recent normal-app module use and recoverable drafts. Activity categories are transient and account/shop scoped. No new AI calls, telemetry or automatic transactions. Resume opens a saved draft for review.
+
+### Luna home background (DEV)
+The default idle home now features original local brewery and cellar artwork with copper tanks, bottles, barrels and amber light. Luna settings → Home background switches between Brewery & wine cellar, Animated ink (classic), and Plain background. Previous explicit background disablement is honored. Background uses static SVG without external calls or animation load, hides when working or listening, and never intercepts controls. Current avatar remains unchanged pending separate quality review.

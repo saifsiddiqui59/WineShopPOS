@@ -92,15 +92,19 @@ test('synthetic browser: reviewed drafts, isolated conversations, stock scan and
  const {mutations,errors}=await setup(page);
  const log=page.getByRole('log');
  await expect(page.getByRole('heading',{name:'Welcome, Synthetic test shop',exact:true})).toBeVisible();
+ await expect(page.getByTestId('luna-brewery-background')).toBeVisible();
+ await page.getByRole('button',{name:'Luna settings',exact:true}).click();
+ await page.getByLabel('Home background',{exact:true}).selectOption('ink');
+ await page.keyboard.press('Escape');
  await expect(page.getByTestId('saksh-ink-background')).toBeVisible();
  await expect(page.getByRole('button',{name:'Check inventory',exact:true})).toBeVisible();
  await expect(page.getByRole('button',{name:'Today\'s sales',exact:true})).toBeVisible();
  await expect.poll(()=>page.getByTestId('saksh-ink-background').locator('canvas').evaluate(c=>{const pixels=c.getContext('2d').getImageData(0,0,c.width,c.height).data;for(let i=3;i<pixels.length;i+=4)if(pixels[i]>0)return true;return false;})).toBe(true);
 
  await page.getByRole('button',{name:'Luna settings',exact:true}).click();
- await page.getByLabel('Ink background',{exact:true}).uncheck();
+ await page.getByLabel('Home background',{exact:true}).selectOption('none');
  await expect(page.getByTestId('saksh-ink-background')).toHaveCount(0);
- await page.getByLabel('Ink background',{exact:true}).check();
+ await page.getByLabel('Home background',{exact:true}).selectOption('ink');
  await expect(page.getByTestId('saksh-ink-background')).toBeVisible();
  await page.keyboard.press('Escape');
  await expect(page.getByRole('heading',{name:'Fast POS Billing',exact:true})).not.toBeVisible();
@@ -1618,4 +1622,16 @@ test('synthetic browser: Luna suggestions adapt after normal stock work',async({
  await page.reload();
  await expect(countPrompt).toBeVisible();
  expect(aiRequests).toEqual([]);expect(mutations).toEqual([]);expect(errors).toEqual([]);
+});
+
+
+test('synthetic browser: brewery home backdrop, theme preference and active-work guards',async({page})=>{
+ const {mutations,errors,aiRequests}=await setup(page);
+ const bg=page.getByTestId('luna-brewery-background');await expect(bg).toBeVisible();
+ expect(await bg.evaluate(el=>getComputedStyle(el).pointerEvents)).toBe('none');
+ const art=await page.request.get(WEB+'/saksh-assets/luna-brewery.svg');expect(art.ok()).toBe(true);expect(await art.text()).toContain('Original stylized brewery and cellar');
+ await page.screenshot({path:'test-results/luna-brewery-desktop.png'});
+ await page.setViewportSize({width:390,height:844});await expect(bg).toBeVisible();await expect(page.getByLabel('Luna command',{exact:true})).toBeVisible();await page.screenshot({path:'test-results/luna-brewery-mobile.png'});
+ await page.getByRole('button',{name:'Luna settings',exact:true}).click();await page.getByLabel('Home background',{exact:true}).selectOption('none');await expect(bg).toHaveCount(0);await page.reload();await expect(bg).toHaveCount(0);
+ await page.getByRole('button',{name:'Luna settings',exact:true}).click();await page.getByLabel('Home background',{exact:true}).selectOption('brewery');await page.keyboard.press('Escape');await expect(bg).toBeVisible();await send(page,'open billing');await expect(bg).toHaveCount(0);expect(mutations).toEqual([]);expect(aiRequests).toEqual([]);expect(errors).toEqual([]);
 });

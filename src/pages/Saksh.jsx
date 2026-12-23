@@ -45,6 +45,7 @@ import {purchaseDraftRows,formatPurchaseDraft,parsePurchaseDraft,telegramDraft} 
 import {purchaseSummaryLines} from "../lib/purchasePlan";
 import "./saksh.css";
 import SakshInkBackground from "../components/SakshInkBackground";
+import {readHomeBackground,saveHomeBackground,visibleHomeBackground} from "../lib/lunaHomeBackground.mjs";
 import SakshUsage from "../components/SakshUsage";
 import {mergeGroqUsage} from "../../supabase/functions/saksh-dev/usage.mjs";
 import {quotaCacheKey,loadQuota,saveQuota} from "../lib/sakshQuotaCache.mjs";
@@ -247,8 +248,8 @@ function SakshWorkspace({active,onCounterState,activity}){
   const [conciergeFile,setConciergeFile]=useState(null);
   const [conciergeEnabled,setConciergeEnabled]=useState(()=>{try{return localStorage.getItem("saksh_concierge_auto_v1")!=="off";}catch{return true;}});
   function toggleConcierge(enabled){setConciergeEnabled(enabled);if(!enabled)setConciergeFile(null);try{localStorage.setItem("saksh_concierge_auto_v1",enabled?"on":"off");}catch{}}
-  const [inkEnabled,setInkEnabled]=useState(()=>{try{return localStorage.getItem("saksh_home_ink_v1")!=="off";}catch{return true;}});
-  function toggleInk(enabled){setInkEnabled(enabled);try{localStorage.setItem("saksh_home_ink_v1",enabled?"on":"off");}catch{}}
+  const [homeBackground,setHomeBackground]=useState(()=>{try{return readHomeBackground(window.localStorage);}catch{return "brewery";}});
+  function changeHomeBackground(value){setHomeBackground(value);try{saveHomeBackground(window.localStorage,value);}catch{}}
   const [menu,setMenu]=useState(null);
   const [menuSearch,setMenuSearch]=useState("");
   const [counterHasWork,setCounterHasWork]=useState(false);
@@ -1287,6 +1288,7 @@ function SakshWorkspace({active,onCounterState,activity}){
   const prompts=promptReady?suggestedPrompts({activity,threads,activeId,recovery:recoverySnapshot(threads,activeId),liveBills,cartPending:counterHasWork,catalogueKnown:!loadingData&&!dataError,productCount:products.filter(p=>p.active).length,lowCount:products.filter(p=>p.active&&Object.hasOwn(inventory,p.id)&&getStock(p.id)<=p.minimumStock).length,recentSale:!loadingData&&!dataError&&recentToday(sales),recentPurchase:!loadingData&&!dataError&&recentToday(purchases)}):[];
   function chooseSuggestion(item){if(!active||!promptReady)return;if(item.threadId){const target=threadsRef.current.find(t=>t.id===item.threadId);if(!target)return;select(target.id);patch(target.id,{view:item.view});return;}submit(item.prompt,thread.id);}
   const showConcierge=conciergeVisible({enabled:CONCIERGE_PREVIEW&&conciergeEnabled,file:conciergeFile,assetAvailable:CONCIERGE_PREVIEW,active,emptyHome,listening,voiceSession,voiceMode,liveBilling,pending:thread.pending,counterHasWork});
+  const backdrop=visibleHomeBackground({active,emptyHome,background:homeBackground,listening,voiceSession,liveBilling,voiceMode,pending:thread.pending,counterHasWork,showConcierge});
   return <div className={"saksh-workspace"+(sidebarOpen?"":" saksh-sidebar-collapsed")+(home?" saksh-chat-only":" saksh-task-open")}>
     <aside className="saksh-conversations no-print" aria-label="Conversations">
       <div className="saksh-brand"><h1>LUNA</h1><button type="button" className="saksh-icon" title="Collapse sidebar" aria-label="Collapse sidebar" onClick={()=>setSidebarOpen(false)}><PanelLeftClose size={18}/></button></div>
@@ -1295,7 +1297,8 @@ function SakshWorkspace({active,onCounterState,activity}){
       <div className="saksh-thread-list">{threads.map(t=><button key={t.id} type="button" className={"saksh-thread"+(t.id===thread.id?" selected":"")} aria-pressed={t.id===thread.id} onClick={()=>select(t.id)}><span>{t.title}</span>{t.pending&&<span className="saksh-working-dot" aria-label="Working"/>}</button>)}</div>
     </aside>
     <main className="saksh-main">
-      {active&&emptyHome&&inkEnabled&&!showConcierge&&<SakshInkBackground/>}
+      {backdrop==="brewery"&&<div className="luna-brewery-background" aria-hidden="true" data-testid="luna-brewery-background"/>}
+      {backdrop==="ink"&&<SakshInkBackground/>}
       <div className="saksh-toolbar no-print">
         {!sidebarOpen&&<button type="button" className="saksh-icon" title="Expand sidebar" aria-label="Expand sidebar" onClick={()=>setSidebarOpen(true)}><PanelLeftOpen size={18}/></button>}
         {!sidebarOpen&&home?<h1 className="saksh-toolbar-title">LUNA</h1>:<span className="saksh-toolbar-title">{home?"":WORKSPACES[thread.view]||"Workspace"}</span>}
@@ -1311,7 +1314,7 @@ function SakshWorkspace({active,onCounterState,activity}){
           {menu==="settings"&&<div className="saksh-popover saksh-settings" aria-label="Luna settings panel">
             <h3>Settings</h3><small role="status">{connection}</small>
             {CONCIERGE_PREVIEW&&<details><summary>Wine Concierge (experimental)</summary><label className="saksh-check"><input type="checkbox" checked={conciergeEnabled} onChange={e=>toggleConcierge(e.target.checked)}/> Show Wine Concierge on home page</label><p>Luna loads automatically on the idle home screen and stops during billing and voice work.</p><label>Optional local model override<input type="file" aria-label="Local concierge model" accept=".glb" onChange={e=>{const f=e.target.files?.[0];if(f){setConciergeFile(f);toggleConcierge(true);}}}/></label>{conciergeFile&&<button type="button" className="secondary-button" onClick={()=>setConciergeFile(null)}>Use built-in character</button>}</details>}
-            <label className="saksh-check"><input type="checkbox" checked={inkEnabled} onChange={e=>toggleInk(e.target.checked)}/> Ink background</label>
+            <label className="luna-background-picker">Home background<select aria-label="Home background" value={homeBackground} onChange={e=>changeHomeBackground(e.target.value)}><option value="brewery">Brewery &amp; wine cellar</option><option value="ink">Animated ink (classic)</option><option value="none">Plain background</option></select></label>
             <label className="saksh-check"><input type="checkbox" checked={smartSpelling} onChange={e=>{setSmartSpelling(e.target.checked);try{localStorage.setItem("saksh-smart-spelling",e.target.checked?"on":"off");}catch{}}}/> Smart spelling correction (read-only commands)</label>
             <details><summary>Billing short names</summary>
               <p>Save the product you mean by a short name, such as Tuborg. Saved for this shop, available to authorized Luna administrators on other devices after opening Luna or refreshing short names.</p>
