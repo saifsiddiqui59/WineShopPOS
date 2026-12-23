@@ -1,0 +1,122 @@
+name: DEV agent qualification
+on:
+  push:
+    branches: [chore/dev-agent-qualification-20261224, dev]
+    paths:
+      - '.github/workflows/dev-agent-qualification.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+concurrency:
+  group: dev-agent-qualification-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  qualify:
+    if: github.repository == 'saifsiddiqui59/WineShopPOS' && (github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/chore/dev-agent-qualification-20261224')
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      CREWAI_DISABLE_TELEMETRY: 'true'
+      OTEL_SDK_DISABLED: 'true'
+      DO_NOT_TRACK: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install verified tool versions
+        run: |
+          python -m venv "$RUNNER_TEMP/qualification-venv"
+          "$RUNNER_TEMP/qualification-venv/bin/pip" install --disable-pip-version-check crewai==1.15.54
+          npm install --global --ignore-scripts --include=optional omniroute@3.8.55
+      - name: Exercise existing Luna router against a loopback OpenAI-compatible fixture
+        shell: bash
+        run: |
+          node --experimental-strip-types --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {createServer} from 'node:http';
+          globalThis.Deno={serve:()=>{},env:{get:()=>undefined}};
+          const {createProviderRouter,providerConfigs,validateDraftReply}=await import('./supabase/functions/saksh-dev/index.ts');
+          const calls=[];
+          const server=createServer(async(req,res)=>{
+            const chunks=[];for await(const chunk of req)chunks.push(chunk);
+            const body=JSON.parse(Buffer.concat(chunks));
+            calls.push({path:req.url,body,auth:req.headers.authorization});
+            res.writeHead(200,{'content-type':'application/json'});
+            res.end(JSON.stringify({choices:[{message:{role:'assistant',content:'{"kind":"draft","rows":[{"query":"Synthetic Product","quantity":2}]}'}}]}));
+          });
+          await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+          try{
+            const endpoint='http://127.0.0.1:'+server.address().port+'/v1/chat/completions';
+            const router=createProviderRouter([{name:'omniroute-fixture',model:'fixture/synthetic',key:'fake',url:endpoint}],async(url,init)=>{
+              assert.equal(url,endpoint);return fetch(url,{...init,redirect:'error'});
+            },()=>1000,new Map());
+            const reply=await router.complete({messages:[{role:'user',content:'Synthetic Product x2'}],json:true,maxTokens:256});
+            assert.deepEqual(validateDraftReply(reply.content),{kind:'draft',rows:[{query:'Synthetic Product',quantity:2}]});
+            assert.equal(calls.length,1);
+            assert.equal(calls[0].path,'/v1/chat/completions');
+            assert.equal(calls[0].body.model,'fixture/synthetic');
+            assert.equal(calls[0].body.max_completion_tokens,256);
+            assert.equal(calls[0].auth,'Bearer fake');
+            assert.equal(router.provider(),'omniroute-fixture');
+            assert.deepEqual(providerConfigs(()=>undefined),[]);
+            console.log('LUNA_OPENAI_COMPATIBLE_FIXTURE_PASS (mock gateway, no live provider)');
+          }finally{await new Promise(resolve=>server.close(resolve));}
+          JS
+      - name: Run project qualification through CrewAI Flow
+        shell: bash
+        run: |
+          "$RUNNER_TEMP/qualification-venv/bin/python" - <<'PY'
+          import subprocess
+          from crewai.flow.flow import Flow, start, listen
+          class LunaQualification(Flow):
+              @start()
+              def billing(self):
+                  subprocess.run(["node","--test","tests/saksh-bill-draft.test.mjs","tests/saksh-live-bill.test.mjs","tests/saksh-intent.test.mjs"],check=True)
+                  return "billing"
+              @listen(billing)
+              def voice(self, result):
+                  assert result == "billing"
+                  subprocess.run(["node","--test","tests/saksh-voice.test.mjs","tests/saksh-voice-stream.test.mjs","tests/saksh-usage.test.mjs"],check=True)
+                  return "voice"
+              @listen(voice)
+              def context(self, result):
+                  assert result == "voice"
+                  subprocess.run(["node","--test","tests/saksh-context.test.mjs","tests/saksh-history.test.mjs","tests/saksh-workspace.test.mjs"],check=True)
+                  return "qualified"
+          assert LunaQualification().kickoff() == "qualified"
+          print("CREWAI_LUNA_QUALIFICATION_PASS: no LLM or business writes")
+          PY
+      - name: Start isolated OmniRoute server without provider credentials
+        shell: bash
+        run: |
+          set -euo pipefail
+          export DATA_DIR="$RUNNER_TEMP/omniroute-qualification"
+          export PORT=20128 HOSTNAME=127.0.0.1
+          export INITIAL_PASSWORD="$(openssl rand -hex 24)"
+          echo "::add-mask::$INITIAL_PASSWORD"
+          mkdir -p "$DATA_DIR"
+          omniroute --no-open >"$RUNNER_TEMP/omniroute-start.log" 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          for i in $(seq 1 60); do
+            if curl -fsS --max-time 3 http://127.0.0.1:20128/v1/models >"$RUNNER_TEMP/omniroute-models.json"; then
+              node -e 'const x=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8"));if(!Array.isArray(x.data))process.exit(1)' "$RUNNER_TEMP/omniroute-models.json"
+              echo 'OMNIROUTE_LOOPBACK_API_PASS (no provider connection or inference)'
+              exit 0
+            fi
+            if ! kill -0 "$pid" 2>/dev/null; then echo 'OmniRoute exited during boot'; exit 1; fi
+            sleep 2
+          done
+          echo 'OmniRoute loopback endpoint did not become ready'; exit 1
+      - name: Record exact qualification scope
+        if: always()
+        run: |
+          echo 'CrewAI executes existing project tests; Luna router exercises a synthetic HTTP fixture; actual OmniRoute server is separately boot-tested without credentials. No actual gateway-to-provider request, live AI, deployments or DB operations.' >> "$GITHUB_STEP_SUMMARY"
