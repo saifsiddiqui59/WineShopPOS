@@ -1,5 +1,6 @@
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
 import { conciergeVisible } from "../lib/sakshConcierge.mjs";
+import { suggestedPrompts } from "../lib/lunaSuggestions.mjs";
 const CONCIERGE_PREVIEW=import.meta.env.VITE_SAKSH_CONCIERGE_PREVIEW==="true";
 const ConciergePreview=lazy(()=>import("../components/SakshConciergePreview").catch(()=>({default:()=>null})));
 import { ArrowUp, ChevronDown, CircleHelp, LayoutGrid, Mic, MicOff, PanelLeftClose, PanelLeftOpen, Plus, Search, Settings2, SquarePen, X } from "lucide-react";
@@ -88,15 +89,15 @@ export function parseSakshCommand(raw) {
   if(/^(?:complete (?:sale|bill)|confirm payment|finish bill|print bill|print receipt|बिल पूरा करो|बिल पूर्ण करा)$/iu.test(text))return {type:"review"};
   return {type:"unknown"};
 }
-export default function Saksh({active=true,onCounterState=null}){
+export default function Saksh({active=true,onCounterState=null,activity=null}){
   const {session,profile}=useAuth();
   if(String(import.meta.env.VITE_SUPABASE_URL||"").replace(/\/$/,"")!==DEV||profile?.role!=="ADMIN")return null;
-  return <SakshWorkspace key={session?.user?.id+":"+profile?.shop_id} active={active} onCounterState={onCounterState}/>;
+  return <SakshWorkspace key={session?.user?.id+":"+profile?.shop_id} active={active} onCounterState={onCounterState} activity={activity}/>;
 }
-function SakshWorkspace({active,onCounterState}){
+function SakshWorkspace({active,onCounterState,activity}){
   const {session,profile,access}=useAuth();
   const {lastScan}=useScanner();
-  const {products,suppliers,categories,inventory,getStock,loadingData,dataError,stockSyncStatus,adjustStock}=useShop();
+  const {products,suppliers,categories,inventory,sales,purchases,getStock,loadingData,dataError,stockSyncStatus,adjustStock}=useShop();
   const aliasKey=billingAliasKey(session?.user?.id,profile?.shop_id);
   const [billingAliases,setBillingAliases]=useState([]);
   const [localAliases]=useState(()=>readBillingAliases(window.localStorage,aliasKey));
@@ -1280,6 +1281,11 @@ function SakshWorkspace({active,onCounterState}){
     }catch(e){if(!controller.signal.aborted)say(id,"Synthetic AI test failed: "+e.message);}
     finally{if(requests.current.get(id)===controller)requests.current.delete(id);if(!controller.signal.aborted)patch(id,{pending:false});}
   }
+  const today=indiaDateKey();
+  const recentToday=rows=>(rows||[]).some(row=>{const date=new Date(row.createdAt||"");return row.status!=="VOID"&&Number.isFinite(date.getTime())&&indiaDateKey(date)===today;});
+  const promptReady=home&&!thread.pending&&!thread.draft.trim()&&!listening&&!voiceSession&&!liveBilling&&voiceMode==="off"&&recoveryReady;
+  const prompts=promptReady?suggestedPrompts({activity,threads,activeId,recovery:recoverySnapshot(threads,activeId),liveBills,cartPending:counterHasWork,catalogueKnown:!loadingData&&!dataError,productCount:products.filter(p=>p.active).length,lowCount:products.filter(p=>p.active&&Object.hasOwn(inventory,p.id)&&getStock(p.id)<=p.minimumStock).length,recentSale:!loadingData&&!dataError&&recentToday(sales),recentPurchase:!loadingData&&!dataError&&recentToday(purchases)}):[];
+  function chooseSuggestion(item){if(!active||!promptReady)return;if(item.threadId){const target=threadsRef.current.find(t=>t.id===item.threadId);if(!target)return;select(target.id);patch(target.id,{view:item.view});return;}submit(item.prompt,thread.id);}
   const showConcierge=conciergeVisible({enabled:CONCIERGE_PREVIEW&&conciergeEnabled,file:conciergeFile,assetAvailable:CONCIERGE_PREVIEW,active,emptyHome,listening,voiceSession,voiceMode,liveBilling,pending:thread.pending,counterHasWork});
   return <div className={"saksh-workspace"+(sidebarOpen?"":" saksh-sidebar-collapsed")+(home?" saksh-chat-only":" saksh-task-open")}>
     <aside className="saksh-conversations no-print" aria-label="Conversations">
@@ -1380,8 +1386,8 @@ function SakshWorkspace({active,onCounterState}){
             <button type="submit" className="saksh-send" aria-label="Send" title="Send" disabled={!thread.draft.trim()}><ArrowUp size={20}/></button>
           </div>
         </form>
-        {emptyHome&&<div className="saksh-suggestions" aria-label="Suggested prompts">
-          {[["Today's sales","How much did I sell today?"],["Check inventory","Tell me all the inventory I have"],["View dashboard","Show me the dashboards"],["What should I order?","What should I order?"]].map(([label,prompt])=><button key={label} type="button" onClick={()=>submit(prompt,thread.id)}><span>{label}</span><ArrowUp size={12} aria-hidden="true"/></button>)}
+        {prompts.length>0&&<div className="saksh-suggestions" aria-label="Suggested prompts">
+          {prompts.map(item=><button key={item.id} type="button" onClick={()=>chooseSuggestion(item)}><span>{item.label}</span><ArrowUp size={12} aria-hidden="true"/></button>)}
         </div>}
         {!emptyHome&&<small className="saksh-privacy-note">Unrecognized requests use AI. Avoid sensitive details.</small>}
         {(voiceMode!=="off"||voiceSession)&&<div className="saksh-voice-status">

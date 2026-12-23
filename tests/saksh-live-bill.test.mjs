@@ -120,7 +120,7 @@ test('real catalogue shorthand resolves only a unique variant; duplicate names u
  assert.equal(resolveLiveBill(b,products,b.revision).ok,false);
  assert.equal(resolveLiveBill(reviseLiveBill(emptyLiveBill(),'bill for 2 Tuborg Classic 330 ml can'),products,1).ok,false);
  let c=reviseLiveBill(emptyLiveBill(),'bill for 2 Kingfisher Ultra Max Strong Beer');
- assert.equal(resolveLiveBill(c,products,c.revision).ok,false);
+ assert.deepEqual(resolveLiveBill(c,products,c.revision),{ok:true,rows:[{query:products[3].barcode,quantity:2}]});
  const selected=chooseLiveBillProduct(c,0,products[4].barcode,products,c.revision);
  assert.deepEqual(resolveLiveBill(selected,products,selected.revision),{ok:true,rows:[{query:products[4].barcode,quantity:2}]});
 });
@@ -403,7 +403,12 @@ test('fixed Magnum bottle size cutoff uses current catalogue volumes and preserv
  for(const phrase of ['badi Magnum','big Magnum','large Magnum bottle','Magnum मोठी'])assert.deepEqual(matchingLiveProducts(phrase,products),[large],phrase);
  assert.deepEqual(matchingLiveProducts('Magnum 330 ml',products),[small]);
  assert.deepEqual(matchingLiveProducts('Magnum 650ml',products),[large]);
- assert.equal(matchingLiveProducts('Magnum',products).length,2);
+ assert.deepEqual(matchingLiveProducts('Magnum',products),[large]);
+ assert.deepEqual(matchingLiveProducts('Magnum',products,[{name:'magnum',productId:small.id}]),[large]);
+ assert.deepEqual(matchingLiveProducts('Magnum 330',products),[small]);
+ assert.deepEqual(matchingLiveProducts('Magnum 650',products),[large]);
+ assert.deepEqual(matchingLiveProducts('Magnum 500',products),[]);
+ assert.equal(matchBillProducts('Magnum',products).length,2);
  assert.deepEqual(matchingLiveProducts('Magnum',products,[{name:'magnum',productId:large.id}]),[large]);
  assert.deepEqual(matchingLiveProducts('choti Magnum',products,[{name:'magnum',productId:large.id}]),[small]);
  assert.deepEqual(matchingLiveProducts('small mganum',products),[]);
@@ -415,11 +420,17 @@ test('fixed Magnum bottle size cutoff uses current catalogue volumes and preserv
  assert.deepEqual(matchingLiveProducts('small Magnum',[...products,boundary]),[small]);
  assert.deepEqual(matchingLiveProducts('large Magnum',[...products,boundary]),[large,boundary]);
  assert.deepEqual(matchingLiveProducts('large Magnum',[small,boundary]),[boundary]);
+ assert.deepEqual(matchingLiveProducts('Magnum',[small,boundary]),[boundary]);
+ assert.deepEqual(matchingLiveProducts('Magnum 500',[small,boundary]),[boundary]);
+ assert.deepEqual(matchingLiveProducts('Magnum',[...products,boundary]),[large,boundary]);
  assert.deepEqual(matchingLiveProducts('small Magnum',[boundary,large]),[]);
  assert.deepEqual(matchingLiveProducts('large Magnum',[boundary,large]),[boundary,large]);
  const mini={...small,id:'mini',sizeMl:180,barcode:'18001'};
  assert.deepEqual(matchingLiveProducts('small Magnum',[mini,small]),[mini,small]);
  assert.deepEqual(matchingLiveProducts('large Magnum',[mini,small]),[]);
+ assert.deepEqual(matchingLiveProducts('Magnum',[mini,small]),[mini,small]);
+ assert.deepEqual(matchingLiveProducts('Magnum',[small]),[small]);
+ assert.equal(matchingLiveProducts('Magnum',[small,{...large,name:'Budweiser Magnum CAN'}]).length,2);
  assert.deepEqual(matchingLiveProducts('small Magnum',[{...small,name:'Budweiser Magnum CAN'},{...large,name:'Budweiser Magnum CAN'}]),[]);
  const ambiguous=reviseLiveBill(emptyLiveBill(),'bill for two small Magnum',[mini,small]);
  assert.equal(resolveLiveBill(ambiguous,[mini,small],ambiguous.revision).ok,false);
@@ -438,6 +449,18 @@ test('fixed Magnum bottle size cutoff uses current catalogue volumes and preserv
  assert.equal(resolveLiveBill(typo,products,typo.revision).ok,false);
  const selected=chooseLiveBillProduct(typo,0,small.barcode,products,typo.revision);
  assert.equal(resolveLiveBill(selected,products,selected.revision).ok,true);
+});
+
+test('spoken default large and bare volume distinguish quantity from size in compound commands',()=>{
+ const small={id:'s',name:'Fixture Magnum Bottle',barcode:'33001',active:true,sizeMl:330};
+ const large={id:'l',name:'Fixture Magnum Bottle',barcode:'65001',active:true,sizeMl:650};
+ const products=[small,large];
+ const draft=reviseLiveBill(emptyLiveBill(),counterBillInstruction('two Magnum and one Magnum 330',emptyLiveBill(),products,[],true),products);
+ assert.deepEqual(resolveLiveBill(draft,products,draft.revision),{ok:true,rows:[{query:large.barcode,quantity:2},{query:small.barcode,quantity:1}]});
+ const corrected=reviseLiveBill(draft,'no three Magnum',products);
+ assert.deepEqual(corrected.rows.map(r=>r.quantity),[3,1]);
+ const explicit=reviseLiveBill(corrected,'no four Magnum 330',products);
+ assert.deepEqual(explicit.rows.map(r=>r.quantity),[3,4]);
 });
 
 test('undo restores the previous uncommitted edit, including a compound edit and row removal',()=>{

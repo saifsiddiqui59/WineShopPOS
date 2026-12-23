@@ -1682,3 +1682,6 @@ Luna uses a fitted black athletic outfit with fashion styling, cat ears and dark
 
 ### DEV full demo stock notifications
 The isolated full DEV demo shop excludes stock-adjustment entries from the high-priority notification bell. Its initial 3,000 sample bottles generated 30 manual-adjustment records; these remain visible in inventory history and owner exception review. Other alert types and all ordinary DEV/production shop alerts remain unchanged. The trial banner and Luna appearance are unchanged by this fix.
+
+### DEV adaptive Luna prompts
+Four locally ranked suggestions reflect verified stock, current-day sales/purchases, recent normal-app module use and recoverable drafts. Activity categories are transient and account/shop scoped. No new AI calls, telemetry or automatic transactions. Resume opens a saved draft for review.
