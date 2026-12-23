@@ -136,7 +136,22 @@ function localScriptSuggestions(words,index,localizedVolume=false){
  const buckets=translated.map(w=>index.tokens.get(w)||[]).sort((a,b)=>a.length-b.length);
  return buckets[0].filter(p=>buckets.every(b=>b.includes(p))).slice(0,12);
 }
-export function suggestBillProducts(query,products,aliases=[]){
+const emptySuggestionAliases=[];
+const suggestionCaches=new WeakMap();
+// Immutable catalogue and alias snapshots bound cache lifetime. Limit each
+// cache to 128 queries; return copies so callers cannot corrupt cached arrays.
+export function suggestBillProducts(query,products,aliases=emptySuggestionAliases){
+ let byAliases=suggestionCaches.get(products);
+ if(!byAliases){byAliases=new WeakMap();suggestionCaches.set(products,byAliases);}
+ let cache=byAliases.get(aliases);
+ if(!cache){cache=new Map();byAliases.set(aliases,cache);}
+ const key=String(query??"").trim();
+ if(cache.has(key)){const hit=cache.get(key);cache.delete(key);cache.set(key,hit);return hit.slice();}
+ const suggestions=computeBillSuggestions(query,products,aliases);
+ if(key.length<=120){cache.set(key,suggestions);if(cache.size>128)cache.delete(cache.keys().next().value);}
+ return suggestions.slice();
+}
+function computeBillSuggestions(query,products,aliases){
  if(matchBillProducts(query,products,aliases).length)return [];
  const relative=relativeSizeRequest(query);
  if(relative){

@@ -247,7 +247,7 @@ export function isLiveBillInstruction(raw,hasDraft=false){
  if(input.startsWith("counter sequence: "))return true;
  const text=normalizeLiveInstruction(compoundParts(input)[0]);
  if(initial.test(text))return true;
- return Boolean(hasDraft&&(cancel.test(text)||text.startsWith("counter add: ")||/^(?:no(?:[, ]|$)|actually(?:[, ]|$)|make it\s+|change it to\s+|set it to\s+|add\s+|remove\s+|subtract\s+|replace it with\s+|change product to\s+)/iu.test(text)));
+ return Boolean(hasDraft&&(isLiveBillUndo(text)||cancel.test(text)||text.startsWith("counter add: ")||/^(?:no(?:[, ]|$)|actually(?:[, ]|$)|make it\s+|change it to\s+|set it to\s+|add\s+|remove\s+|subtract\s+|replace it with\s+|change product to\s+)/iu.test(text)));
 }
 export function renewLiveVoiceDeadline(session,now){
  return Math.min(session.hardUntil,now+300000);
@@ -305,4 +305,74 @@ export function previewLiveBill(previous,partial,products,aliases=[]){
    const matches=matchingLiveProducts(row.query,products,aliases);
    return {query:row.query,quantity:row.quantity,name:matches.length===1?matches[0].name:null,ambiguous:matches.length>1};
  })};
+}
+
+// In-memory, bounded history of uncommitted edits only.
+export const isLiveBillUndo=raw=>/^(?:undo(?: that| last (?:change|instruction|correction))?|पिछला बदलाव वापस लो|मागचा बदल मागे घ्या)$/iu.test(clean(raw));
+export const isLiveBillCancel=raw=>cancel.test(normalizeLiveInstruction(raw));
+export function recordLiveBillEdit(previous,next){
+ const history=previous?.undoHistory||[];
+ if(!next||!Array.isArray(next.rows))return next;
+ const changed=JSON.stringify(previous?.rows||[])!==JSON.stringify(next.rows);
+ const snapshot={rows:(previous?.rows||[]).map(r=>({...r})),recovered:Boolean(previous?.recovered)};
+ return {...next,undoHistory:changed&&next.status!=="clarify"?[...history,snapshot].slice(-10):history};
+}
+export function undoLiveBill(state,expectedRevision){
+ if(state?.revision!==expectedRevision||!state.undoHistory?.length)return null;
+ const history=state.undoHistory,prior=history.at(-1);
+ if(prior.rows.length&&!parseBillDraft(formatBillDraft(prior.rows)))return null;
+ return {...result(state,prior.rows,"Last draft edit undone. Review current products and quantities."),undoHistory:history.slice(0,-1),recovered:Boolean(state.recovered||prior.recovered)};
+}
+export function removeLiveBillRow(state,index,expectedRevision){
+ if(state?.revision!==expectedRevision||state.status!=="ready"||!Number.isInteger(index)||index<0||index>=state.rows.length)return null;
+ return result(state,state.rows.filter((_,i)=>i!==index),"Product removed from draft. No cart changes.");
+}
+// Amounts use integer paise; unresolved rows never contribute guessed prices.
+export function liveBillSummary(state,products,aliases=[],getStock=()=>null){
+ const items=new Map(),units=(state?.rows||[]).reduce((n,r)=>n+r.quantity,0);
+ let subtotalPaise=0,unresolved=0,invalidPrice=0;
+ for(const row of state?.rows||[]){
+   const matches=matchingLiveProducts(row.query,products,aliases),p=matches.length===1?matches[0]:null;
+   const price=p?.price==null?NaN:Number(p.price),paise=Math.round(price*100);
+   const valid=Number.isFinite(price)&&price>0&&Number.isSafeInteger(paise)&&paise>0&&Number.isSafeInteger(paise*row.quantity);
+   if(!p?.id)unresolved++;else if(!valid)invalidPrice++;
+   if(p?.id&&valid)subtotalPaise+=paise*row.quantity;
+   if(p?.id){const old=items.get(p.id);items.set(p.id,{product:p,quantity:(old?.quantity||0)+row.quantity});}
+ }
+ let shortStock=0,unknownStock=0;
+ for(const item of items.values()){
+   const raw=getStock(item.product.id),stock=raw==null||raw===""?NaN:Number(raw);
+   if(!Number.isFinite(stock)||stock<0)unknownStock++;
+   else if(item.quantity>stock)shortStock++;
+ }
+ return {units,subtotalPaise,totalPaise:!unresolved&&!invalidPrice&&Number.isSafeInteger(subtotalPaise)?subtotalPaise:null,unresolved,invalidPrice,shortStock,unknownStock};
+}
+// Never auto-select a secondary transcript. Confidence zero or absent is
+// treated as unavailable (common for local recognition), not a score.
+export function reviewLiveBillSpeech(state,alternatives,products,aliases=[],inBilling=false){
+ const list=(alternatives||[]).slice(0,3).map(a=>({text:clean(a?.transcript),confidence:typeof a?.confidence==="number"&&a.confidence>0&&a.confidence<=1?a.confidence:null})).filter(a=>a.text&&a.text.length<=500);
+ if(!list.length)return null;
+ const hasDraft=Boolean(state.rows.length||state.status==="clarify"||state.undoHistory?.length);
+ const candidate=a=>{
+   const command=counterBillInstruction(a.text,state,products,aliases,inBilling);
+   if(isLiveBillUndo(command))return hasDraft&&inBilling?{...a,command,signature:"undo"}:null;
+   if(!isLiveBillInstruction(command,hasDraft))return null;
+   const next=reviseLiveBill(state,command,products,aliases);
+   if(next.status==="clarify")return null;
+   const signature=JSON.stringify([next.status,next.rows.map(r=>{
+     const matched=matchingLiveProducts(r.query,products,aliases);
+     return [matched.length===1&&matched[0].id?matched[0].id:normalized(r.query),r.quantity];
+   })]);
+   return {...a,command,signature};
+ };
+ const primary=candidate(list[0]);
+ const secondary=list.slice(1).map(candidate).filter(Boolean);
+ // Unclear top results may offer a review of a recognized alternative only
+ // inside Billing, not navigate or execute commands in other workspaces.
+ if(!primary)return inBilling&&secondary.length?{choices:secondary.map(({text,command})=>({text,command})),notice:"Speech was unclear. Choose a suggested instruction or keep the previous draft."}:null;
+ const low=primary.confidence!==null&&primary.confidence<0.55;
+ const competing=secondary.some(c=>c.signature!==primary.signature&&(primary.confidence===null||c.confidence===null||c.confidence>=primary.confidence-0.15));
+ if(!low&&!competing)return null;
+ const unique=new Map();for(const c of [primary,...secondary])if(!unique.has(c.signature))unique.set(c.signature,c);
+ return {choices:[...unique.values()].map(({text,command})=>({text,command})),notice:"Speech was uncertain. Choose the intended instruction or keep the previous draft."};
 }
