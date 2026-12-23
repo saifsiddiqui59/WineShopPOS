@@ -93,7 +93,7 @@ function mergeAdd(rows,line,products,aliases){
 // an ordinary "and". The quantity/command must actually follow the connector.
 function compoundParts(raw){
  const text=clean(raw);
- const marker="(?:no|actually|make it|change it to|set it to|add|remove|subtract|replace it with|change product to|cancel|discard|start over|नहीं|नही|नाही|नको|nahi|nako|आणखी|aankhi|aur|और)";
+ const marker="(?:no|actually|make it|change it to|set|add|remove|subtract|replace|change product to|cancel|discard|start over|नहीं|नही|नाही|नको|nahi|nako|आणखी|aankhi|aur|और)";
  const next="(?=(?:"+marker+"|"+NUM+")(?:[\\s,;]|$))";
  const separator=new RegExp("(?:\\s*[,;]\\s*(?:(?:and|then|और|आणि|मग|फिर)\\s+)?|\\s+(?:and then|and|then|और|आणि|मग|फिर)\\s+)"+next+"|\\s+(?=(?:no|actually|नहीं|नही|नाही|नको|nahi|nako)(?:[\\s,]|$))","giu");
  const parts=[];let from=0;
@@ -155,6 +155,31 @@ function reviseSingleBill(previous,raw,products=[],aliases=[]){
  }
  if(!state.rows.length)return fail(state,"Start with: bill for 2 Tuborg cans.");
  const rows=state.rows.map(r=>({...r}));
+ // Explicitly named operations let a cashier correct one line of a multi-item
+ // draft without relying on "it", guessing a variant, or touching the cart.
+ const namedSet=text.match(new RegExp("^(?:set|change)\\s+(.+?)\\s+to\\s+("+NUM+")$","iu"));
+ if(namedSet&&!/^it$/iu.test(namedSet[1])){
+   const query=clean(namedSet[1]),n=quantity(namedSet[2]);
+   const i=unitOnly(query)||/^all$/iu.test(query)?-1:target(rows,query,products,aliases);
+   if(i<0||!Number.isInteger(n)||n<0||n>100)return fail(state,"Choose a unique draft product and a quantity from 0 to 100.");
+   if(n===0)rows.splice(i,1);else rows[i].quantity=n;
+   return result(state,rows,"Named product quantity corrected.");
+ }
+ const removeAll=text.match(/^remove\s+all\s+(.+)$/iu);
+ if(removeAll){
+   const query=clean(removeAll[1]),i=unitOnly(query)||/^all$/iu.test(query)?-1:target(rows,query,products,aliases);
+   if(i<0)return fail(state,"Choose a unique draft product to remove.");
+   rows.splice(i,1);return result(state,rows,"Product removed from draft. No cart changes.");
+ }
+ const namedReplace=text.match(/^replace\s+(.+?)\s+with\s+(.+)$/iu);
+ if(namedReplace&&!/^it$/iu.test(namedReplace[1])){
+   const query=clean(namedReplace[1]),i=unitOnly(query)||/^all$/iu.test(query)?-1:target(rows,query,products,aliases);
+   if(i<0)return fail(state,"Choose a unique draft product to replace.");
+   const line=readLine(rows[i].quantity+" "+namedReplace[2]);
+   if(!line||unitOnly(line.query)||matchingLiveProducts(line.query,products,aliases).length!==1)return fail(state,"Choose a unique catalogue replacement. The previous draft was kept.");
+   rows.splice(i,1);
+   return result(state,mergeAdd(rows,line,products,aliases),"Named product replaced. Review quantities.");
+ }
  const set=text.match(new RegExp("^(?:no[, ]*(?:make it\\s+)?|actually[, ]*(?:make it\\s+)?|make it\\s+|change it to\\s+|set it to\\s+)("+NUM+")(?:\\s+(.+))?$","iu"));
  if(set){
    const n=quantity(set[1]),i=target(rows,set[2]||"",products,aliases);
@@ -247,7 +272,7 @@ export function isLiveBillInstruction(raw,hasDraft=false){
  if(input.startsWith("counter sequence: "))return true;
  const text=normalizeLiveInstruction(compoundParts(input)[0]);
  if(initial.test(text))return true;
- return Boolean(hasDraft&&(isLiveBillUndo(text)||cancel.test(text)||text.startsWith("counter add: ")||/^(?:no(?:[, ]|$)|actually(?:[, ]|$)|make it\s+|change it to\s+|set it to\s+|add\s+|remove\s+|subtract\s+|replace it with\s+|change product to\s+)/iu.test(text)));
+ return Boolean(hasDraft&&(isLiveBillUndo(text)||cancel.test(text)||text.startsWith("counter add: ")||/^(?:no(?:[, ]|$)|actually(?:[, ]|$)|make it\s+|change it to\s+|(?:set|change)\s+.+?\s+to\s+|add\s+|remove\s+|subtract\s+|replace\s+.+?\s+with\s+|change product to\s+)/iu.test(text)));
 }
 export function renewLiveVoiceDeadline(session,now){
  return Math.min(session.hardUntil,now+300000);
