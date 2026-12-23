@@ -1,0 +1,83 @@
+name: DEV Additional Agent Tools
+on:
+  push:
+    branches: [chore/dev-agent-toolchain-smoke-20261224]
+    paths: ['.github/workflows/dev-additional-agent-tools.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+concurrency:
+  group: dev-additional-agent-tools-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  smoke:
+    if: github.ref == 'refs/heads/chore/dev-agent-toolchain-smoke-20261224' || github.ref == 'refs/heads/dev'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: ${{ runner.temp }}
+    env:
+      CREWAI_DISABLE_TELEMETRY: 'true'
+      OTEL_SDK_DISABLED: 'true'
+      DO_NOT_TRACK: '1'
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install Superpowers skills from upstream GitHub
+        shell: bash
+        run: |
+          set -euo pipefail
+          git clone --depth 1 https://github.com/obra/superpowers.git superpowers-upstream
+          git -C superpowers-upstream rev-parse HEAD
+          mkdir -p "$HOME/.agents/skills"
+          ln -s "$PWD/superpowers-upstream/skills" "$HOME/.agents/skills/superpowers"
+          for skill in using-superpowers systematic-debugging test-driven-development writing-plans; do
+            test -s "$HOME/.agents/skills/superpowers/$skill/SKILL.md"
+          done
+          find -L "$HOME/.agents/skills/superpowers" -name SKILL.md -print
+      - name: Install AutoSearch from published Python package and check channels
+        if: success() || failure()
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m venv "$RUNNER_TEMP/autosearch-venv"
+          source "$RUNNER_TEMP/autosearch-venv/bin/activate"
+          python -m pip install --disable-pip-version-check autosearch
+          python -m pip show autosearch
+          autosearch --help
+          timeout 90s autosearch doctor
+      - name: Install CrewAI and exercise deterministic flow
+        if: success() || failure()
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m venv "$RUNNER_TEMP/crewai-venv"
+          source "$RUNNER_TEMP/crewai-venv/bin/activate"
+          python -m pip install --disable-pip-version-check crewai
+          python -m pip show crewai
+          crewai --help
+          python - <<'PY'
+          from crewai import Agent, Task, Crew
+          from crewai.flow.flow import Flow, start, listen
+          class Smoke(Flow):
+              @start()
+              def collect(self):
+                  return 2
+              @listen(collect)
+              def verify(self, value):
+                  return value + 5
+          assert Smoke().kickoff() == 7
+          print("CrewAI deterministic orchestration PASS; no LLM invoked")
+          PY
+      - name: Scope
+        if: always()
+        run: |
+          echo 'Ephemeral runner only; no private source checkout, model keys, paid inference, DB mutations, or deployment.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Superpowers skills discovery, AutoSearch CLI diagnostics and CrewAI deterministic flow only. Live agents and MCP host integration not tested.' >> "$GITHUB_STEP_SUMMARY"
