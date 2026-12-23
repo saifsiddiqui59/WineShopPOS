@@ -93,7 +93,7 @@ function mergeAdd(rows,line,products,aliases){
 // an ordinary "and". The quantity/command must actually follow the connector.
 function compoundParts(raw){
  const text=clean(raw);
- const marker="(?:no|actually|make it|change it to|set|add|remove|subtract|replace|change product to|cancel|discard|start over|नहीं|नही|नाही|नको|nahi|nako|आणखी|aankhi|aur|और)";
+ const marker="(?:no|actually|make it|change it to|set|change|add|remove|subtract|replace|cancel|discard|start over|नहीं|नही|नाही|नको|nahi|nako|आणखी|aankhi|aur|और)";
  const next="(?=(?:"+marker+"|"+NUM+")(?:[\\s,;]|$))";
  const separator=new RegExp("(?:\\s*[,;]\\s*(?:(?:and|then|और|आणि|मग|फिर)\\s+)?|\\s+(?:and then|and|then|और|आणि|मग|फिर)\\s+)"+next+"|\\s+(?=(?:no|actually|नहीं|नही|नाही|नको|nahi|nako)(?:[\\s,]|$))","giu");
  const parts=[];let from=0;
