@@ -69,3 +69,9 @@
  .saksh-operation-area{padding:8px!important;max-width:100%}
 }
 @media print{.wsp-trial-banner,.wsp-mobile-bill-jump{display:none!important}.wsp-stock-cards{display:none!important}.wsp-stock-desktop-table{display:block!important}}
+
+/* The dismiss target must stay above decorative layers and accept touch input. */
+.wsp-trial-banner{position:relative;isolation:isolate;z-index:10;pointer-events:auto!important;min-width:0}
+.wsp-trial-banner>span{min-width:0;overflow-wrap:anywhere}
+.wsp-trial-banner .wsp-trial-dismiss{display:inline-flex!important;align-items:center;justify-content:center;gap:6px;width:auto!important;min-width:84px!important;min-height:44px!important;height:44px!important;padding:0 8px!important;position:relative;z-index:1;pointer-events:auto!important;touch-action:manipulation;font-size:12px!important;font-weight:650;white-space:nowrap}
+.wsp-trial-dismiss>span{font-size:20px;line-height:1}

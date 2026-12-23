@@ -1420,7 +1420,7 @@ test('synthetic browser: optional concierge settings and safe invalid local asse
 test('synthetic browser: Luna built-in Black Cat concierge loads automatically on home',async({page})=>{
  test.skip(process.env.E2E_CONCIERGE_PREVIEW!=='true','DEV concierge only.');
  await page.emulateMedia({reducedMotion:'reduce'});
- const asset=page.waitForResponse(r=>r.url()===WEB+'/saksh-assets/concierge-cat-v1.glb'&&r.ok());
+ const asset=page.waitForResponse(r=>r.url()===WEB+'/saksh-assets/concierge-cat-v2.glb'&&r.ok());
  const {mutations,errors,aiRequests}=await setup(page,{autoConcierge:true});
  await asset;
  const view=page.getByTestId('saksh-concierge');
@@ -1474,6 +1474,7 @@ test('synthetic browser: Luna runway moves across the stage and reaches the fash
  await expect.poll(async()=>Number(await progress.getAttribute('data-runway-progress')),{timeout:20000}).toBeGreaterThan(.25);
  await expect.poll(async()=>Number(await progress.getAttribute('data-runway-progress')),{timeout:20000}).toBeGreaterThan(.95);
  await expect(view).toContainText('Fashion pose',{timeout:15000});
+ expect(Number(await progress.getAttribute('data-runway-remaining'))).toBeLessThan(.01);
  await view.screenshot({path:'test-results/luna-fashion-pose.png'});
  await expect(view).toContainText('Ready',{timeout:30000});
  await view.screenshot({path:'test-results/luna-final-stance.png'});
@@ -1504,7 +1505,7 @@ test('synthetic browser: compact trial banner dismisses and stays hidden on refr
  const trial=page.getByTestId('trial-banner');await expect(trial).toContainText('2 days left');
  await expect(page.getByRole('dialog',{name:/subscription expires/i})).toHaveCount(0);
  await expect(page.getByRole('button',{name:'Normal app',exact:true})).toBeVisible();
- await trial.getByRole('button',{name:'Dismiss trial banner'}).click();await expect(trial).toHaveCount(0);
+ const dismiss=trial.getByRole('button',{name:'Dismiss trial banner'});await expect(dismiss).toBeVisible();const hit=await dismiss.evaluate(el=>{const b=el.getBoundingClientRect();return b.height>=44&&el.contains(document.elementFromPoint(b.x+b.width/2,b.y+b.height/2))});expect(hit).toBe(true);await dismiss.click();await expect(trial).toHaveCount(0);
  await page.reload();await expect(page.getByLabel('Luna command')).toBeVisible();await expect(trial).toHaveCount(0);
  expect(mutations).toEqual([]);expect(errors).toEqual([]);expect(aiRequests).toEqual([]);
 });

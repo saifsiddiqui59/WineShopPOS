@@ -24,7 +24,7 @@ export function createFashionPose(model,idle){
     const forward=up.clone().cross(right).normalize();
     const width=shoulder.distanceTo(wp(bones.left)),a=shoulder.distanceTo(elbow),b=elbow.distanceTo(wrist);
     // Wrist sits slightly outside the waist; elbow points out and a little behind.
-    const desired=hip.clone().addScaledVector(right,width*.55).addScaledVector(up,width*.12).addScaledVector(forward,width*.08);
+    const desired=hip.clone().addScaledVector(right,width*.57).addScaledVector(up,width*.19).addScaledVector(forward,width*.11);
     const axis=desired.clone().sub(shoulder);const reach=THREE.MathUtils.clamp(axis.length(),Math.abs(a-b)+.001,(a+b)*.97);axis.normalize();
     const target=shoulder.clone().addScaledVector(axis,reach);
     const pole=right.clone().addScaledVector(forward,-.24);pole.addScaledVector(axis,-pole.dot(axis)).normalize();
@@ -48,7 +48,7 @@ export function createFashionPose(model,idle){
   const times=[0,.85,3.5,4.2], replacements=new Map();
   // A subtle head tilt during the held pose adds attitude without disturbing foot placement.
   let head;model.traverse(n=>{if(n.isBone&&n.name.replace(/[^a-z0-9]/gi,'').toLowerCase().replace(/^mixamorig/,'')==='head')head=n;});
-  if(head){const track=idle.tracks.find(t=>{const b=THREE.PropertyBinding.parseTrackName(t.name);return b.nodeName===head.name&&b.propertyName==='quaternion'});if(track){const q=new THREE.Quaternion().fromArray(track.createInterpolant().evaluate(0));const axis=new THREE.Vector3(0,0,1).applyQuaternion(head.parent.getWorldQuaternion(new THREE.Quaternion()).invert());const tilt=new THREE.Quaternion().setFromAxisAngle(axis,-.12).multiply(q);replacements.set(head.name,[...q.toArray(),...tilt.toArray(),...tilt.toArray(),...q.toArray()]);}}
+  if(head){const track=idle.tracks.find(t=>{const b=THREE.PropertyBinding.parseTrackName(t.name);return b.nodeName===head.name&&b.propertyName==='quaternion'});if(track){const q=new THREE.Quaternion().fromArray(track.createInterpolant().evaluate(0));const axis=new THREE.Vector3(0,0,1).applyQuaternion(head.parent.getWorldQuaternion(new THREE.Quaternion()).invert());const tilt=new THREE.Quaternion().setFromAxisAngle(axis,-.19).multiply(q);replacements.set(head.name,[...q.toArray(),...tilt.toArray(),...tilt.toArray(),...q.toArray()]);}}
   [bones.upper,bones.lower].forEach((n,i)=>{
     if(initial[i].dot(solved[i])<0)solved[i].set(-solved[i].x,-solved[i].y,-solved[i].z,-solved[i].w);
     replacements.set(n.name,[...initial[i].toArray(),...solved[i].toArray(),...solved[i].toArray(),...initial[i].toArray()]);

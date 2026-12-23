@@ -30,8 +30,8 @@ export function addBlackCatEars(model) {
   }
   group.updateMatrixWorld(true);head.attach(group);model.updateMatrixWorld(true);
   model.traverse(n=>{if(n.isMesh)for(const mat of Array.isArray(n.material)?n.material:[n.material]){
-    if(mat&&/techwear jacket|techwear pants|gloves|boot shafts|straps/i.test(mat.name||"")){
-      mat.roughness=.39;mat.metalness=.06;mat.needsUpdate=true;
+    if(mat&&/techwear jacket|techwear pants|sportsuit|sportsuit01|gloves|boot shafts|straps/i.test((mat.name||"")+" "+(n.name||""))){
+      mat.roughness=.29;mat.metalness=.08;mat.needsUpdate=true;
     }
   }});
   return group;

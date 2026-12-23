@@ -2,19 +2,37 @@
   "$schema": "https://ara3dgen.com/schemas/character.v1.json",
   "kind": "ara-character",
   "version": 1,
-  "preset": "The Cyberpunk Hacker",
+  "preset": "Athletic woman",
   "params": {
     "name": "Luna Black Cat",
     "gender": 0,
-    "age": 0.53,
-    "height": 0.6,
-    "proportions": 0.93,
+    "age": 0.54,
+    "weight": 0.48,
+    "muscle": 0.45,
+    "height": 0.62,
+    "proportions": 0.95,
+    "attractiveness": 0.85,
+    "breastSize": 0.65,
+    "breastFirmness": 0.65,
+    "modifiers": {
+      "torso/torso-scale-horiz": -0.17,
+      "hip/hip-scale-horiz": 0.35,
+      "buttocks/buttocks-volume": 0.25
+    },
     "hair": "bob02",
     "hairTint": "#18141e",
     "eyes": "green",
-    "outfit": "none",
-    "top": "techwear_jacket",
-    "bottom": "techwear_pants",
+    "eyebrows": "eyebrow010",
+    "eyelashes": "eyelashes02",
+    "makeup": 0.82,
+    "lipstick": "berry",
+    "eyeMakeup": "smoky",
+    "outfit": "female_sportsuit01",
+    "outfitTint": "#202027",
+    "outfitPattern": "solid",
+    "top": "none",
+    "bottom": "none",
+    "jacket": "none",
     "shoes": "combat_boots",
     "accessories": [
       "aviators",
@@ -22,16 +40,6 @@
       "belt"
     ],
     "garmentStyles": {
-      "techwear_jacket": {
-        "pattern": "solid",
-        "color": "#15151c",
-        "color2": "#22222b"
-      },
-      "techwear_pants": {
-        "pattern": "solid",
-        "color": "#101016",
-        "color2": "#181820"
-      },
       "aviators": {
         "pattern": "solid",
         "color": "#17171d",
