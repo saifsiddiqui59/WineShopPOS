@@ -1,7 +1,8 @@
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
 import { conciergeVisible } from "../lib/sakshConcierge.mjs";
 import { suggestedPrompts } from "../lib/lunaSuggestions.mjs";
-const CONCIERGE_PREVIEW=import.meta.env.VITE_SAKSH_CONCIERGE_PREVIEW==="true";
+// Avatar experiments are suspended. Keep their source for archival reference only.
+const CONCIERGE_PREVIEW=false;
 const ConciergePreview=lazy(()=>import("../components/SakshConciergePreview").catch(()=>({default:()=>null})));
 import { ArrowUp, ChevronDown, CircleHelp, LayoutGrid, Mic, MicOff, PanelLeftClose, PanelLeftOpen, Plus, Search, Settings2, SquarePen, X } from "lucide-react";
 import {lazyPage} from "../lib/lazyPage";
@@ -52,7 +53,7 @@ import {quotaCacheKey,loadQuota,saveQuota} from "../lib/sakshQuotaCache.mjs";
 import {parseBillDraft,formatBillDraft} from "../lib/sakshBillDraft.mjs";
 import {emptyLiveBill,reviseLiveBill,resolveLiveBill,matchingLiveProducts,chooseLiveBillProduct,editLiveBillQuantity,keepPreviousLiveBill,isLiveBillInstruction,renewLiveVoiceDeadline,pendingVoiceCorrection,previewLiveBill,counterBillInstruction,isLiveBillUndo,isLiveBillCancel,recordLiveBillEdit,undoLiveBill,removeLiveBillRow,liveBillSummary,reviewLiveBillSpeech} from "../lib/sakshLiveBill.mjs";
 import {catalogueBillKey,billingAliasKey,readBillingAliases,setBillingAlias,prepareBillCatalogue,suggestBillProducts} from "../lib/sakshBillDraft.mjs";
-import {riskCountRequest,extractWakePhrase,isBillingWakeCommand,voiceFinal,canAutoSubmitVoice,joinVoiceSegments,isVoiceInterrupt,voiceHelpQuery,canMonitorInterruption,detectVoiceLanguage,isBareVoiceStop,prepareRecognitionAudio,releaseAudioStream,localRecognitionRestart,catalogueSpeechHints,configureSpeechHints,reusableMicrophone,microphoneHealth,observeMicrophone,microphoneLevel,hasCounterWake,incompleteBillingFinal,joinBillingFinal,BILLING_FRAGMENT_MS} from "../lib/sakshVoice.mjs";
+import {riskCountRequest,extractWakePhrase,isBillingWakeCommand,voiceFinal,canAutoSubmitVoice,joinVoiceSegments,isVoiceInterrupt,voiceHelpQuery,canMonitorInterruption,detectVoiceLanguage,isBareVoiceStop,prepareRecognitionAudio,releaseAudioStream,localRecognitionRestart,catalogueSpeechHints,configureSpeechHints,reusableMicrophone,microphoneHealth,observeMicrophone,microphoneLevel,hasCounterWake,incompleteBillingFinal,joinBillingFinal,BILLING_FRAGMENT_MS,localMicStartWatchdog} from "../lib/sakshVoice.mjs";
 import {readLines,splitSpeakable} from "../../supabase/functions/saksh-dev/voiceStream.mjs";
 import {canContinueVoice} from "../lib/sakshCounterVision.mjs";
 const LocalCounterVision=lazyPage(()=>import("../components/vision/SakshCounterVision"));
@@ -248,7 +249,7 @@ function SakshWorkspace({active,onCounterState,activity}){
   const [conciergeFile,setConciergeFile]=useState(null);
   const [conciergeEnabled,setConciergeEnabled]=useState(()=>{try{return localStorage.getItem("saksh_concierge_auto_v1")!=="off";}catch{return true;}});
   function toggleConcierge(enabled){setConciergeEnabled(enabled);if(!enabled)setConciergeFile(null);try{localStorage.setItem("saksh_concierge_auto_v1",enabled?"on":"off");}catch{}}
-  const [homeBackground,setHomeBackground]=useState(()=>{try{return readHomeBackground(window.localStorage);}catch{return "brewery";}});
+  const [homeBackground,setHomeBackground]=useState(()=>{try{return readHomeBackground(window.localStorage);}catch{return "ink";}});
   function changeHomeBackground(value){setHomeBackground(value);try{saveHomeBackground(window.localStorage,value);}catch{}}
   const [menu,setMenu]=useState(null);
   const [menuSearch,setMenuSearch]=useState("");
@@ -422,6 +423,8 @@ function SakshWorkspace({active,onCounterState,activity}){
   hintsRef.current=speechHintList;
   const speechCatalogueRef=useRef(null);speechCatalogueRef.current={products,aliases:billingAliases,ready:!loadingData&&!dataError};
   const fragmentTimer=useRef(null);
+  const micStartWatchdog=useRef(null);
+  function clearMicStartWatchdog(){micStartWatchdog.current?.();micStartWatchdog.current=null;}
   const deviceRequest=useRef(0);
   async function refreshMicrophones(){
     const request=++deviceRequest.current;
@@ -708,7 +711,7 @@ function SakshWorkspace({active,onCounterState,activity}){
   useEffect(()=>{
     function onVisibility(){if(document.hidden)stopVoice();}
     document.addEventListener("visibilitychange",onVisibility);
-    return()=>{document.removeEventListener("visibilitychange",onVisibility);voiceEpoch.current++;deviceRequest.current++;clearTimeout(voiceTimer.current);clearTimeout(voiceCommitTimer.current);clearBillingFragment(liveSession.current);releaseLiveCapture(liveSession.current);liveSession.current=null;stopBarge();recognition.current?.abort();releaseRecognitionAudio(recognition.current);recognition.current=null;window.speechSynthesis?.cancel();for(const controller of requests.current.values())controller.abort();requests.current.clear();};
+    return()=>{document.removeEventListener("visibilitychange",onVisibility);voiceEpoch.current++;deviceRequest.current++;clearMicStartWatchdog();clearTimeout(voiceTimer.current);clearTimeout(voiceCommitTimer.current);clearBillingFragment(liveSession.current);releaseLiveCapture(liveSession.current);liveSession.current=null;stopBarge();recognition.current?.abort();releaseRecognitionAudio(recognition.current);recognition.current=null;window.speechSynthesis?.cancel();for(const controller of requests.current.values())controller.abort();requests.current.clear();};
   },[]);
   useEffect(()=>{
     if(!active){
@@ -1062,12 +1065,12 @@ function SakshWorkspace({active,onCounterState,activity}){
     else if(view==="purchaseSheet")changePurchase(id,d=>flagPurchaseInstruction(d,message));
     else if(["countSheet","payrollSheet","orderSheet"].includes(view))patch(id,x=>x[view]?.status==="editing"?{[view]:{...x[view],revision:x[view].revision+1,unresolved:true,notice:message}}:{});
     else if(view==="expenses")queueExpenseField(id,"correction: incomplete instruction");
-    else if(view==="billing"||view==="home"){const old=liveBillsRef.current[id]||emptyLiveBill();saveLiveBill(id,{...old,revision:old.revision+1,status:"clarify",notice:message});}
+    else if(view==="billing"||view==="home"){const old=liveBillsRef.current[id]||emptyLiveBill();if(old.speechReview){setVoiceNotice(old.speechReview.notice);return;}saveLiveBill(id,{...old,revision:old.revision+1,status:"clarify",notice:message},{keepUndo:true});}
     setVoiceNotice(message);
   }
   function stopVoice(keepSession=false){
     stopBarge();
-    clearBillingFragment(liveSession.current);releaseLiveCapture(liveSession.current);setMicHealth(null);setMicLevel(null);setSpeechHints(null);
+    clearMicStartWatchdog();clearBillingFragment(liveSession.current);releaseLiveCapture(liveSession.current);setMicHealth(null);setMicLevel(null);setSpeechHints(null);
     if(!keepSession){
       if(liveSession.current&&liveSpeechBusy.current)flagIncompleteWorkspace(liveSession.current,"Listening stopped during speech. Repeat or verify the current draft.");
       liveSession.current=null;liveSpeechBusy.current=false;setLiveBilling(false);voiceSessionUntil.current=0;wakeRequired.current=true;setVoiceSession(false);interruptSpeech();}
@@ -1115,7 +1118,7 @@ function SakshWorkspace({active,onCounterState,activity}){
     let speechStartedAt=null,firstTranscriptMs=null,speechEndedAt=null,recognizerStartedAt=performance.now(),hadFinal=false;
     const current=()=>valid()&&recognition.current===r;
     r.onstart=()=>{if(current()){
-      recognizerStartedAt=performance.now();
+      clearMicStartWatchdog();recognizerStartedAt=performance.now();
       if(sessionState.restartAt!=null){
         const restartMs=Math.round(recognizerStartedAt-sessionState.restartAt);
         sessionState.restartAt=null;
@@ -1194,7 +1197,7 @@ function SakshWorkspace({active,onCounterState,activity}){
       if(!current())return;
       if(e.error==="no-speech"||e.error==="aborted")return;
       if(e.error==="phrases-not-supported"&&!sessionState.hintsDisabled){
-        sessionState.hintsDisabled=true;
+        clearMicStartWatchdog();sessionState.hintsDisabled=true;
         if(liveSpeechBusy.current||sessionState.fragment)flagIncompleteWorkspace(sessionState,"Speech interrupted. Repeat the current instruction.");
         clearBillingFragment(sessionState);liveSpeechBusy.current=false;setInterim("");setLivePreview(null);
         recognition.current=null;try{r.abort();}catch{}
@@ -1206,6 +1209,7 @@ function SakshWorkspace({active,onCounterState,activity}){
     };
     r.onend=()=>{
       if(!current())return;
+      clearMicStartWatchdog();
       const wasIncomplete=Boolean(sessionState.fragment)||(!sessionState.requireWake&&liveSpeechBusy.current);
       clearBillingFragment(sessionState);
       if(sessionState.capture&&!reusableMicrophone(sessionState.capture,sessionState.deviceId))releaseLiveCapture(sessionState);
@@ -1217,12 +1221,13 @@ function SakshWorkspace({active,onCounterState,activity}){
       sessionState.restartAt=performance.now();setVoiceMode("checking");
       clearTimeout(voiceTimer.current);voiceTimer.current=setTimeout(()=>{if(valid())void startLiveRecognition(sessionState);},restart.delayMs);
     };
+    clearMicStartWatchdog();micStartWatchdog.current=localMicStartWatchdog(current,()=>{stopVoice();setVoiceNotice("Microphone did not start. Your draft is retained. Check browser permission or the selected device, then press Speak to retry.");});
     void startLiveMicrophone(r,sessionState,current);
   }
   function switchLiveLanguage(next){
     const sessionState=liveSession.current;
     if(!Object.hasOwn(LANGS,next)||!sessionState||!visibleRef.current||document.hidden||activeRef.current!==sessionState.id||liveSpeechBusy.current||sessionState.fragment||sessionState.language===next)return;
-    voiceEpoch.current++;clearTimeout(voiceTimer.current);clearBillingFragment(sessionState);
+    voiceEpoch.current++;clearMicStartWatchdog();clearTimeout(voiceTimer.current);clearBillingFragment(sessionState);
     const old=recognition.current;recognition.current=null;try{old?.abort();}catch{}releaseRecognitionAudio(old);
     releaseLiveCapture(sessionState);setMicHealth(null);setMicLevel(null);setSpeechHints(null);
     sessionState.language=next;sessionState.allowPackInstall=true;sessionState.rapidEnds=0;sessionState.hintsDisabled=false;sessionState.restartAt=null;
@@ -1433,7 +1438,6 @@ function SakshWorkspace({active,onCounterState,activity}){
       <div className="saksh-thread-list">{threads.map(t=><button key={t.id} type="button" className={"saksh-thread"+(t.id===thread.id?" selected":"")} aria-pressed={t.id===thread.id} onClick={()=>select(t.id)}><span>{t.title}</span>{t.pending&&<span className="saksh-working-dot" aria-label="Working"/>}</button>)}</div>
     </aside>
     <main className="saksh-main">
-      {backdrop==="brewery"&&<div className="luna-brewery-background" aria-hidden="true" data-testid="luna-brewery-background"/>}
       {backdrop==="ink"&&<SakshInkBackground/>}
       <div className="saksh-toolbar no-print">
         {!sidebarOpen&&<button type="button" className="saksh-icon" title="Expand sidebar" aria-label="Expand sidebar" onClick={()=>setSidebarOpen(true)}><PanelLeftOpen size={18}/></button>}
@@ -1450,7 +1454,7 @@ function SakshWorkspace({active,onCounterState,activity}){
           {menu==="settings"&&<div className="saksh-popover saksh-settings" aria-label="Luna settings panel">
             <h3>Settings</h3><small role="status">{connection}</small>
             {CONCIERGE_PREVIEW&&<details><summary>Wine Concierge (experimental)</summary><label className="saksh-check"><input type="checkbox" checked={conciergeEnabled} onChange={e=>toggleConcierge(e.target.checked)}/> Show Wine Concierge on home page</label><p>Luna loads automatically on the idle home screen and stops during billing and voice work.</p><label>Optional local model override<input type="file" aria-label="Local concierge model" accept=".glb" onChange={e=>{const f=e.target.files?.[0];if(f){setConciergeFile(f);toggleConcierge(true);}}}/></label>{conciergeFile&&<button type="button" className="secondary-button" onClick={()=>setConciergeFile(null)}>Use built-in character</button>}</details>}
-            <label className="luna-background-picker">Home background<select aria-label="Home background" value={homeBackground} onChange={e=>changeHomeBackground(e.target.value)}><option value="brewery">Brewery &amp; wine cellar</option><option value="ink">Animated ink (classic)</option><option value="none">Plain background</option></select></label>
+            <label className="luna-background-picker">Home background<select aria-label="Home background" value={homeBackground} onChange={e=>changeHomeBackground(e.target.value)}><option value="ink">Animated ink (classic)</option><option value="none">Plain background</option></select></label>
             <label className="saksh-check"><input type="checkbox" checked={smartSpelling} onChange={e=>{setSmartSpelling(e.target.checked);try{localStorage.setItem("saksh-smart-spelling",e.target.checked?"on":"off");}catch{}}}/> Smart spelling correction (read-only commands)</label>
             <details><summary>Billing short names</summary>
               <p>Save the product you mean by a short name, such as Tuborg. Saved for this shop, available to authorized Luna administrators on other devices after opening Luna or refreshing short names.</p>

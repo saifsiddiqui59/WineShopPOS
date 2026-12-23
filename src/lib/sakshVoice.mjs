@@ -174,3 +174,12 @@ export function joinBillingFinal(fragment,final,now){
  }
  return {text:join(tail),alternatives:alternatives.slice(0,3)};
 }
+
+// Bound a microphone start that fails to emit start/error/end, without timing
+// out a language-pack download. Callers cancel this on every lifecycle exit.
+export const LOCAL_MIC_START_TIMEOUT_MS=15000;
+export function localMicStartWatchdog(valid,onTimeout,{schedule=setTimeout,cancel=clearTimeout}={}){
+ let armed=true;
+ const timer=schedule(()=>{if(!armed)return;armed=false;if(valid())onTimeout();},LOCAL_MIC_START_TIMEOUT_MS);
+ return ()=>{if(armed){armed=false;cancel(timer);}};
+}

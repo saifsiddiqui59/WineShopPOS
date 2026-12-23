@@ -92,10 +92,7 @@ test('synthetic browser: reviewed drafts, isolated conversations, stock scan and
  const {mutations,errors}=await setup(page);
  const log=page.getByRole('log');
  await expect(page.getByRole('heading',{name:'Welcome, Synthetic test shop',exact:true})).toBeVisible();
- await expect(page.getByTestId('luna-brewery-background')).toBeVisible();
- await page.getByRole('button',{name:'Luna settings',exact:true}).click();
- await page.getByLabel('Home background',{exact:true}).selectOption('ink');
- await page.keyboard.press('Escape');
+ await expect(page.getByTestId('luna-brewery-background')).toHaveCount(0);
  await expect(page.getByTestId('saksh-ink-background')).toBeVisible();
  await expect(page.getByRole('button',{name:'Check inventory',exact:true})).toBeVisible();
  await expect(page.getByRole('button',{name:'Today\'s sales',exact:true})).toBeVisible();
@@ -376,6 +373,12 @@ test('synthetic browser: wake word opens billing and corrections use zero AI req
  await page.evaluate(()=>window.__wakeRecognizer.emitAlternatives([{transcript:'no three Synthetic Bottle A',confidence:0.8},{transcript:'no four Synthetic Bottle A',confidence:0.76}]));
  const uncertain=draft.getByLabel('Uncertain voice instruction',{exact:true});
  await expect(uncertain.getByRole('button',{name:'Use: no three Synthetic Bottle A',exact:true})).toBeVisible();
+ // An interrupted subsequent utterance must not discard unresolved choices.
+ await page.evaluate(()=>window.__wakeRecognizer.onspeechstart?.());
+ await page.getByRole('button',{name:'Stop listening',exact:true}).click();
+ await expect(uncertain.getByRole('button',{name:'Use: no three Synthetic Bottle A',exact:true})).toBeVisible();
+ await page.getByRole('button',{name:'Speak',exact:true}).click();
+ await expect.poll(()=>page.evaluate(()=>window.__wakeRecognizer.started)).toBe(true);
  await expect(draft).toContainText('2 × Synthetic Bottle A');
  await expect(draft.getByRole('button',{name:'Add to cart',exact:true})).toBeDisabled();
  await page.evaluate(()=>window.__wakeRecognizer.emit('add one Synthetic Bottle A'));
@@ -1671,15 +1674,23 @@ test('synthetic browser: Luna suggestions adapt after normal stock work',async({
 });
 
 
-test('synthetic browser: brewery home backdrop, theme preference and active-work guards',async({page})=>{
- const {mutations,errors,aiRequests}=await setup(page);
- const bg=page.getByTestId('luna-brewery-background');await expect(bg).toBeVisible();
- expect(await bg.evaluate(el=>getComputedStyle(el).pointerEvents)).toBe('none');
- const art=await page.request.get(WEB+'/saksh-assets/luna-brewery.svg');expect(art.ok()).toBe(true);expect(await art.text()).toContain('Original stylized brewery and cellar');
- await page.screenshot({path:'test-results/luna-brewery-desktop.png'});
- await page.setViewportSize({width:390,height:844});await expect(bg).toBeVisible();await expect(page.getByLabel('Luna command',{exact:true})).toBeVisible();await page.screenshot({path:'test-results/luna-brewery-mobile.png'});
- await page.getByRole('button',{name:'Luna settings',exact:true}).click();await page.getByLabel('Home background',{exact:true}).selectOption('none');await expect(bg).toHaveCount(0);await page.reload();await expect(bg).toHaveCount(0);
- await page.getByRole('button',{name:'Luna settings',exact:true}).click();await page.getByLabel('Home background',{exact:true}).selectOption('brewery');await page.keyboard.press('Escape');await expect(bg).toBeVisible();await send(page,'open billing');await expect(bg).toHaveCount(0);expect(mutations).toEqual([]);expect(aiRequests).toEqual([]);expect(errors).toEqual([]);
+test('synthetic browser: original ink home restored for former brewery users with no avatar requests',async({page})=>{
+ await page.addInitScript(()=>{if(!sessionStorage.getItem('restored-home-fixture')){localStorage.setItem('luna-home-background-v2','brewery');localStorage.setItem('saksh_concierge_auto_v1','on');sessionStorage.setItem('restored-home-fixture','1');}});
+ const media=[];page.on('request',req=>{if(/concierge-cat|luna-brewery|\.glb(?:\?|$)/i.test(req.url()))media.push(req.url());});
+ const {mutations,errors,aiRequests}=await setup(page,{autoConcierge:true});
+ const ink=page.getByTestId('saksh-ink-background');await expect(ink).toBeVisible();
+ await expect(page.getByTestId('luna-brewery-background')).toHaveCount(0);
+ await expect(page.getByTestId('saksh-concierge')).toHaveCount(0);
+ await page.screenshot({path:'test-results/luna-original-desktop.png'});
+ await page.setViewportSize({width:390,height:844});await expect(ink).toBeVisible();
+ await expect(page.getByLabel('Luna command',{exact:true})).toBeVisible();await page.screenshot({path:'test-results/luna-original-mobile.png'});
+ await page.getByRole('button',{name:'Luna settings',exact:true}).click();
+ await expect(page.getByText('Wine Concierge (experimental)',{exact:true})).toHaveCount(0);
+ await expect(page.getByLabel('Home background',{exact:true}).locator('option[value="brewery"]')).toHaveCount(0);
+ await page.getByLabel('Home background',{exact:true}).selectOption('none');await expect(ink).toHaveCount(0);await page.reload();await expect(ink).toHaveCount(0);
+ await page.getByRole('button',{name:'Luna settings',exact:true}).click();await page.getByLabel('Home background',{exact:true}).selectOption('ink');await page.keyboard.press('Escape');await expect(ink).toBeVisible();
+ await send(page,'open billing');await expect(ink).toHaveCount(0);
+ expect(media).toEqual([]);expect(mutations).toEqual([]);expect(aiRequests).toEqual([]);expect(errors).toEqual([]);
 });
 
 test('synthetic browser: local microphone hints, reuse, split speech, wake filtering and language switching',async({page})=>{
@@ -1746,5 +1757,88 @@ test('synthetic browser: local microphone hints, reuse, split speech, wake filte
  await expect(page.getByLabel('Microphone health',{exact:true})).toContainText('disconnected');
  await expect(draft).toContainText('3 × Synthetic Bottle A');
  expect(aiRequests).toEqual([]);expect(errors).toEqual([]);
+ expect(mutations.filter(x=>/complete_sale|adjust_stock|record_expense/i.test(x))).toEqual([]);
+});
+
+
+test('synthetic browser: named multi-item voice corrections reach reviewed cart with zero AI',async({page})=>{
+ await page.addInitScript(()=>{
+  class RecognitionFixture{
+   constructor(){this.processLocally=false;this.results=[];window.__namedBillRecognizer=this;}
+   static async available(){return 'available';}
+   start(){this.started=true;this.onstart?.();}
+   abort(){this.started=false;this.onend?.();}
+   emit(text){const index=this.results.length,item=[{transcript:text}];item.isFinal=true;this.results.push(item);this.onresult?.({resultIndex:index,results:this.results});}
+  }
+  Object.defineProperty(window,'SpeechRecognition',{configurable:true,value:RecognitionFixture});
+ });
+ const beta={...product,id:'10000000-0000-4000-8000-000000000078',product_name:'Synthetic Bottle B',sku:'TEST-B',barcode:'8901234567883'};
+ const gamma={...product,id:'10000000-0000-4000-8000-000000000079',product_name:'Synthetic Bottle C',sku:'TEST-C',barcode:'8901234567884'};
+ const {mutations,errors,aiRequests}=await setup(page,{catalog:[product,beta,gamma]});
+ await send(page,'return to billing');
+ await page.getByRole('button',{name:'Speak',exact:true}).click();
+ await expect.poll(()=>page.evaluate(()=>!!window.__namedBillRecognizer?.started)).toBe(true);
+ const say=text=>page.evaluate(t=>window.__namedBillRecognizer.emit(t),text);
+ const draft=page.getByLabel('Live billing draft',{exact:true});
+ await say('bill for two Synthetic Bottle A and three Synthetic Bottle B');
+ await expect(draft).toContainText('2 × Synthetic Bottle A');
+ await expect(draft).toContainText('3 × Synthetic Bottle B');
+ await say('set Synthetic Bottle A to four');
+ await expect(draft).toContainText('4 × Synthetic Bottle A');
+ await expect(draft).toContainText('3 × Synthetic Bottle B');
+ await say('replace Synthetic Bottle B with Synthetic Bottle C');
+ await expect(draft).toContainText('3 × Synthetic Bottle C');
+ await expect(draft).not.toContainText('3 × Synthetic Bottle B');
+ await expect(draft.getByLabel('Live bill total',{exact:true})).toContainText('₹700.00');
+ await say('set Synthetic Bottle A to five and replace Synthetic Bottle C with Unknown');
+ await expect(draft).toContainText('4 × Synthetic Bottle A');
+ await expect(draft).toContainText('3 × Synthetic Bottle C');
+ await expect(draft.getByRole('button',{name:'Add to cart',exact:true})).toBeDisabled();
+ await draft.getByRole('button',{name:'Keep previous draft',exact:true}).click();
+ await say('remove all Synthetic Bottle C');
+ await expect(draft).not.toContainText('3 × Synthetic Bottle C');
+ await expect(draft.getByLabel('Live bill total',{exact:true})).toContainText('₹400.00');
+ await say('undo that');
+ await expect(draft).toContainText('3 × Synthetic Bottle C');
+ await say('remove all Synthetic Bottle C');
+ await expect(draft.getByLabel('Live bill total',{exact:true})).toContainText('₹400.00');
+ await draft.getByRole('button',{name:'Add to cart',exact:true}).click();
+ await expect(page.getByRole('log')).toContainText(/Added to cart|Draft added to the existing cart/);
+ await expect(draft).toHaveCount(0);
+ expect(aiRequests).toHaveLength(0);expect(errors).toEqual([]);
+ expect(mutations.filter(x=>/complete_sale|adjust_stock|record_expense/i.test(x))).toEqual([]);
+});
+
+test('synthetic browser: command microphone start timeout retains draft and ignores late callbacks',async({page})=>{
+ await page.addInitScript(()=>{
+   const timeout=window.setTimeout.bind(window);
+   window.setTimeout=(fn,ms,...args)=>timeout(fn,ms===15000?350:ms,...args);
+   window.__commandMicAttempts=[];
+   class RecognitionFixture{
+     constructor(){this.processLocally=false;this.results=[];window.__commandMicAttempts.push(this);window.__commandMic=this;}
+     static async available(){return 'available';}
+     start(){this.started=true;if(window.__commandMicAttempts.length!==2)this.onstart?.();}
+     abort(){this.started=false;this.onend?.();}
+     emit(text){const i=this.results.length,item=[{transcript:text}];item.isFinal=true;this.results.push(item);this.onresult?.({resultIndex:i,results:this.results});}
+   }
+   Object.defineProperty(window,'SpeechRecognition',{configurable:true,value:RecognitionFixture});
+ });
+ const {mutations,errors,aiRequests}=await setup(page);
+ await page.getByRole('button',{name:'Speak',exact:true}).click();
+ await expect.poll(()=>page.evaluate(()=>window.__commandMic?.started)).toBe(true);
+ await page.evaluate(()=>window.__commandMic.emit('bill for two Synthetic Bottle A'));
+ const draft=page.getByLabel('Live billing draft',{exact:true});await expect(draft).toContainText('2 × Synthetic Bottle A');
+ await page.getByRole('button',{name:'Stop listening',exact:true}).click();
+ await page.getByRole('button',{name:'Speak',exact:true}).click();
+ await expect(page.getByText(/Microphone did not start. Your draft is retained/)).toBeVisible();
+ await expect(draft).toContainText('2 × Synthetic Bottle A');
+ await page.evaluate(()=>{const stale=window.__commandMic;stale.onstart?.();stale.emit('no nine Synthetic Bottle A');});
+ await expect(draft).toContainText('2 × Synthetic Bottle A');
+ await page.getByRole('button',{name:'Speak',exact:true}).click();
+ await expect.poll(()=>page.evaluate(()=>window.__commandMicAttempts.length)).toBe(3);
+ await expect.poll(()=>page.evaluate(()=>window.__commandMic.started)).toBe(true);
+ await page.evaluate(()=>window.__commandMic.emit('no three Synthetic Bottle A'));
+ await expect(draft).toContainText('3 × Synthetic Bottle A');
+ expect(errors).toEqual([]);expect(aiRequests).toEqual([]);
  expect(mutations.filter(x=>/complete_sale|adjust_stock|record_expense/i.test(x))).toEqual([]);
 });
