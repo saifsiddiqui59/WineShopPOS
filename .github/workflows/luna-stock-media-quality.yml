@@ -1,0 +1,59 @@
+name: Luna external stock media visual qualification
+on:
+  push:
+    branches: [lab/luna-stock-media-quality-20261223]
+    paths: ['.github/workflows/luna-stock-media-quality.yml']
+permissions:
+  contents: read
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Get actual licensed photos
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/luna-stock"
+          cp tools/luna-stock/SOURCES.md "$RUNNER_TEMP/luna-stock/"
+          for id in 35966972 34635802 5732740; do
+            curl -fsSL --max-time 30 --max-filesize 15000000 "https://images.pexels.com/photos/$id/pexels-photo-$id.jpeg?auto=compress&cs=tinysrgb&w=1600" -o "$RUNNER_TEMP/luna-stock/$id.jpg" || echo "Photo $id unavailable"
+          done
+          python -m pip install --quiet pillow
+          python - <<'PY'
+          from PIL import Image,ImageOps,ImageDraw
+          import pathlib,os
+          d=pathlib.Path(os.environ["RUNNER_TEMP"])/"luna-stock"
+          photos=sorted(d.glob("*.jpg"))
+          if not photos:raise SystemExit("No photos retrieved")
+          sheet=Image.new("RGB",(960,len(photos)*570),"#151419");draw=ImageDraw.Draw(sheet)
+          for i,p in enumerate(photos):
+              im=Image.open(p);im.verify();im=Image.open(p).convert("RGB")
+              im.thumbnail((960,540));sheet.paste(im,((960-im.width)//2,i*570+20));draw.text((20,i*570+3),p.stem,fill="white")
+              print(p.name,Image.open(p).size)
+          sheet.save(d/"real-brewery-comparison.jpg",quality=90)
+          PY
+      - name: Evaluate published animation preview
+        run: |
+          npm ci --no-audit --no-fund
+          npx playwright install chromium --with-deps
+          node tools/luna-stock/fetch-avatar.mjs "$RUNNER_TEMP/luna-stock"
+          if test -s "$RUNNER_TEMP/luna-stock/stock-avatar.mp4"; then
+            if command -v ffmpeg >/dev/null; then
+              ffmpeg -hide_banner -loglevel error -y -i "$RUNNER_TEMP/luna-stock/stock-avatar.mp4" -vf "fps=1,scale=640:-2,tile=4x2" -frames:v 1 "$RUNNER_TEMP/luna-stock/avatar-contact-sheet.jpg"
+              ffprobe -v error -show_format -show_streams "$RUNNER_TEMP/luna-stock/stock-avatar.mp4" > "$RUNNER_TEMP/luna-stock/avatar-metadata.txt"
+            fi
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: luna-real-media-review
+          path: ${{ runner.temp }}/luna-stock
+          retention-days: 1
+          if-no-files-found: warn
