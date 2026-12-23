@@ -1679,3 +1679,6 @@ Active demo/trial access uses a compact banner with a close button, remembered f
 
 ### DEV: Luna fitted fashion costume and trial dismissal
 Luna uses a fitted black athletic outfit with fashion styling, cat ears and dark accessories, approaching the camera before blending into a held waist pose. The trial strip has an explicit Dismiss button with a 44px touch target, and dismissal uses a normalized expiry key with browser storage and an in-memory fallback. No expiry or access changes. Appearance and real-phone acceptance require visual verification.
+
+### DEV full demo stock notifications
+The isolated full DEV demo shop excludes stock-adjustment entries from the high-priority notification bell. Its initial 3,000 sample bottles generated 30 manual-adjustment records; these remain visible in inventory history and owner exception review. Other alert types and all ordinary DEV/production shop alerts remain unchanged. The trial banner and Luna appearance are unchanged by this fix.

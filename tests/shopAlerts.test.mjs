@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { buildShopAlerts, unseenAlerts, pruneSeen } from "../src/lib/shopAlerts.js";
+import { buildShopAlerts, unseenAlerts, pruneSeen, filterDemoStockNotifications } from "../src/lib/shopAlerts.js";
 
 const exc = [
   { exception_type: "CASH_VARIANCE", summary: "Shift cash difference 2845.00", severity: "HIGH", entity_id: "s1" },
@@ -32,5 +32,16 @@ test("bell is owner-only and placed in the top bar", () => {
   assert.match(comp, /const isAdmin = profile\?\.role === "ADMIN";/);
   assert.match(comp, /if \(!isAdmin\) return null;/);
   assert.match(comp, /rpc\("loss_control_exceptions_v3", \{ p_days: 7 \}\)/);
-  assert.match(fs.readFileSync(new URL("../src/components/Layout.jsx", import.meta.url), "utf8"), /<div className="topbar-actions"><ShopAlertCenter\/><PurchaseAlertCenter\/>/);
+  assert.match(fs.readFileSync(new URL("../src/components/Layout.jsx", import.meta.url), "utf8"), /<div className="topbar-actions">[^\n]*<ShopAlertCenter\/><PurchaseAlertCenter\/>/);
+});
+
+
+test("only the isolated DEV demo hides stock adjustment notifications; other alerts and records remain",()=>{
+  const demo="7f418260-fa26-4f90-8462-1a4672fdcd7d";
+  const rows=[{exception_type:"STOCK_ADJUSTMENT",severity:"HIGH",entity_id:"seed",summary:"Stock adjustment 100"},{exception_type:"CASH_VARIANCE",severity:"HIGH",entity_id:"cash",summary:"Cash difference"},{exception_type:"REFUND",severity:"HIGH",entity_id:"refund",summary:"Refund"}];
+  assert.deepEqual(filterDemoStockNotifications(rows,{isDev:true,shopId:demo}),rows.slice(1));
+  assert.deepEqual(filterDemoStockNotifications(rows,{isDev:false,shopId:demo}),rows);
+  assert.deepEqual(filterDemoStockNotifications(rows,{isDev:true,shopId:"ordinary-dev"}),rows);
+  assert.equal(rows.length,3);
+  assert.deepEqual(buildShopAlerts([],filterDemoStockNotifications(rows,{isDev:true,shopId:demo})).map(a=>a.title),["CASH VARIANCE","REFUND"]);
 });

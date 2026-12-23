@@ -3,7 +3,8 @@ import { ShieldAlert, X } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "../lib/supabase";
 import { useAuth } from "../context/AuthContext";
-import { buildShopAlerts, pruneSeen, unseenAlerts } from "../lib/shopAlerts";
+import { buildShopAlerts, pruneSeen, unseenAlerts, filterDemoStockNotifications } from "../lib/shopAlerts";
+import { getEnvironment } from "../config/environment";
 import { purchasePlanAlerts } from "../lib/purchasePlan";
 
 const REFRESH_MS = 5 * 60 * 1000;
@@ -42,10 +43,11 @@ export default function ShopAlertCenter() {
     if (plan && !plan.error) planCache.current = { at: Date.now(), alerts: purchasePlanAlerts(plan.data) };
     if (rec.error && exc.error && (!plan || plan.error)) { setFailed(true); return; }
     setFailed(false);
-    const next = buildShopAlerts(rec.data || [], exc.data || [], planCache.current.alerts);
+    const exceptions = filterDemoStockNotifications(exc.data, {isDev:getEnvironment().qa,shopId:profile?.shop_id});
+    const next = buildShopAlerts(rec.data || [], exceptions, planCache.current.alerts);
     setAlerts(next);
     setSeen((prev) => { const kept = pruneSeen(prev, next); writeSeen(storageKey, kept); return kept; });
-  }, [isAdmin, storageKey]);
+  }, [isAdmin, storageKey, profile?.shop_id]);
 
   useEffect(() => { setSeen(readSeen(storageKey)); }, [storageKey]);
   useEffect(() => {
