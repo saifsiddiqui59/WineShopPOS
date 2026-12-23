@@ -98,7 +98,7 @@ jobs:
       - name: Build website with setup
         run: |
           npm ci
-          node --test tests/luna-setup-distribution.test.mjs
+          node --test tests/luna-setup-distribution.test.mjs tests/saksh-live-bill.test.mjs tests/saksh-voice.test.mjs tests/luna-home-background.test.mjs
           npm run build
           test -s dist/downloads/Luna-Setup-DEV.exe
           cmp public/downloads/Luna-Setup-DEV.exe dist/downloads/Luna-Setup-DEV.exe
