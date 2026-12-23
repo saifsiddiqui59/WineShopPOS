@@ -13,8 +13,8 @@ export const normalizeBillUnitToken=x=>Object.hasOwn(unitWords,x)?unitWords[x]:x
 // same vocabulary as the live parser, including Devanagari numerals.
 const aliasMatchKey=value=>catalogueTokens(String(value||"").replace(/[०-९]/gu,d=>String(d.charCodeAt(0)-0x0966))).map(normalizeBillUnitToken).join(" ");
 
-// Relative size phrases refer to the actual active catalogue, never fixed
-// brand-specific volumes or the cheapest/available product.
+// Shop convention for same-name bottles: small < 500 ml; large >= 500 ml.
+// Never infer the size from price, stock or the relative ordering of volumes.
 const relativeSizeWords=new Map(Object.entries({
  small:"small",smaller:"small",choti:"small",chhoti:"small",chota:"small",chhota:"small",chote:"small",chhote:"small",lahan:"small",
  "छोटी":"small","छोटा":"small","छोटे":"small","छोटं":"small","लहान":"small",
@@ -40,12 +40,15 @@ function relativeFamilyKey(p){
 }
 function relativeSizeMatches(request,candidates){
  if(request.invalid||!candidates.length||candidates.some(p=>!Number.isFinite(Number(p.sizeMl))||Number(p.sizeMl)<=1))return [];
- // Do not compare unrelated styles or packaging (can vs bottle). With more
- // than two distinct volumes, ask for the exact volume rather than guessing.
+ // Only compare variants of one bottle family. Never silently select a can,
+ // multipack or unrelated style. Explicit volume commands remain available.
  if(new Set(candidates.map(relativeFamilyKey)).size!==1)return [];
- const sizes=[...new Set(candidates.map(p=>Number(p.sizeMl)))].sort((a,b)=>a-b);
- if(sizes.length!==2)return [];
- return candidates.filter(p=>Number(p.sizeMl)===sizes[request.size==="small"?0:1]);
+ if(candidates.some(p=>catalogueTokens(p.name).some(w=>["can","pack","piece","tin","pouch","sachet"].includes(normalizeBillUnitToken(w)))))return [];
+ const sizes=new Set(candidates.map(p=>Number(p.sizeMl)));
+ if(sizes.size<2)return [];
+ // Fixed threshold, not smallest/largest. Multiple matches remain ambiguous
+ // and must be selected by exact ml or barcode before transfer to the cart.
+ return candidates.filter(p=>request.size==="small"?Number(p.sizeMl)<500:Number(p.sizeMl)>=500);
 }
 // Rebuild only when ShopContext supplies a new immutable catalogue snapshot.
 const catalogueIndexes=new WeakMap();

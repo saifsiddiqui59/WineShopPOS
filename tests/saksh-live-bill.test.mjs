@@ -395,7 +395,7 @@ test('mixed English and local-script brand descriptors preserve variant and volu
  assert.equal(resolveLiveBill(draft,products,draft.revision).ok,false);
 });
 
-test('relative Magnum bottle size uses current catalogue volumes and preserves variant ambiguity',()=>{
+test('fixed Magnum bottle size cutoff uses current catalogue volumes and preserves variant ambiguity',()=>{
  const small={id:'s',active:true,name:'Budweiser Magnum Bottle',sizeMl:330,barcode:'33001',price:100};
  const large={id:'l',active:true,name:'Budweiser Magnum Bottle',sizeMl:650,barcode:'65001',price:180};
  const products=[large,small];
@@ -411,7 +411,20 @@ test('relative Magnum bottle size uses current catalogue volumes and preserves v
  assert.deepEqual(suggestBillProducts('छोटी मॅग्नम',products),[small]);
  assert.deepEqual(matchingLiveProducts('small large Magnum',products),[]);
  assert.deepEqual(matchingLiveProducts('small Magnum',[large]),[]);
- assert.deepEqual(matchingLiveProducts('small Magnum',[...products,{...small,id:'m',sizeMl:500}]),[]);
+ const boundary={...small,id:'m',sizeMl:500,barcode:'50001'};
+ assert.deepEqual(matchingLiveProducts('small Magnum',[...products,boundary]),[small]);
+ assert.deepEqual(matchingLiveProducts('large Magnum',[...products,boundary]),[large,boundary]);
+ assert.deepEqual(matchingLiveProducts('large Magnum',[small,boundary]),[boundary]);
+ assert.deepEqual(matchingLiveProducts('small Magnum',[boundary,large]),[]);
+ assert.deepEqual(matchingLiveProducts('large Magnum',[boundary,large]),[boundary,large]);
+ const mini={...small,id:'mini',sizeMl:180,barcode:'18001'};
+ assert.deepEqual(matchingLiveProducts('small Magnum',[mini,small]),[mini,small]);
+ assert.deepEqual(matchingLiveProducts('large Magnum',[mini,small]),[]);
+ assert.deepEqual(matchingLiveProducts('small Magnum',[{...small,name:'Budweiser Magnum CAN'},{...large,name:'Budweiser Magnum CAN'}]),[]);
+ const ambiguous=reviseLiveBill(emptyLiveBill(),'bill for two small Magnum',[mini,small]);
+ assert.equal(resolveLiveBill(ambiguous,[mini,small],ambiguous.revision).ok,false);
+ const atBoundary=reviseLiveBill(emptyLiveBill(),'bill for two badi Magnum',[small,boundary]);
+ assert.deepEqual(resolveLiveBill(atBoundary,[small,boundary],atBoundary.revision),{ok:true,rows:[{query:boundary.barcode,quantity:2}]});
  assert.deepEqual(matchingLiveProducts('small Magnum',[small,{...large,name:'Budweiser Magnum CAN'}]),[]);
  assert.deepEqual(matchingLiveProducts('Magnum 500 ml',products),[]);
  const command=counterBillInstruction('two choti Magnum and one badi Magnum',emptyLiveBill(),products,[],true);
