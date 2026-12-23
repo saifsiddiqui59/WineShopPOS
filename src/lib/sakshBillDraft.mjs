@@ -13,6 +13,40 @@ export const normalizeBillUnitToken=x=>Object.hasOwn(unitWords,x)?unitWords[x]:x
 // same vocabulary as the live parser, including Devanagari numerals.
 const aliasMatchKey=value=>catalogueTokens(String(value||"").replace(/[०-९]/gu,d=>String(d.charCodeAt(0)-0x0966))).map(normalizeBillUnitToken).join(" ");
 
+// Relative size phrases refer to the actual active catalogue, never fixed
+// brand-specific volumes or the cheapest/available product.
+const relativeSizeWords=new Map(Object.entries({
+ small:"small",smaller:"small",choti:"small",chhoti:"small",chota:"small",chhota:"small",chote:"small",chhote:"small",lahan:"small",
+ "छोटी":"small","छोटा":"small","छोटे":"small","छोटं":"small","लहान":"small",
+ big:"large",bigger:"large",large:"large",larger:"large",badi:"large",bada:"large",bade:"large",mothi:"large",motha:"large",
+ "बड़ी":"large","बड़ा":"large","बड़ा":"large","बडे":"large","बड़े":"large","मोठी":"large","मोठा":"large","मोठे":"large","मोठं":"large"
+}));
+const sizeOnlyWords=new Set(["can","bottle","beer","wine","pack","piece","ml","strong","classic","premium","light","ultra","max","of","the","small","large"]);
+function relativeSizeRequest(query){
+ const words=catalogueTokens(query).map(normalizeBillUnitToken),sizes=words.filter(w=>relativeSizeWords.has(w));
+ if(!sizes.length)return null;
+ const base=words.filter(w=>!relativeSizeWords.has(w)).join(" ");
+ if(sizes.length!==1||!base||!base.split(" ").some(w=>!sizeOnlyWords.has(w)&&/\p{L}/u.test(w)))return {invalid:true};
+ return {size:relativeSizeWords.get(sizes[0]),base};
+}
+function volumeRequest(query){
+ const words=catalogueTokens(query),values=[];
+ for(let i=1;i<words.length;i++)if(words[i]==="ml"&&/^\d{1,5}$/u.test(words[i-1]))values.push(Number(words[i-1]));
+ return values.length===0?null:values.length===1&&values[0]>0?values[0]:NaN;
+}
+function relativeFamilyKey(p){
+ const name=String(p.name||"").normalize("NFKC").replace(/\b\d+\s*ml\b/giu,"");
+ return catalogueTokens(name).filter(w=>!relativeSizeWords.has(w)).join(" ");
+}
+function relativeSizeMatches(request,candidates){
+ if(request.invalid||!candidates.length||candidates.some(p=>!Number.isFinite(Number(p.sizeMl))||Number(p.sizeMl)<=1))return [];
+ // Do not compare unrelated styles or packaging (can vs bottle). With more
+ // than two distinct volumes, ask for the exact volume rather than guessing.
+ if(new Set(candidates.map(relativeFamilyKey)).size!==1)return [];
+ const sizes=[...new Set(candidates.map(p=>Number(p.sizeMl)))].sort((a,b)=>a-b);
+ if(sizes.length!==2)return [];
+ return candidates.filter(p=>Number(p.sizeMl)===sizes[request.size==="small"?0:1]);
+}
 // Rebuild only when ShopContext supplies a new immutable catalogue snapshot.
 const catalogueIndexes=new WeakMap();
 export function prepareBillCatalogue(products){
@@ -39,20 +73,24 @@ export function matchBillProducts(query,products,aliases=[]){
  const index=prepareBillCatalogue(products);
  const identifiers=index.identifiers.get(raw);if(identifiers?.length)return identifiers.slice();
  const exact=index.exact.get(q);if(exact?.length)return exact.slice();
+ const relative=relativeSizeRequest(query);
+ if(relative)return relativeSizeMatches(relative,relative.invalid?[]:matchBillProducts(relative.base,products,[]));
+ const volume=volumeRequest(query);
+ const withVolume=items=>volume===null?items:items.filter(p=>Number(p.sizeMl)===volume);
  const aliasKey=aliasMatchKey(query);
  // A canonical catalogue name still takes precedence over a remembered name.
  const canonicalExact=index.exact.get(aliasKey);
- if(canonicalExact?.length)return canonicalExact.slice();
+ if(canonicalExact?.length)return withVolume(canonicalExact.slice());
  const nicknames=aliases.filter(a=>aliasMatchKey(a.name)===aliasKey);
  if(nicknames.length){
    const ids=new Set(nicknames.map(a=>a.productId));
    if(ids.size!==1)return []; // conflicting legacy spellings must be resolved explicitly
-   const product=index.byId.get(nicknames[0].productId);return product?[product]:[];
+   const product=index.byId.get(nicknames[0].productId);return product?withVolume([product]):[];
  }
  const words=catalogueTokens(query);
  if(!words.length||(words.length===1&&/^(?:can|bottle|beer|wine|pack|piece|ml|\d+)$/u.test(words[0])))return [];
  const buckets=words.map(word=>index.tokens.get(word)||[]).sort((a,b)=>a.length-b.length);
- return buckets[0].filter(p=>buckets.every(bucket=>bucket.includes(p)));
+ return withVolume(buckets[0].filter(p=>buckets.every(bucket=>bucket.includes(p))));
 }
 // Suggestions never participate in automatic resolution. A cashier must select one.
 function oneEdit(a,b){
@@ -100,6 +138,13 @@ function localScriptSuggestions(words,index,localizedVolume=false){
 }
 export function suggestBillProducts(query,products,aliases=[]){
  if(matchBillProducts(query,products,aliases).length)return [];
+ const relative=relativeSizeRequest(query);
+ if(relative){
+   if(relative.invalid)return [];
+   const exact=matchBillProducts(relative.base,products,[]);
+   const candidates=exact.length?exact:suggestBillProducts(relative.base,products,[]);
+   return relativeSizeMatches(relative,candidates);
+ }
  const words=catalogueTokens(query);
  if(!words.length||words.length>10)return [];
  const index=prepareBillCatalogue(products),matched=new Map();

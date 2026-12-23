@@ -394,3 +394,35 @@ test('mixed English and local-script brand descriptors preserve variant and volu
  assert.equal(draft.rows[0].quantity,2);
  assert.equal(resolveLiveBill(draft,products,draft.revision).ok,false);
 });
+
+test('relative Magnum bottle size uses current catalogue volumes and preserves variant ambiguity',()=>{
+ const small={id:'s',active:true,name:'Budweiser Magnum Bottle',sizeMl:330,barcode:'33001',price:100};
+ const large={id:'l',active:true,name:'Budweiser Magnum Bottle',sizeMl:650,barcode:'65001',price:180};
+ const products=[large,small];
+ for(const phrase of ['choti Magnum','small Magnum','chhoti magnum bottle','Magnum छोटी','लहान Magnum'])assert.deepEqual(matchingLiveProducts(phrase,products),[small],phrase);
+ for(const phrase of ['badi Magnum','big Magnum','large Magnum bottle','Magnum मोठी'])assert.deepEqual(matchingLiveProducts(phrase,products),[large],phrase);
+ assert.deepEqual(matchingLiveProducts('Magnum 330 ml',products),[small]);
+ assert.deepEqual(matchingLiveProducts('Magnum 650ml',products),[large]);
+ assert.equal(matchingLiveProducts('Magnum',products).length,2);
+ assert.deepEqual(matchingLiveProducts('Magnum',products,[{name:'magnum',productId:large.id}]),[large]);
+ assert.deepEqual(matchingLiveProducts('choti Magnum',products,[{name:'magnum',productId:large.id}]),[small]);
+ assert.deepEqual(matchingLiveProducts('small mganum',products),[]);
+ assert.deepEqual(suggestBillProducts('small mganum',products),[small]);
+ assert.deepEqual(suggestBillProducts('छोटी मॅग्नम',products),[small]);
+ assert.deepEqual(matchingLiveProducts('small large Magnum',products),[]);
+ assert.deepEqual(matchingLiveProducts('small Magnum',[large]),[]);
+ assert.deepEqual(matchingLiveProducts('small Magnum',[...products,{...small,id:'m',sizeMl:500}]),[]);
+ assert.deepEqual(matchingLiveProducts('small Magnum',[small,{...large,name:'Budweiser Magnum CAN'}]),[]);
+ assert.deepEqual(matchingLiveProducts('Magnum 500 ml',products),[]);
+ const command=counterBillInstruction('two choti Magnum and one badi Magnum',emptyLiveBill(),products,[],true);
+ const bill=reviseLiveBill(emptyLiveBill(),command,products);
+ assert.equal(bill.status,'ready');
+ assert.deepEqual(resolveLiveBill(bill,products,bill.revision),{ok:true,rows:[{query:small.barcode,quantity:2},{query:large.barcode,quantity:1}]});
+ const correction=reviseLiveBill(bill,'no three choti Magnum',products);
+ assert.deepEqual(correction.rows.map(r=>r.quantity),[3,1]);
+ const typo=reviseLiveBill(emptyLiveBill(),counterBillInstruction('two small mganum',emptyLiveBill(),products,[],true),products);
+ assert.equal(typo.rows[0].quantity,2);
+ assert.equal(resolveLiveBill(typo,products,typo.revision).ok,false);
+ const selected=chooseLiveBillProduct(typo,0,small.barcode,products,typo.revision);
+ assert.equal(resolveLiveBill(selected,products,selected.revision).ok,true);
+});

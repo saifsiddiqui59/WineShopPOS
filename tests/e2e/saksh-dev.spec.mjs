@@ -1527,3 +1527,46 @@ test('synthetic browser: mobile normal navigation, stock cards and bill shortcut
  await expect(page.locator('.pos-v5h-cart-panel')).toBeVisible();
  expect(mutations).toEqual([]);expect(aiRequests).toEqual([]);expect(errors).toEqual([]);
 });
+
+test('synthetic browser: local relative bottle sizes and typo suggestions use actual catalogue volumes',async({page})=>{
+ await page.addInitScript(()=>{
+  class RecognitionFixture{
+   constructor(){this.processLocally=false;this.results=[];window.__sizeRecognizer=this;}
+   static async available(){return 'available';}
+   start(){this.started=true;this.onstart?.();}
+   abort(){this.started=false;this.onend?.();}
+   emit(text){const resultIndex=this.results.length,item=[{transcript:text}];item.isFinal=true;this.results.push(item);this.onresult?.({resultIndex,results:this.results});}
+  }
+  Object.defineProperty(window,'SpeechRecognition',{configurable:true,value:RecognitionFixture});
+ });
+ const small={...product,product_name:'Budweiser Magnum Bottle',size_ml:330,sku:'MAGNUM-330',barcode:'8900000000330',selling_price:100,mrp:100};
+ const large={...small,id:'10000000-0000-4000-8000-000000000079',size_ml:650,sku:'MAGNUM-650',barcode:'8900000000650',selling_price:180,mrp:180};
+ const {mutations,errors,aiRequests}=await setup(page,{catalog:[large,small]});
+ await send(page,'return to billing');
+ await page.getByRole('button',{name:'Speak',exact:true}).click();
+ await expect.poll(()=>page.evaluate(()=>!!window.__sizeRecognizer?.started)).toBe(true);
+ const draft=page.getByLabel('Live billing draft',{exact:true});
+ await page.evaluate(()=>window.__sizeRecognizer.emit('two choti Magnum and one badi Magnum'));
+ await expect(draft).toContainText('2 × Budweiser Magnum Bottle');
+ await expect(draft).toContainText('1 × Budweiser Magnum Bottle');
+ await expect(draft).toContainText('330 ml');
+ await expect(draft).toContainText('650 ml');
+ await expect(draft.getByRole('button',{name:'Add to cart',exact:true})).toBeEnabled();
+ await page.evaluate(()=>window.__sizeRecognizer.emit('no three choti Magnum'));
+ await expect(draft.getByLabel('Bill row 1 quantity',{exact:true})).toHaveValue('3');
+ await page.evaluate(()=>window.__sizeRecognizer.emit('bill for two Magnum 650ml'));
+ await expect(draft).toContainText('650 ml');
+ await expect(draft).not.toContainText('330 ml');
+ await page.evaluate(()=>window.__sizeRecognizer.emit('bill for two small mganum'));
+ const picker=draft.getByLabel('Choose catalogue product for row 1',{exact:true});
+ const options=picker.locator('optgroup[label="Possible pronunciation matches — verify"] option');
+ await expect(options).toHaveCount(1);
+ await expect(options).toContainText('330 ml');
+ await expect(draft.getByRole('button',{name:'Add to cart',exact:true})).toBeDisabled();
+ await picker.selectOption(small.barcode);
+ await expect(draft.getByRole('button',{name:'Add to cart',exact:true})).toBeEnabled();
+ await page.evaluate(()=>window.__sizeRecognizer.emit('bill for two Magnum'));
+ await expect(draft.getByRole('button',{name:'Add to cart',exact:true})).toBeDisabled();
+ expect(aiRequests).toHaveLength(0);expect(errors).toEqual([]);
+ expect(mutations.filter(x=>/complete_sale|adjust_stock|record_expense/i.test(x))).toEqual([]);
+});
