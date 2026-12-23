@@ -430,6 +430,17 @@ test('synthetic browser: shortened catalogue names and explicit duplicate-pack s
  await expect(draft).toContainText('2 × Tuborg Classic Premium Scotch beer CAN');
  await page.evaluate(()=>window.__catalogueRecognizer.emit('no three cans'));
  await expect(draft).toContainText('3 × Tuborg Classic Premium Scotch beer CAN');
+ // Remember a verified Devanagari short name, then use another local pack spelling.
+ await page.evaluate(()=>window.__catalogueRecognizer.emit('बिल बनाओ दोन टुबॉर्ग क्लासिक कॅन'));
+ await expect(pronunciationOptions).toHaveCount(1);
+ await draft.getByRole('checkbox',{name:'Remember short name for row 1'}).check();
+ const localAliasRefresh=page.waitForResponse(r=>r.url().includes('/rest/v1/saksh_billing_aliases?')&&r.request().method()==='GET'&&r.ok());
+ await pronunciationPicker.selectOption(classic.product_name);
+ await localAliasRefresh;
+ expect(sharedAliases).toContainEqual({shop_id:shop,name:'टुबॉर्ग क्लासिक कॅन',product_id:classic.id});
+ await page.evaluate(()=>window.__catalogueRecognizer.emit('बिल बनाओ तीन टुबॉर्ग क्लासिक कैन'));
+ await expect(draft).toContainText('3 × Tuborg Classic Premium Scotch beer CAN');
+ await expect(draft.getByRole('button',{name:'Add to cart',exact:true})).toBeEnabled();
  await page.evaluate(()=>window.__catalogueRecognizer.emit('bill for 2 Tuborg cans'));
  await expect(draft.getByRole('button',{name:'Add to cart',exact:true})).toBeDisabled();
  const picker=draft.getByLabel('Choose catalogue product for row 1',{exact:true});
