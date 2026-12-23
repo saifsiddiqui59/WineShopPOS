@@ -53,7 +53,7 @@ import {quotaCacheKey,loadQuota,saveQuota} from "../lib/sakshQuotaCache.mjs";
 import {parseBillDraft,formatBillDraft} from "../lib/sakshBillDraft.mjs";
 import {emptyLiveBill,reviseLiveBill,resolveLiveBill,matchingLiveProducts,chooseLiveBillProduct,editLiveBillQuantity,keepPreviousLiveBill,isLiveBillInstruction,renewLiveVoiceDeadline,pendingVoiceCorrection,previewLiveBill,counterBillInstruction,isLiveBillUndo,isLiveBillCancel,recordLiveBillEdit,undoLiveBill,removeLiveBillRow,liveBillSummary,reviewLiveBillSpeech} from "../lib/sakshLiveBill.mjs";
 import {catalogueBillKey,billingAliasKey,readBillingAliases,setBillingAlias,prepareBillCatalogue,suggestBillProducts} from "../lib/sakshBillDraft.mjs";
-import {riskCountRequest,extractWakePhrase,isBillingWakeCommand,voiceFinal,canAutoSubmitVoice,joinVoiceSegments,isVoiceInterrupt,voiceHelpQuery,canMonitorInterruption,detectVoiceLanguage,isBareVoiceStop,prepareRecognitionAudio,releaseAudioStream,localRecognitionRestart,catalogueSpeechHints,configureSpeechHints,reusableMicrophone,microphoneHealth,observeMicrophone,microphoneLevel,hasCounterWake,incompleteBillingFinal,joinBillingFinal,BILLING_FRAGMENT_MS} from "../lib/sakshVoice.mjs";
+import {riskCountRequest,extractWakePhrase,isBillingWakeCommand,voiceFinal,canAutoSubmitVoice,joinVoiceSegments,isVoiceInterrupt,voiceHelpQuery,canMonitorInterruption,detectVoiceLanguage,isBareVoiceStop,prepareRecognitionAudio,releaseAudioStream,localRecognitionRestart,catalogueSpeechHints,configureSpeechHints,reusableMicrophone,microphoneHealth,observeMicrophone,microphoneLevel,hasCounterWake,incompleteBillingFinal,joinBillingFinal,BILLING_FRAGMENT_MS,localMicStartWatchdog} from "../lib/sakshVoice.mjs";
 import {readLines,splitSpeakable} from "../../supabase/functions/saksh-dev/voiceStream.mjs";
 import {canContinueVoice} from "../lib/sakshCounterVision.mjs";
 const LocalCounterVision=lazyPage(()=>import("../components/vision/SakshCounterVision"));
@@ -423,6 +423,8 @@ function SakshWorkspace({active,onCounterState,activity}){
   hintsRef.current=speechHintList;
   const speechCatalogueRef=useRef(null);speechCatalogueRef.current={products,aliases:billingAliases,ready:!loadingData&&!dataError};
   const fragmentTimer=useRef(null);
+  const micStartWatchdog=useRef(null);
+  function clearMicStartWatchdog(){micStartWatchdog.current?.();micStartWatchdog.current=null;}
   const deviceRequest=useRef(0);
   async function refreshMicrophones(){
     const request=++deviceRequest.current;
@@ -709,7 +711,7 @@ function SakshWorkspace({active,onCounterState,activity}){
   useEffect(()=>{
     function onVisibility(){if(document.hidden)stopVoice();}
     document.addEventListener("visibilitychange",onVisibility);
-    return()=>{document.removeEventListener("visibilitychange",onVisibility);voiceEpoch.current++;deviceRequest.current++;clearTimeout(voiceTimer.current);clearTimeout(voiceCommitTimer.current);clearBillingFragment(liveSession.current);releaseLiveCapture(liveSession.current);liveSession.current=null;stopBarge();recognition.current?.abort();releaseRecognitionAudio(recognition.current);recognition.current=null;window.speechSynthesis?.cancel();for(const controller of requests.current.values())controller.abort();requests.current.clear();};
+    return()=>{document.removeEventListener("visibilitychange",onVisibility);voiceEpoch.current++;deviceRequest.current++;clearMicStartWatchdog();clearTimeout(voiceTimer.current);clearTimeout(voiceCommitTimer.current);clearBillingFragment(liveSession.current);releaseLiveCapture(liveSession.current);liveSession.current=null;stopBarge();recognition.current?.abort();releaseRecognitionAudio(recognition.current);recognition.current=null;window.speechSynthesis?.cancel();for(const controller of requests.current.values())controller.abort();requests.current.clear();};
   },[]);
   useEffect(()=>{
     if(!active){
@@ -1063,12 +1065,12 @@ function SakshWorkspace({active,onCounterState,activity}){
     else if(view==="purchaseSheet")changePurchase(id,d=>flagPurchaseInstruction(d,message));
     else if(["countSheet","payrollSheet","orderSheet"].includes(view))patch(id,x=>x[view]?.status==="editing"?{[view]:{...x[view],revision:x[view].revision+1,unresolved:true,notice:message}}:{});
     else if(view==="expenses")queueExpenseField(id,"correction: incomplete instruction");
-    else if(view==="billing"||view==="home"){const old=liveBillsRef.current[id]||emptyLiveBill();saveLiveBill(id,{...old,revision:old.revision+1,status:"clarify",notice:message});}
+    else if(view==="billing"||view==="home"){const old=liveBillsRef.current[id]||emptyLiveBill();if(old.speechReview){setVoiceNotice(old.speechReview.notice);return;}saveLiveBill(id,{...old,revision:old.revision+1,status:"clarify",notice:message},{keepUndo:true});}
     setVoiceNotice(message);
   }
   function stopVoice(keepSession=false){
     stopBarge();
-    clearBillingFragment(liveSession.current);releaseLiveCapture(liveSession.current);setMicHealth(null);setMicLevel(null);setSpeechHints(null);
+    clearMicStartWatchdog();clearBillingFragment(liveSession.current);releaseLiveCapture(liveSession.current);setMicHealth(null);setMicLevel(null);setSpeechHints(null);
     if(!keepSession){
       if(liveSession.current&&liveSpeechBusy.current)flagIncompleteWorkspace(liveSession.current,"Listening stopped during speech. Repeat or verify the current draft.");
       liveSession.current=null;liveSpeechBusy.current=false;setLiveBilling(false);voiceSessionUntil.current=0;wakeRequired.current=true;setVoiceSession(false);interruptSpeech();}
@@ -1116,7 +1118,7 @@ function SakshWorkspace({active,onCounterState,activity}){
     let speechStartedAt=null,firstTranscriptMs=null,speechEndedAt=null,recognizerStartedAt=performance.now(),hadFinal=false;
     const current=()=>valid()&&recognition.current===r;
     r.onstart=()=>{if(current()){
-      recognizerStartedAt=performance.now();
+      clearMicStartWatchdog();recognizerStartedAt=performance.now();
       if(sessionState.restartAt!=null){
         const restartMs=Math.round(recognizerStartedAt-sessionState.restartAt);
         sessionState.restartAt=null;
@@ -1195,7 +1197,7 @@ function SakshWorkspace({active,onCounterState,activity}){
       if(!current())return;
       if(e.error==="no-speech"||e.error==="aborted")return;
       if(e.error==="phrases-not-supported"&&!sessionState.hintsDisabled){
-        sessionState.hintsDisabled=true;
+        clearMicStartWatchdog();sessionState.hintsDisabled=true;
         if(liveSpeechBusy.current||sessionState.fragment)flagIncompleteWorkspace(sessionState,"Speech interrupted. Repeat the current instruction.");
         clearBillingFragment(sessionState);liveSpeechBusy.current=false;setInterim("");setLivePreview(null);
         recognition.current=null;try{r.abort();}catch{}
@@ -1207,6 +1209,7 @@ function SakshWorkspace({active,onCounterState,activity}){
     };
     r.onend=()=>{
       if(!current())return;
+      clearMicStartWatchdog();
       const wasIncomplete=Boolean(sessionState.fragment)||(!sessionState.requireWake&&liveSpeechBusy.current);
       clearBillingFragment(sessionState);
       if(sessionState.capture&&!reusableMicrophone(sessionState.capture,sessionState.deviceId))releaseLiveCapture(sessionState);
@@ -1218,12 +1221,13 @@ function SakshWorkspace({active,onCounterState,activity}){
       sessionState.restartAt=performance.now();setVoiceMode("checking");
       clearTimeout(voiceTimer.current);voiceTimer.current=setTimeout(()=>{if(valid())void startLiveRecognition(sessionState);},restart.delayMs);
     };
+    clearMicStartWatchdog();micStartWatchdog.current=localMicStartWatchdog(current,()=>{stopVoice();setVoiceNotice("Microphone did not start. Your draft is retained. Check browser permission or the selected device, then press Speak to retry.");});
     void startLiveMicrophone(r,sessionState,current);
   }
   function switchLiveLanguage(next){
     const sessionState=liveSession.current;
     if(!Object.hasOwn(LANGS,next)||!sessionState||!visibleRef.current||document.hidden||activeRef.current!==sessionState.id||liveSpeechBusy.current||sessionState.fragment||sessionState.language===next)return;
-    voiceEpoch.current++;clearTimeout(voiceTimer.current);clearBillingFragment(sessionState);
+    voiceEpoch.current++;clearMicStartWatchdog();clearTimeout(voiceTimer.current);clearBillingFragment(sessionState);
     const old=recognition.current;recognition.current=null;try{old?.abort();}catch{}releaseRecognitionAudio(old);
     releaseLiveCapture(sessionState);setMicHealth(null);setMicLevel(null);setSpeechHints(null);
     sessionState.language=next;sessionState.allowPackInstall=true;sessionState.rapidEnds=0;sessionState.hintsDisabled=false;sessionState.restartAt=null;
