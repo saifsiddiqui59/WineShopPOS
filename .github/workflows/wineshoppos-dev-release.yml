@@ -163,3 +163,5 @@ jobs:
 # DEV release: original brewery/cellar idle backdrop, theme selection and mobile regression.
 
 # DEV release: real catalogue shape — bottle-size default with explicit same-style can selection.
+
+# DEV release: six local audio pipeline improvements and synthetic microphone acceptance.
