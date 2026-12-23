@@ -25,7 +25,7 @@ jobs:
       # DEV release: extend simplified purchase drafts, procurement and count issue guidance.
       VITE_ENV_BADGE: 'QA / DEV'
       VITE_SAKSH_ENABLED: 'true'
-      VITE_SAKSH_CONCIERGE_PREVIEW: 'true'
+      VITE_SAKSH_CONCIERGE_PREVIEW: 'false'
       VITE_AI_OWNER_ENABLED: 'false'
       VITE_AI_API_URL: ''
       VITE_INVOICE_API_URL: ''
@@ -47,19 +47,12 @@ jobs:
           [[ "$GITHUB_REF" == refs/heads/dev ]]
           npm ci
           node --test tests/saksh-threads.test.mjs tests/saksh-bill-draft.test.mjs tests/saksh-voice.test.mjs tests/saksh-live-bill.test.mjs tests/saksh-voice-stream.test.mjs tests/saksh-operations.test.mjs tests/saksh-purchase.test.mjs tests/saksh-history.test.mjs tests/saksh-finance.test.mjs tests/saksh-intent.test.mjs tests/saksh-local-media.test.mjs tests/saksh-natural.test.mjs tests/saksh-context.test.mjs tests/saksh-usage.test.mjs tests/saksh-workspace.test.mjs tests/saksh-purchase-recovery.test.mjs tests/saksh-product-workspace.test.mjs tests/saksh-workspace-input.test.mjs tests/saksh-service-worker.test.mjs
-          model_dir="$RUNNER_TEMP/saksh-v4"
-          npx --yes ara3d@0.31.0 export --params tools/saksh-runway/black-cat.json --detail medium --formats glb --animations idle,model_walk,turn_360,wave --out "$model_dir"
-          model=$(find "$model_dir" -type f -name Luna_Black_Cat.glb -print -quit)
-          test -n "$model" && test -s "$model"
-          mkdir -p public/saksh-assets
-          cp "$model" public/saksh-assets/concierge-cat-v2.glb
-          cp tools/saksh-runway/CREDITS.txt public/saksh-assets/CREDITS.txt
           node --test tests/environment-label.test.mjs tests/shopAlerts.test.mjs tests/luna-suggestions.test.mjs tests/luna-home-background.test.mjs
           node --check src/lib/lunaBlackCat.mjs
           node --check tests/e2e/saksh-dev.spec.mjs
           npm run build
           test -f dist/index.html
-          test -s dist/saksh-assets/concierge-cat-v2.glb
+          test ! -e dist/saksh-assets/concierge-cat-v2.glb
           if grep -rFl 'uiurgplnsgmawvxhjzzp' dist/assets --include='*.js'; then
             echo 'Unexpected PROD database reference in DEV bundle'; exit 1
           fi
@@ -97,8 +90,6 @@ jobs:
           unset AZURE_STORAGE_KEY
           curl -fsSL --retry 5 --retry-delay 3 --max-time 30 "$WEB?release=$GITHUB_SHA" -o "$RUNNER_TEMP/dev-index"
           cmp dist/index.html "$RUNNER_TEMP/dev-index"
-          curl -fsSL --retry 5 --retry-delay 3 --max-time 60 "${WEB}saksh-assets/concierge-cat-v2.glb" -o "$RUNNER_TEMP/dev-concierge.glb"
-          cmp dist/saksh-assets/concierge-cat-v2.glb "$RUNNER_TEMP/dev-concierge.glb"
           echo "DEV_FRONTEND_RELEASE_VERIFIED" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Install browser for DEV design acceptance
@@ -106,7 +97,7 @@ jobs:
       - name: Verify hosted conversation-first design and existing draft workflows
         env:
           E2E_BASE_URL: https://wspv5qa3a5e8018.z29.web.core.windows.net/
-          E2E_CONCIERGE_PREVIEW: 'true'
+          E2E_CONCIERGE_PREVIEW: 'false'
         run: npx playwright test tests/e2e/saksh-dev.spec.mjs --grep 'synthetic browser' --workers=1 --retries=0 --trace=off --timeout=60000
       - uses: actions/upload-artifact@v4
         if: always()
@@ -165,3 +156,5 @@ jobs:
 # DEV release: real catalogue shape — bottle-size default with explicit same-style can selection.
 
 # DEV release: six local audio pipeline improvements and synthetic microphone acceptance.
+
+# DEV release: suspend avatar work, restore original ink home, stop model generation in releases.

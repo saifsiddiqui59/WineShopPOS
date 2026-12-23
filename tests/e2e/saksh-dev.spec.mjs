@@ -92,10 +92,7 @@ test('synthetic browser: reviewed drafts, isolated conversations, stock scan and
  const {mutations,errors}=await setup(page);
  const log=page.getByRole('log');
  await expect(page.getByRole('heading',{name:'Welcome, Synthetic test shop',exact:true})).toBeVisible();
- await expect(page.getByTestId('luna-brewery-background')).toBeVisible();
- await page.getByRole('button',{name:'Luna settings',exact:true}).click();
- await page.getByLabel('Home background',{exact:true}).selectOption('ink');
- await page.keyboard.press('Escape');
+ await expect(page.getByTestId('luna-brewery-background')).toHaveCount(0);
  await expect(page.getByTestId('saksh-ink-background')).toBeVisible();
  await expect(page.getByRole('button',{name:'Check inventory',exact:true})).toBeVisible();
  await expect(page.getByRole('button',{name:'Today\'s sales',exact:true})).toBeVisible();
@@ -1671,15 +1668,23 @@ test('synthetic browser: Luna suggestions adapt after normal stock work',async({
 });
 
 
-test('synthetic browser: brewery home backdrop, theme preference and active-work guards',async({page})=>{
- const {mutations,errors,aiRequests}=await setup(page);
- const bg=page.getByTestId('luna-brewery-background');await expect(bg).toBeVisible();
- expect(await bg.evaluate(el=>getComputedStyle(el).pointerEvents)).toBe('none');
- const art=await page.request.get(WEB+'/saksh-assets/luna-brewery.svg');expect(art.ok()).toBe(true);expect(await art.text()).toContain('Original stylized brewery and cellar');
- await page.screenshot({path:'test-results/luna-brewery-desktop.png'});
- await page.setViewportSize({width:390,height:844});await expect(bg).toBeVisible();await expect(page.getByLabel('Luna command',{exact:true})).toBeVisible();await page.screenshot({path:'test-results/luna-brewery-mobile.png'});
- await page.getByRole('button',{name:'Luna settings',exact:true}).click();await page.getByLabel('Home background',{exact:true}).selectOption('none');await expect(bg).toHaveCount(0);await page.reload();await expect(bg).toHaveCount(0);
- await page.getByRole('button',{name:'Luna settings',exact:true}).click();await page.getByLabel('Home background',{exact:true}).selectOption('brewery');await page.keyboard.press('Escape');await expect(bg).toBeVisible();await send(page,'open billing');await expect(bg).toHaveCount(0);expect(mutations).toEqual([]);expect(aiRequests).toEqual([]);expect(errors).toEqual([]);
+test('synthetic browser: original ink home restored for former brewery users with no avatar requests',async({page})=>{
+ await page.addInitScript(()=>{if(!sessionStorage.getItem('restored-home-fixture')){localStorage.setItem('luna-home-background-v2','brewery');localStorage.setItem('saksh_concierge_auto_v1','on');sessionStorage.setItem('restored-home-fixture','1');}});
+ const media=[];page.on('request',req=>{if(/concierge-cat|luna-brewery|\.glb(?:\?|$)/i.test(req.url()))media.push(req.url());});
+ const {mutations,errors,aiRequests}=await setup(page,{autoConcierge:true});
+ const ink=page.getByTestId('saksh-ink-background');await expect(ink).toBeVisible();
+ await expect(page.getByTestId('luna-brewery-background')).toHaveCount(0);
+ await expect(page.getByTestId('saksh-concierge')).toHaveCount(0);
+ await page.screenshot({path:'test-results/luna-original-desktop.png'});
+ await page.setViewportSize({width:390,height:844});await expect(ink).toBeVisible();
+ await expect(page.getByLabel('Luna command',{exact:true})).toBeVisible();await page.screenshot({path:'test-results/luna-original-mobile.png'});
+ await page.getByRole('button',{name:'Luna settings',exact:true}).click();
+ await expect(page.getByText('Wine Concierge (experimental)',{exact:true})).toHaveCount(0);
+ await expect(page.getByLabel('Home background',{exact:true}).locator('option[value="brewery"]')).toHaveCount(0);
+ await page.getByLabel('Home background',{exact:true}).selectOption('none');await expect(ink).toHaveCount(0);await page.reload();await expect(ink).toHaveCount(0);
+ await page.getByRole('button',{name:'Luna settings',exact:true}).click();await page.getByLabel('Home background',{exact:true}).selectOption('ink');await page.keyboard.press('Escape');await expect(ink).toBeVisible();
+ await send(page,'open billing');await expect(ink).toHaveCount(0);
+ expect(media).toEqual([]);expect(mutations).toEqual([]);expect(aiRequests).toEqual([]);expect(errors).toEqual([]);
 });
 
 test('synthetic browser: local microphone hints, reuse, split speech, wake filtering and language switching',async({page})=>{
