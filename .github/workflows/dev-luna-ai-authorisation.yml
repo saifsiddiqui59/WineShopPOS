@@ -6,6 +6,11 @@ on:
     paths:
       - 'desktop/luna-ai-authorisation/**'
       - '.github/workflows/dev-luna-ai-authorisation.yml'
+      - '.github/workflows/wineshoppos-dev-release.yml'
+      - 'src/pages/Account.jsx'
+      - 'src/components/LegalNoticeBoundary.jsx'
+      - 'src/components/LunaSetupDownload.jsx'
+      - 'tests/luna-setup-distribution.test.mjs'
 permissions:
   contents: read
 concurrency:
@@ -93,6 +98,7 @@ jobs:
       - name: Build website with setup
         run: |
           npm ci
+          node --test tests/luna-setup-distribution.test.mjs
           npm run build
           test -s dist/downloads/Luna-Setup-DEV.exe
           cmp public/downloads/Luna-Setup-DEV.exe dist/downloads/Luna-Setup-DEV.exe
