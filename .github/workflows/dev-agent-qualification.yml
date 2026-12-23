@@ -101,21 +101,35 @@ jobs:
           export DATA_DIR="$RUNNER_TEMP/omniroute-qualification"
           export PORT=20128 HOSTNAME=127.0.0.1
           export INITIAL_PASSWORD="$(openssl rand -hex 24)"
-          echo "::add-mask::$INITIAL_PASSWORD"
+          export JWT_SECRET="$(openssl rand -hex 32)"
+          export API_KEY_SECRET="$(openssl rand -hex 32)"
+          export REQUIRE_API_KEY=true
+          for value in "$INITIAL_PASSWORD" "$JWT_SECRET" "$API_KEY_SECRET"; do echo "::add-mask::$value"; done
+          umask 077
           mkdir -p "$DATA_DIR"
-          omniroute --no-open >"$RUNNER_TEMP/omniroute-start.log" 2>&1 &
+          base=http://127.0.0.1:20128
+          tmp=$(mktemp -d "$RUNNER_TEMP/omni-auth.XXXXXX")
+          omniroute --no-open >"$tmp/start.log" 2>&1 &
           pid=$!
-          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          trap 'kill "$pid" 2>/dev/null || true; rm -rf "$tmp"' EXIT
+          ready=false
           for i in $(seq 1 60); do
-            if curl -fsS --max-time 3 http://127.0.0.1:20128/v1/models >"$RUNNER_TEMP/omniroute-models.json"; then
-              node -e 'const x=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8"));if(!Array.isArray(x.data))process.exit(1)' "$RUNNER_TEMP/omniroute-models.json"
-              echo 'OMNIROUTE_LOOPBACK_API_PASS (no provider connection or inference)'
-              exit 0
-            fi
+            status=$(curl -s --max-time 3 -o /dev/null -w '%{http_code}' "$base/v1/models" || true)
+            if [[ "$status" == 401 || "$status" == 403 || "$status" == 200 ]]; then ready=true; break; fi
             if ! kill -0 "$pid" 2>/dev/null; then echo 'OmniRoute exited during boot'; exit 1; fi
             sleep 2
           done
-          echo 'OmniRoute loopback endpoint did not become ready'; exit 1
+          [[ "$ready" == true ]] || { echo 'OmniRoute server not reachable'; exit 1; }
+          [[ "$status" == 401 || "$status" == 403 ]] || { echo 'Expected unauthenticated model access to be rejected'; exit 1; }
+          node -e 'process.stdout.write(JSON.stringify({password:process.env.INITIAL_PASSWORD}))' >"$tmp/login.json"
+          curl -fsS --max-time 15 -c "$tmp/cookies" -H "Origin: $base" -H 'Content-Type: application/json' --data-binary @"$tmp/login.json" "$base/api/auth/login" >"$tmp/login-response.json"
+          node -e 'const x=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8"));if(x.success!==true)process.exit(1)' "$tmp/login-response.json"
+          curl -fsS --max-time 15 -b "$tmp/cookies" -H "Origin: $base" "$base/v1/models" >"$tmp/models.json"
+          node -e 'const x=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8"));if(!Array.isArray(x.data))process.exit(1);console.log("Authenticated model catalog count:",x.data.length)' "$tmp/models.json"
+          curl -fsS --max-time 15 -b "$tmp/cookies" -H "Origin: $base" -H 'Content-Type: application/json' --data '{"name":"CI ephemeral smoke","noLog":true}' "$base/api/keys" >"$tmp/key.json"
+          key=$(node -e 'const x=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8"));if(typeof x.key!=="string"||!x.key)process.exit(1);process.stdout.write(x.key)' "$tmp/key.json")
+          echo "::add-mask::$key"
+          echo 'OMNIROUTE_AUTHENTICATED_CATALOG_AND_KEY_CREATION_PASS (no upstream provider or inference)'
       - name: Record exact qualification scope
         if: always()
         run: |
