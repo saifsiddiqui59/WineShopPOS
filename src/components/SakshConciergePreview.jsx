@@ -18,16 +18,18 @@ export default function SakshConciergePreview({file,autoLoad=false}){
   const host=useRef(null);const [status,setStatus]=useState("Loading");
   useEffect(()=>{
     let dead=false,renderer,root,mixer,observer,raf=0,visible=!document.hidden,action,scene,camera,finished,idx=0,steps=[],last=0,transition=null,stage,shadow,modelHeight=1,walkElapsed=0,walkTotal=1;
-    const WALK_REPEATS=2,WALK_SPEED=.94;
+    const WALK_REPEATS=3,WALK_SPEED=.80;
+    // Ara's model_walk covers 1.4916 leg lengths per recorded cycle (in-place export).
+    let travel=1.9;
     const media=window.matchMedia("(prefers-reduced-motion: reduce)");
     const mount=host.current;if(!mount)return;
     const abort=new AbortController();delete mount.dataset.avatar;delete mount.dataset.runwayProgress;setStatus("Loading");
     const cancel=()=>{if(raf)cancelAnimationFrame(raf);raf=0;};
-    function placeWalk(p){if(!stage)return;const f=THREE.MathUtils.clamp(p,0,1);stage.position.set(-modelHeight*.23*(1-f),0,-modelHeight*.87*(1-f));stage.rotation.y=-.13*(1-f);mount.dataset.runwayProgress=f.toFixed(3);}
+    function placeWalk(p){if(!stage)return;const f=THREE.MathUtils.clamp(p,0,1);stage.position.set(0,0,-travel*(1-f));stage.rotation.y=0;mount.dataset.runwayProgress=f.toFixed(3);}
     function draw(){if(renderer&&root&&visible)renderer.render(scene,camera);}
-    function tick(now){raf=0;if(dead||!visible||media.matches||!action)return;const dt=last?Math.min(.08,(now-last)/1000):0;if(!last||now-last>=32){last=now;if(idx===0){walkElapsed+=dt;placeWalk(walkElapsed/walkTotal);}mixer.update(dt);if(transition){transition.left-=dt;if(transition.left<=0){transition.old.stop();transition=null;}}draw();}if(action)raf=requestAnimationFrame(tick);}
+    function tick(now){raf=0;if(dead||!visible||media.matches||!action)return;const dt=last?Math.min(.12,(now-last)/1000):0;last=now;if(idx===0){walkElapsed+=dt;placeWalk(walkElapsed/walkTotal);}mixer.update(dt);if(transition){transition.left-=dt;if(transition.left<=0){transition.old.stop();transition=null;}}draw();if(action)raf=requestAnimationFrame(tick);}
     function start(){if(!dead&&visible&&!media.matches&&action&&!raf){last=0;raf=requestAnimationFrame(tick);}}
-    function choose(i){if(dead)return;if(i>=steps.length){action=null;cancel();setStatus("Ready");return;}idx=i;const old=action;action=mixer.clipAction(steps[i]);action.reset().setEffectiveWeight(1).setEffectiveTimeScale(i===0?WALK_SPEED:1).setLoop(i===0?THREE.LoopRepeat:THREE.LoopOnce,i===0?WALK_REPEATS:1);action.clampWhenFinished=true;if(i===0){walkElapsed=0;walkTotal=steps[0].duration*WALK_REPEATS/WALK_SPEED;placeWalk(0);}else placeWalk(1);action.play();if(old&&old!==action){if(transition)transition.old.stop();old.fadeOut(.38);action.fadeIn(.38);transition={old,left:.38};}setStatus(["Entrance","Fashion pose","Full turn","Final pose"][i]||"Ready");start();}
+    function choose(i){if(dead)return;if(i>=steps.length){action=null;cancel();setStatus("Ready");return;}idx=i;const old=action;action=mixer.clipAction(steps[i]);action.reset().setEffectiveWeight(1).setEffectiveTimeScale(i===0?WALK_SPEED:i===2?1.55:1).setLoop(i===0?THREE.LoopRepeat:THREE.LoopOnce,i===0?WALK_REPEATS:1);action.clampWhenFinished=true;if(i===0){walkElapsed=0;walkTotal=steps[0].duration*WALK_REPEATS/WALK_SPEED;placeWalk(0);}else placeWalk(1);action.play();if(old&&old!==action){if(transition)transition.old.stop();old.fadeOut(.48);action.fadeIn(.48);transition={old,left:.48};}setStatus(["Entrance","Fashion pose","Full turn","Final pose"][i]||"Ready");start();}
     function visibility(){visible=!document.hidden;if(!visible)cancel();else{draw();start();}}
     function motion(){if(media.matches){cancel();placeWalk(1);mixer?.stopAllAction();action=null;transition=null;if(mixer&&steps.length){const a=mixer.clipAction(steps.at(-1));a.play();a.paused=true;mixer.update(0);}draw();setStatus("Ready · reduced motion");}else if(root){mixer.stopAllAction();action=null;transition=null;choose(0);}}
     document.addEventListener("visibilitychange",visibility);media.addEventListener("change",motion);
@@ -47,17 +49,25 @@ export default function SakshConciergePreview({file,autoLoad=false}){
       const heldTracks=pose.tracks.map(t=>{const v=Array.from(t.createInterpolant().evaluate(1.5));return new t.constructor(t.name,[0,1.2],[...v,...v]);});
       const held=new THREE.AnimationClip("Final fashion stance",1.2,heldTracks);
       steps=[walk,pose,turn,held];
-      renderer=new THREE.WebGLRenderer({alpha:true,antialias:true});renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.25));renderer.setClearColor(0,0);renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.12;mount.appendChild(renderer.domElement);
+      renderer=new THREE.WebGLRenderer({alpha:true,antialias:true});renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,window.matchMedia("(max-width:620px)").matches?1:1.25));renderer.setClearColor(0,0);renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.12;mount.appendChild(renderer.domElement);
       scene=new THREE.Scene();stage=new THREE.Group();stage.add(root);scene.add(stage);
       scene.add(new THREE.HemisphereLight(0xfff4e8,0x594451,2.0));const key=new THREE.DirectionalLight(0xffe9d7,2.8);key.position.set(3,5,4);scene.add(key);
       const fill=new THREE.DirectionalLight(0xf2e5ff,.85);fill.position.set(-4,2,3);scene.add(fill);
       const rim=new THREE.DirectionalLight(0xf5c989,2.4);rim.position.set(-2,4,-3);scene.add(rim);
       camera=new THREE.PerspectiveCamera(35,1,.01,100);const box=new THREE.Box3().setFromObject(root),center=box.getCenter(new THREE.Vector3()),size=box.getSize(new THREE.Vector3());modelHeight=size.y;
+      let hips;root.traverse(n=>{if(n.isBone&&n.name.replace(/[^a-z0-9]/gi,"").toLowerCase().replace(/^mixamorig/,"")==="hips")hips=n;});
+      const legLength=hips?hips.getWorldPosition(new THREE.Vector3()).y-box.min.y:modelHeight*.48;
+      travel=THREE.MathUtils.clamp(legLength*1.4916*WALK_REPEATS,modelHeight*1.4,modelHeight*2.4);
+      mount.dataset.runwayDistance=travel.toFixed(3);
       const shadowCanvas=document.createElement("canvas");shadowCanvas.width=shadowCanvas.height=64;const ctx=shadowCanvas.getContext("2d");if(ctx){const grad=ctx.createRadialGradient(32,32,0,32,32,32);grad.addColorStop(0,"rgba(0,0,0,0.32)");grad.addColorStop(1,"rgba(0,0,0,0)");ctx.fillStyle=grad;ctx.fillRect(0,0,64,64);shadow=new THREE.Mesh(new THREE.PlaneGeometry(size.y*.55,size.y*.40),new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(shadowCanvas),transparent:true,depthWrite:false}));shadow.rotation.x=-Math.PI/2;shadow.position.set(center.x,box.min.y-.006,center.z);stage.add(shadow);}
+      // Subtle perspective markers remain fixed while Luna approaches the camera.
+      const floor=new THREE.Group();const railMat=new THREE.MeshBasicMaterial({color:0xb98e58,transparent:true,opacity:.22,depthWrite:false});
+      for(const sign of [-1,1]){const rail=new THREE.Mesh(new THREE.BoxGeometry(modelHeight*.009,.002,travel+modelHeight*.42),railMat);rail.position.set(center.x+sign*modelHeight*.37,box.min.y-.009,center.z-travel*.5);floor.add(rail);}
+      scene.add(floor);
       const resize=()=>{if(dead)return;const w=Math.max(1,mount.clientWidth),h=Math.max(1,mount.clientHeight);renderer.setSize(w,h,false);camera.aspect=w/h;const distance=Math.max(.5,Math.max(size.y*1.15,size.x*1.8/Math.max(.25,w/h))*.5/Math.tan(THREE.MathUtils.degToRad(17.5)));camera.position.set(center.x,center.y+distance*.06,center.z+distance);camera.lookAt(center);camera.updateProjectionMatrix();draw();};observer=new ResizeObserver(resize);observer.observe(mount);
       mixer=new THREE.AnimationMixer(root);finished=e=>{if(e.action===action){const expected=action;queueMicrotask(()=>{if(!dead&&action===expected)choose(idx+1);});}};mixer.addEventListener("finished",finished);resize();if(media.matches)motion();else choose(0);
     }catch(e){if(!dead){cancel();setStatus("Preview unavailable");console.warn("SAKSH concierge preview:",e.message);}}})();
-    return()=>{dead=true;abort.abort();cancel();document.removeEventListener("visibilitychange",visibility);media.removeEventListener("change",motion);observer?.disconnect();if(finished)mixer?.removeEventListener("finished",finished);mixer?.stopAllAction();if(root)mixer?.uncacheRoot(root);dispose(stage||root);renderer?.dispose();renderer?.domElement.remove();};
+    return()=>{dead=true;abort.abort();cancel();document.removeEventListener("visibilitychange",visibility);media.removeEventListener("change",motion);observer?.disconnect();if(finished)mixer?.removeEventListener("finished",finished);mixer?.stopAllAction();if(root)mixer?.uncacheRoot(root);dispose(scene||stage||root);renderer?.dispose();renderer?.domElement.remove();};
   },[file,autoLoad]);
-  return <div data-testid="saksh-concierge" className="no-print" style={{alignSelf:"center",width:"min(440px,100%)",flex:"0 0 auto",textAlign:"center",color:"var(--sk-text)",pointerEvents:"none"}}><div ref={host} style={{height:status==="Preview unavailable"?0:"clamp(145px,42vh,380px)",width:"100%",background:"radial-gradient(ellipse at 50% 85%,#a27c5135,transparent 55%),radial-gradient(ellipse at 50% 38%,#76546742,transparent 70%)",overflow:"hidden"}}/><small>Luna · {autoLoad&&!file?"Black Cat":"Wine Concierge"} · {status}</small></div>;
+  return <div data-testid="saksh-concierge" className="no-print" style={{alignSelf:"center",width:"min(440px,100%)",flex:"0 0 auto",textAlign:"center",color:"var(--sk-text)",pointerEvents:"none"}}><div ref={host} data-preview-status={status} style={{height:status==="Preview unavailable"?0:"clamp(145px,42vh,380px)",width:"100%",background:"radial-gradient(ellipse at 50% 85%,#a27c5135,transparent 55%),radial-gradient(ellipse at 50% 38%,#76546742,transparent 70%)",overflow:"hidden"}}/><small>Luna · {autoLoad&&!file?"Black Cat":"Wine Concierge"} · {status}</small></div>;
 }
