@@ -97,7 +97,15 @@ export default function Inventory() {
           <small className="muted-text" style={{ display: "block", marginBottom: 12 }}>
             Paired phone scans automatically search Inventory. USB/Bluetooth works when this field is focused.
           </small>
-          <div className="data-table-wrapper">
+          <div className="wsp-stock-cards" aria-label="Current stock cards">
+            {!loadingData&&filteredActive.map(p=>{const stock=getStock(p.id);return <article key={p.id} className="wsp-stock-card">
+              <div className="wsp-stock-card-head"><ProductThumb product={p} size="sm"/><strong>{p.name}</strong><span className="wsp-stock-count">{stock} in stock</span></div>
+              <div className="wsp-stock-card-meta"><span>{p.category||"Uncategorized"}</span><span>{p.barcode||"No barcode"}</span></div>
+              <div className="wsp-stock-card-meta"><span>Cost {money.format(Number(p.purchasePrice||0))}</span><span>Alert at {p.minimumStock}</span><span>{stock<=p.minimumStock?"LOW STOCK":"IN STOCK"}</span></div>
+              <Link className="secondary-button" to={`/products/${p.id}/edit`}>Edit Product</Link>
+            </article>})}
+          </div>
+          <div className="data-table-wrapper wsp-stock-desktop-table">
             {loadingData ? <p>Loading...</p> : (
               <SortableTable className="data-table" resizeKey="inventory-current-stock-v1">
                 <thead><tr><th>Product</th><th>Barcode</th><th>Category</th><th>Stock</th><th>Low-stock alert at</th><th>Purchase Cost</th><th>Status</th><th>Action</th></tr></thead>
