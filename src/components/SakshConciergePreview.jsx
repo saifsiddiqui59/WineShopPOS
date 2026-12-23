@@ -18,18 +18,18 @@ export default function SakshConciergePreview({file,autoLoad=false}){
   const host=useRef(null);const [status,setStatus]=useState("Loading");
   useEffect(()=>{
     let dead=false,renderer,root,mixer,observer,raf=0,visible=!document.hidden,action,scene,camera,finished,idx=0,steps=[],last=0,transition=null,stage,shadow,modelHeight=1,walkElapsed=0,walkTotal=1;
-    const WALK_REPEATS=3,WALK_SPEED=.80;
+    const WALK_REPEATS=3,WALK_SPEED=.82;
     // Ara's model_walk covers 1.4916 leg lengths per recorded cycle (in-place export).
     let travel=1.9;
     const media=window.matchMedia("(prefers-reduced-motion: reduce)");
     const mount=host.current;if(!mount)return;
     const abort=new AbortController();delete mount.dataset.avatar;delete mount.dataset.runwayProgress;setStatus("Loading");
     const cancel=()=>{if(raf)cancelAnimationFrame(raf);raf=0;};
-    function placeWalk(p){if(!stage)return;const f=THREE.MathUtils.clamp(p,0,1);stage.position.set(0,0,-travel*(1-f));stage.rotation.y=0;mount.dataset.runwayProgress=f.toFixed(3);}
+    function placeWalk(p){if(!stage)return;const f=THREE.MathUtils.clamp(p,0,1);stage.position.set(0,0,-travel*(1-f));stage.rotation.y=0;mount.dataset.runwayProgress=f.toFixed(3);mount.dataset.runwayRemaining=(-stage.position.z).toFixed(3);}
     function draw(){if(renderer&&root&&visible)renderer.render(scene,camera);}
     function tick(now){raf=0;if(dead||!visible||media.matches||!action)return;const dt=last?Math.min(.12,(now-last)/1000):0;last=now;if(idx===0){walkElapsed+=dt;placeWalk(walkElapsed/walkTotal);}mixer.update(dt);if(transition){transition.left-=dt;if(transition.left<=0){transition.old.stop();transition=null;}}draw();if(action)raf=requestAnimationFrame(tick);}
     function start(){if(!dead&&visible&&!media.matches&&action&&!raf){last=0;raf=requestAnimationFrame(tick);}}
-    function choose(i){if(dead)return;if(i>=steps.length){action=null;cancel();setStatus("Ready");return;}idx=i;const old=action;action=mixer.clipAction(steps[i]);action.reset().setEffectiveWeight(1).setEffectiveTimeScale(i===0?WALK_SPEED:i===2?1.55:1).setLoop(i===0?THREE.LoopRepeat:THREE.LoopOnce,i===0?WALK_REPEATS:1);action.clampWhenFinished=true;if(i===0){walkElapsed=0;walkTotal=steps[0].duration*WALK_REPEATS/WALK_SPEED;placeWalk(0);}else placeWalk(1);action.play();if(old&&old!==action){if(transition)transition.old.stop();old.fadeOut(.48);action.fadeIn(.48);transition={old,left:.48};}setStatus(["Entrance","Fashion pose","Full turn","Final pose"][i]||"Ready");start();}
+    function choose(i){if(dead)return;if(i>=steps.length){action=null;cancel();setStatus("Ready");return;}idx=i;const old=action;action=mixer.clipAction(steps[i]);action.reset().setEffectiveWeight(1).setEffectiveTimeScale(i===0?WALK_SPEED:1).setLoop(i===0?THREE.LoopRepeat:THREE.LoopOnce,i===0?WALK_REPEATS:1);action.clampWhenFinished=true;if(i===0){walkElapsed=0;walkTotal=steps[0].duration*WALK_REPEATS/WALK_SPEED;placeWalk(0);}else placeWalk(1);action.play();if(old&&old!==action){if(transition)transition.old.stop();old.fadeOut(.65);action.fadeIn(.65);transition={old,left:.65};}setStatus(["Entrance","Fashion pose"][i]||"Ready");start();}
     function visibility(){visible=!document.hidden;if(!visible)cancel();else{draw();start();}}
     function motion(){if(media.matches){cancel();placeWalk(1);mixer?.stopAllAction();action=null;transition=null;if(mixer&&steps.length){const a=mixer.clipAction(steps.at(-1));a.play();a.paused=true;mixer.update(0);}draw();setStatus("Ready · reduced motion");}else if(root){mixer.stopAllAction();action=null;transition=null;choose(0);}}
     document.addEventListener("visibilitychange",visibility);media.addEventListener("change",motion);
@@ -46,9 +46,9 @@ export default function SakshConciergePreview({file,autoLoad=false}){
       const pose=createFashionPose(root,idle).clip;
       if(autoLoad&&!file){addBlackCatEars(root);mount.dataset.avatar="luna-black-cat";}
       // End the sequence in a deliberately held fashion pose, rather than a rigid neutral frame.
-      const heldTracks=pose.tracks.map(t=>{const v=Array.from(t.createInterpolant().evaluate(1.5));return new t.constructor(t.name,[0,1.2],[...v,...v]);});
-      const held=new THREE.AnimationClip("Final fashion stance",1.2,heldTracks);
-      steps=[walk,pose,turn,held];
+      const heldTracks=pose.tracks.map(t=>{const v=Array.from(t.createInterpolant().evaluate(1.5));return new t.constructor(t.name,[0,3],[...v,...v]);});
+      const held=new THREE.AnimationClip("Final fashion stance",3,heldTracks);
+      steps=[walk,held];
       renderer=new THREE.WebGLRenderer({alpha:true,antialias:true});renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,window.matchMedia("(max-width:620px)").matches?1:1.25));renderer.setClearColor(0,0);renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.12;mount.appendChild(renderer.domElement);
       scene=new THREE.Scene();stage=new THREE.Group();stage.add(root);scene.add(stage);
       scene.add(new THREE.HemisphereLight(0xfff4e8,0x594451,2.0));const key=new THREE.DirectionalLight(0xffe9d7,2.8);key.position.set(3,5,4);scene.add(key);

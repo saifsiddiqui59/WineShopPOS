@@ -1676,3 +1676,6 @@ The built-in idle-home character uses an original black feline-inspired outfit w
 
 ### DEV phone layout and demo trial
 Active demo/trial access uses a compact banner with a close button, remembered for that user and expiry in the browser. Paid renewal and critical notices remain separate; the server still enforces expiry. On phones, navigation and header controls wrap, module tabs scroll, inventory is shown as stock cards, and Sell includes a View bill shortcut. Luna starts with conversations collapsed on small screens, and uses a stride-scaled entrance, frame-synchronized motion and a quieter background while the 3D character is visible.
+
+### DEV: Luna fitted fashion costume and trial dismissal
+Luna uses a fitted black athletic outfit with fashion styling, cat ears and dark accessories, approaching the camera before blending into a held waist pose. The trial strip has an explicit Dismiss button with a 44px touch target, and dismissal uses a normalized expiry key with browser storage and an in-memory fallback. No expiry or access changes. Appearance and real-phone acceptance require visual verification.

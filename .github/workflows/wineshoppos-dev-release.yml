@@ -52,14 +52,14 @@ jobs:
           model=$(find "$model_dir" -type f -name Luna_Black_Cat.glb -print -quit)
           test -n "$model" && test -s "$model"
           mkdir -p public/saksh-assets
-          cp "$model" public/saksh-assets/concierge-cat-v1.glb
+          cp "$model" public/saksh-assets/concierge-cat-v2.glb
           cp tools/saksh-runway/CREDITS.txt public/saksh-assets/CREDITS.txt
           node --test tests/environment-label.test.mjs
           node --check src/lib/lunaBlackCat.mjs
           node --check tests/e2e/saksh-dev.spec.mjs
           npm run build
           test -f dist/index.html
-          test -s dist/saksh-assets/concierge-cat-v1.glb
+          test -s dist/saksh-assets/concierge-cat-v2.glb
           if grep -rFl 'uiurgplnsgmawvxhjzzp' dist/assets --include='*.js'; then
             echo 'Unexpected PROD database reference in DEV bundle'; exit 1
           fi
@@ -97,8 +97,8 @@ jobs:
           unset AZURE_STORAGE_KEY
           curl -fsSL --retry 5 --retry-delay 3 --max-time 30 "$WEB?release=$GITHUB_SHA" -o "$RUNNER_TEMP/dev-index"
           cmp dist/index.html "$RUNNER_TEMP/dev-index"
-          curl -fsSL --retry 5 --retry-delay 3 --max-time 60 "${WEB}saksh-assets/concierge-cat-v1.glb" -o "$RUNNER_TEMP/dev-concierge.glb"
-          cmp dist/saksh-assets/concierge-cat-v1.glb "$RUNNER_TEMP/dev-concierge.glb"
+          curl -fsSL --retry 5 --retry-delay 3 --max-time 60 "${WEB}saksh-assets/concierge-cat-v2.glb" -o "$RUNNER_TEMP/dev-concierge.glb"
+          cmp dist/saksh-assets/concierge-cat-v2.glb "$RUNNER_TEMP/dev-concierge.glb"
           echo "DEV_FRONTEND_RELEASE_VERIFIED" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Install browser for DEV design acceptance
@@ -145,3 +145,5 @@ jobs:
 # DEV: compact dismissible trial strip, responsive layouts and stride-scaled runway motion.
 
 # DEV release: verify mixed English and Devanagari product suggestions, exact volume and explicit selection.
+
+# DEV: fitted Black Cat fashion model and touch-safe persistent trial dismissal.

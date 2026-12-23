@@ -2,4 +2,4 @@ export function conciergeVisible({enabled,file,assetAvailable=false,active,empty
   return Boolean(enabled&&(file||assetAvailable)&&active&&emptyHome&&!listening&&!voiceSession&&voiceMode==="off"&&!liveBilling&&!pending&&!counterHasWork);
 }
 
-export const SAKSH_CONCIERGE_ASSET = "/saksh-assets/concierge-cat-v1.glb";
+export const SAKSH_CONCIERGE_ASSET = "/saksh-assets/concierge-cat-v2.glb";
