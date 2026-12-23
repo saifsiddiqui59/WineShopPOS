@@ -153,3 +153,5 @@ jobs:
 # DEV release: owner-defined bottle size threshold of 500 ml and boundary regression.
 
 # DEV release: contextual Luna prompts.
+
+# DEV release: default large same-name bottles and explicit ml without unit suffix.

@@ -463,8 +463,9 @@ test('synthetic browser: shortened catalogue names and explicit duplicate-pack s
  const picker=draft.getByLabel('Choose catalogue product for row 1',{exact:true});
  await expect(picker.locator('option')).toHaveCount(3);
  await page.evaluate(()=>window.__catalogueRecognizer.emit('bill for 2 Kingfisher Ultra Max Strong Beer'));
- await expect(picker.locator('option')).toHaveCount(3);
- await picker.selectOption(small.barcode);
+ await expect(draft).toContainText('650 ml');
+ await expect(draft.getByRole('button',{name:'Add to cart',exact:true})).toBeEnabled();
+ await page.evaluate(()=>window.__catalogueRecognizer.emit('bill for 2 Kingfisher Ultra Max Strong Beer 330'));
  await expect(draft).toContainText('330 ml');
  await expect(draft.getByRole('button',{name:'Add to cart',exact:true})).toBeEnabled();
  await draft.getByRole('button',{name:'Add to cart',exact:true}).click();
@@ -1566,7 +1567,15 @@ test('synthetic browser: fixed 500 ml bottle size cutoff and typo suggestions us
  await picker.selectOption(small.barcode);
  await expect(draft.getByRole('button',{name:'Add to cart',exact:true})).toBeEnabled();
  await page.evaluate(()=>window.__sizeRecognizer.emit('bill for two Magnum'));
- await expect(draft.getByRole('button',{name:'Add to cart',exact:true})).toBeDisabled();
+ await expect(draft).toContainText('500 ml');
+ await expect(draft).not.toContainText('330 ml');
+ await expect(draft.getByRole('button',{name:'Add to cart',exact:true})).toBeEnabled();
+ await page.evaluate(()=>window.__sizeRecognizer.emit('bill for two Magnum 330'));
+ await expect(draft).toContainText('330 ml');
+ await expect(draft).not.toContainText('500 ml');
+ await page.evaluate(()=>window.__sizeRecognizer.emit('bill for two Magnum 500'));
+ await expect(draft).toContainText('500 ml');
+ await expect(draft.getByRole('button',{name:'Add to cart',exact:true})).toBeEnabled();
  expect(aiRequests).toHaveLength(0);expect(errors).toEqual([]);
  expect(mutations.filter(x=>/complete_sale|adjust_stock|record_expense/i.test(x))).toEqual([]);
 });

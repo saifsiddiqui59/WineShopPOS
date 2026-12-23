@@ -38,14 +38,14 @@ function relativeFamilyKey(p){
  const name=String(p.name||"").normalize("NFKC").replace(/\b\d+\s*ml\b/giu,"");
  return catalogueTokens(name).filter(w=>!relativeSizeWords.has(w)).join(" ");
 }
+function sameBottleFamily(candidates){
+ return candidates.length>1&&candidates.every(p=>Number.isFinite(Number(p.sizeMl))&&Number(p.sizeMl)>1)&&
+ new Set(candidates.map(relativeFamilyKey)).size===1&&
+ !candidates.some(p=>catalogueTokens(p.name).some(w=>["can","pack","piece","tin","pouch","sachet"].includes(normalizeBillUnitToken(w))))&&
+ new Set(candidates.map(p=>Number(p.sizeMl))).size>=2;
+}
 function relativeSizeMatches(request,candidates){
- if(request.invalid||!candidates.length||candidates.some(p=>!Number.isFinite(Number(p.sizeMl))||Number(p.sizeMl)<=1))return [];
- // Only compare variants of one bottle family. Never silently select a can,
- // multipack or unrelated style. Explicit volume commands remain available.
- if(new Set(candidates.map(relativeFamilyKey)).size!==1)return [];
- if(candidates.some(p=>catalogueTokens(p.name).some(w=>["can","pack","piece","tin","pouch","sachet"].includes(normalizeBillUnitToken(w)))))return [];
- const sizes=new Set(candidates.map(p=>Number(p.sizeMl)));
- if(sizes.size<2)return [];
+ if(request.invalid||!sameBottleFamily(candidates))return [];
  // Fixed threshold, not smallest/largest. Multiple matches remain ambiguous
  // and must be selected by exact ml or barcode before transfer to the cart.
  return candidates.filter(p=>request.size==="small"?Number(p.sizeMl)<500:Number(p.sizeMl)>=500);
@@ -94,6 +94,25 @@ export function matchBillProducts(query,products,aliases=[]){
  if(!words.length||(words.length===1&&/^(?:can|bottle|beer|wine|pack|piece|ml|\d+)$/u.test(words[0])))return [];
  const buckets=words.map(word=>index.tokens.get(word)||[]).sort((a,b)=>a.length-b.length);
  return withVolume(buckets[0].filter(p=>buckets.every(bucket=>bucket.includes(p))));
+}
+// Spoken default is separate from strict POS matching and identifier creation.
+export function matchSpokenBillProducts(query,products,aliases=[]){
+ const raw=String(query||"").trim(),index=prepareBillCatalogue(products);
+ const identifiers=index.identifiers.get(raw.toLowerCase());
+ if(identifiers?.length)return identifiers.slice();
+ const exact=index.exact.get(normalizedCatalogue(raw));
+ if(relativeSizeRequest(raw)||volumeRequest(raw)!==null)return matchBillProducts(raw,products,aliases);
+ const bare=raw.match(/^(.+?)\s+([0-9]{2,5})$/u);
+ if(bare&&!exact?.length){
+   const family=matchBillProducts(bare[1],products,[]);
+   if(sameBottleFamily(family))return family.filter(p=>Number(p.sizeMl)===Number(bare[2]));
+ }
+ const family=matchBillProducts(raw,products,[]);
+ if(sameBottleFamily(family)){
+   const large=family.filter(p=>Number(p.sizeMl)>=500);
+   return large.length?large:family;
+ }
+ return matchBillProducts(raw,products,aliases);
 }
 // Suggestions never participate in automatic resolution. A cashier must select one.
 function oneEdit(a,b){
