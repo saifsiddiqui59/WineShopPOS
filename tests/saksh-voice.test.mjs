@@ -153,3 +153,13 @@ test('only bounded unfinished billing finals join and noisy counter wake is anch
  assert.equal(joinBillingFinal(fragment,{text:'Hey Luna bill for four'},1200),null);
  assert.equal(joinBillingFinal(fragment,{text:'no three'},1200),null);
 });
+
+import {localMicStartWatchdog,LOCAL_MIC_START_TIMEOUT_MS} from '../src/lib/sakshVoice.mjs';
+test('local microphone start watchdog fires only for the current uncancelled attempt',()=>{
+ let callback,cleared=0,fired=0,valid=true;
+ const timers={schedule:(fn,delay)=>{assert.equal(delay,LOCAL_MIC_START_TIMEOUT_MS);callback=fn;return 1;},cancel:id=>{assert.equal(id,1);cleared++;}};
+ const stop=localMicStartWatchdog(()=>valid,()=>fired++,timers);
+ stop();stop();callback();assert.equal(fired,0);assert.equal(cleared,1);
+ localMicStartWatchdog(()=>valid,()=>fired++,timers);valid=false;callback();assert.equal(fired,0);
+ valid=true;const done=localMicStartWatchdog(()=>valid,()=>fired++,timers);callback();callback();done();assert.equal(fired,1);assert.equal(cleared,1);
+});

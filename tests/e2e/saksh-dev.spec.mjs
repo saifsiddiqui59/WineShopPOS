@@ -376,6 +376,12 @@ test('synthetic browser: wake word opens billing and corrections use zero AI req
  await page.evaluate(()=>window.__wakeRecognizer.emitAlternatives([{transcript:'no three Synthetic Bottle A',confidence:0.8},{transcript:'no four Synthetic Bottle A',confidence:0.76}]));
  const uncertain=draft.getByLabel('Uncertain voice instruction',{exact:true});
  await expect(uncertain.getByRole('button',{name:'Use: no three Synthetic Bottle A',exact:true})).toBeVisible();
+ // An interrupted subsequent utterance must not discard unresolved choices.
+ await page.evaluate(()=>window.__wakeRecognizer.onspeechstart?.());
+ await page.getByRole('button',{name:'Stop listening',exact:true}).click();
+ await expect(uncertain.getByRole('button',{name:'Use: no three Synthetic Bottle A',exact:true})).toBeVisible();
+ await page.getByRole('button',{name:'Speak',exact:true}).click();
+ await expect.poll(()=>page.evaluate(()=>window.__wakeRecognizer.started)).toBe(true);
  await expect(draft).toContainText('2 × Synthetic Bottle A');
  await expect(draft.getByRole('button',{name:'Add to cart',exact:true})).toBeDisabled();
  await page.evaluate(()=>window.__wakeRecognizer.emit('add one Synthetic Bottle A'));
@@ -1746,5 +1752,39 @@ test('synthetic browser: local microphone hints, reuse, split speech, wake filte
  await expect(page.getByLabel('Microphone health',{exact:true})).toContainText('disconnected');
  await expect(draft).toContainText('3 × Synthetic Bottle A');
  expect(aiRequests).toEqual([]);expect(errors).toEqual([]);
+ expect(mutations.filter(x=>/complete_sale|adjust_stock|record_expense/i.test(x))).toEqual([]);
+});
+
+test('synthetic browser: command microphone start timeout retains draft and ignores late callbacks',async({page})=>{
+ await page.addInitScript(()=>{
+   const timeout=window.setTimeout.bind(window);
+   window.setTimeout=(fn,ms,...args)=>timeout(fn,ms===15000?350:ms,...args);
+   window.__commandMicAttempts=[];
+   class RecognitionFixture{
+     constructor(){this.processLocally=false;this.results=[];window.__commandMicAttempts.push(this);window.__commandMic=this;}
+     static async available(){return 'available';}
+     start(){this.started=true;if(window.__commandMicAttempts.length!==2)this.onstart?.();}
+     abort(){this.started=false;this.onend?.();}
+     emit(text){const i=this.results.length,item=[{transcript:text}];item.isFinal=true;this.results.push(item);this.onresult?.({resultIndex:i,results:this.results});}
+   }
+   Object.defineProperty(window,'SpeechRecognition',{configurable:true,value:RecognitionFixture});
+ });
+ const {mutations,errors,aiRequests}=await setup(page);
+ await page.getByRole('button',{name:'Speak',exact:true}).click();
+ await expect.poll(()=>page.evaluate(()=>window.__commandMic?.started)).toBe(true);
+ await page.evaluate(()=>window.__commandMic.emit('bill for two Synthetic Bottle A'));
+ const draft=page.getByLabel('Live billing draft',{exact:true});await expect(draft).toContainText('2 × Synthetic Bottle A');
+ await page.getByRole('button',{name:'Stop listening',exact:true}).click();
+ await page.getByRole('button',{name:'Speak',exact:true}).click();
+ await expect(page.getByText(/Microphone did not start. Your draft is retained/)).toBeVisible();
+ await expect(draft).toContainText('2 × Synthetic Bottle A');
+ await page.evaluate(()=>{const stale=window.__commandMic;stale.onstart?.();stale.emit('no nine Synthetic Bottle A');});
+ await expect(draft).toContainText('2 × Synthetic Bottle A');
+ await page.getByRole('button',{name:'Speak',exact:true}).click();
+ await expect.poll(()=>page.evaluate(()=>window.__commandMicAttempts.length)).toBe(3);
+ await expect.poll(()=>page.evaluate(()=>window.__commandMic.started)).toBe(true);
+ await page.evaluate(()=>window.__commandMic.emit('no three Synthetic Bottle A'));
+ await expect(draft).toContainText('3 × Synthetic Bottle A');
+ expect(errors).toEqual([]);expect(aiRequests).toEqual([]);
  expect(mutations.filter(x=>/complete_sale|adjust_stock|record_expense/i.test(x))).toEqual([]);
 });
