@@ -514,3 +514,27 @@ test('suggestion cache stays scoped to immutable catalogue and alias snapshots',
  assert.deepEqual(suggestBillProducts('Mganum',[{...a,active:false}],aliases),[]);
  assert.deepEqual(suggestBillProducts('Mganum',products,[{name:'mganum',productId:a.id}]),[]);
 });
+
+test('same-name bottle default is not blocked by a matching can in the actual catalogue shape',()=>{
+ const small={id:'s',active:true,name:'Budweiser Magnum Strong Beer',sizeMl:330,barcode:'33001'};
+ const large={...small,id:'l',sizeMl:650,barcode:'65001'};
+ const can={...small,id:'c',name:'Budweiser Magnum Strong Beer Can',sizeMl:500,barcode:'50001'};
+ const products=[small,can,large];
+ for(const phrase of ['Magnum','Budweiser Magnum','Magnum bottle','badi Magnum'])assert.deepEqual(matchingLiveProducts(phrase,products),[large],phrase);
+ for(const phrase of ['lahan Magnum','choti Magnum','small Magnum','Magnum 330','Magnum 330 ml'])assert.deepEqual(matchingLiveProducts(phrase,products),[small],phrase);
+ for(const phrase of ['Magnum 500','Magnum 500ml','Magnum can'])assert.deepEqual(matchingLiveProducts(phrase,products),[can],phrase);
+ for(const phrase of ['Magnum 650','Magnum 650ml'])assert.deepEqual(matchingLiveProducts(phrase,products),[large],phrase);
+ assert.deepEqual(suggestBillProducts('small mganum',products),[small]);
+ assert.deepEqual(suggestBillProducts('छोटी मॅग्नम',products),[small]);
+ assert.equal(matchBillProducts('Magnum',products).length,3);
+ const unrelated={...can,id:'other',name:'Budweiser Magnum Classic Can'};
+ assert.equal(matchingLiveProducts('Magnum',[...products,unrelated]).length,4);
+ assert.deepEqual(matchingLiveProducts('lahan Magnum',[...products,unrelated]),[]);
+ const sameVolume={...can,id:'c2',sizeMl:650,barcode:'65002'};
+ assert.equal(matchingLiveProducts('Magnum 650',[...products,sameVolume]).length,2);
+ assert.deepEqual(matchingLiveProducts('Magnum',products,[{name:'magnum',productId:can.id}]),[large]);
+ const draft=reviseLiveBill(emptyLiveBill(),counterBillInstruction('two Magnum and one Magnum 500 and two lahan Magnum',emptyLiveBill(),products,[],true),products);
+ assert.deepEqual(resolveLiveBill(draft,products,draft.revision),{ok:true,rows:[{query:large.barcode,quantity:2},{query:can.name,quantity:1},{query:small.barcode,quantity:2}]});
+ const corrected=reviseLiveBill(draft,'no three Magnum',products);
+ assert.deepEqual(corrected.rows.map(r=>r.quantity),[3,1,2]);
+});

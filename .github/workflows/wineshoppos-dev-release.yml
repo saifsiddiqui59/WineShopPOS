@@ -161,3 +161,5 @@ jobs:
 # DEV release: draft undo, running totals, row removal, speech confidence review and cached catalogue suggestions.
 
 # DEV release: original brewery/cellar idle backdrop, theme selection and mobile regression.
+
+# DEV release: real catalogue shape — bottle-size default with explicit same-style can selection.

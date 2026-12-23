@@ -44,6 +44,21 @@ function sameBottleFamily(candidates){
  !candidates.some(p=>catalogueTokens(p.name).some(w=>["can","pack","piece","tin","pouch","sachet"].includes(normalizeBillUnitToken(w))))&&
  new Set(candidates.map(p=>Number(p.sizeMl))).size>=2;
 }
+// A can with the same brand/style may coexist with a multi-size bottle
+// family. Unqualified bottle shorthand can select that one bottle family,
+// but must not hide another style or unrelated product.
+function spokenBottleFamily(candidates){
+ if(sameBottleFamily(candidates))return candidates;
+ const packWords=new Set(["can","pack","piece","tin","pouch","sachet"]);
+ const namedPack=p=>catalogueTokens(p.name).map(normalizeBillUnitToken).some(w=>packWords.has(w));
+ const bottles=candidates.filter(p=>!namedPack(p));
+ if(!sameBottleFamily(bottles))return [];
+ const style=p=>relativeFamilyKey(p).split(" ").filter(w=>w!=="bottle"&&w!=="can").join(" ");
+ const key=style(bottles[0]);
+ const siblings=candidates.filter(namedPack);
+ if(siblings.some(p=>!catalogueTokens(p.name).map(normalizeBillUnitToken).includes("can")||style(p)!==key))return [];
+ return bottles;
+}
 function relativeSizeMatches(request,candidates){
  if(request.invalid||!sameBottleFamily(candidates))return [];
  // Fixed threshold, not smallest/largest. Multiple matches remain ambiguous
@@ -101,15 +116,23 @@ export function matchSpokenBillProducts(query,products,aliases=[]){
  const identifiers=index.identifiers.get(raw.toLowerCase());
  if(identifiers?.length)return identifiers.slice();
  const exact=index.exact.get(normalizedCatalogue(raw));
- if(relativeSizeRequest(raw)||volumeRequest(raw)!==null)return matchBillProducts(raw,products,aliases);
+ const relative=relativeSizeRequest(raw);
+ if(relative){
+   if(exact?.length)return exact.slice();
+   if(relative.invalid)return [];
+   const candidates=matchBillProducts(relative.base,products,[]);
+   return relativeSizeMatches(relative,spokenBottleFamily(candidates));
+ }
+ if(volumeRequest(raw)!==null)return matchBillProducts(raw,products,aliases);
  const bare=raw.match(/^(.+?)\s+([0-9]{2,5})$/u);
  if(bare&&!exact?.length){
    const family=matchBillProducts(bare[1],products,[]);
-   if(sameBottleFamily(family))return family.filter(p=>Number(p.sizeMl)===Number(bare[2]));
+   if(spokenBottleFamily(family).length)return family.filter(p=>Number(p.sizeMl)===Number(bare[2]));
  }
  const family=matchBillProducts(raw,products,[]);
- if(sameBottleFamily(family)){
-   const large=family.filter(p=>Number(p.sizeMl)>=500);
+ const bottles=spokenBottleFamily(family);
+ if(bottles.length){
+   const large=bottles.filter(p=>Number(p.sizeMl)>=500);
    return large.length?large:family;
  }
  return matchBillProducts(raw,products,aliases);
@@ -180,7 +203,7 @@ function computeBillSuggestions(query,products,aliases){
    if(relative.invalid)return [];
    const exact=matchBillProducts(relative.base,products,[]);
    const candidates=exact.length?exact:suggestBillProducts(relative.base,products,[]);
-   return relativeSizeMatches(relative,candidates);
+   return relativeSizeMatches(relative,spokenBottleFamily(candidates));
  }
  const words=catalogueTokens(query);
  if(!words.length||words.length>10)return [];
