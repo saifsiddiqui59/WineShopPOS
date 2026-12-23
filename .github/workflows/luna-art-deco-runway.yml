@@ -1,0 +1,59 @@
+name: Luna art-deco runway qualification (one shot)
+on:
+  push:
+    branches: [lab/luna-art-deco-runway-20261223]
+    paths: ['.github/workflows/luna-art-deco-runway.yml']
+permissions:
+  contents: read
+jobs:
+  qualify:
+    if: github.repository == 'saifsiddiqui59/WineShopPOS'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npx playwright install --with-deps chromium
+      - name: Fetch model and public runway motion
+        run: |
+          set -euo pipefail
+          mkdir -p public/candidate "$RUNNER_TEMP/luna-evidence" "$RUNNER_TEMP/luna-motion"
+          cp tools/luna-art-deco/SOURCES.md "$RUNNER_TEMP/luna-evidence/"
+          curl -fsSL --max-time 30 --max-filesize 31457280 https://assets.stoicsoft.com/1designtool/3d/models/flapper/bfa6009224/model.glb -o public/candidate/flapper.glb
+          node tools/luna-art-deco/download.mjs "$RUNNER_TEMP/luna-motion"
+          python - <<'PY'
+          import zipfile,os,pathlib
+          p=pathlib.Path(os.environ["RUNNER_TEMP"])/"luna-motion/runway.zip"
+          with zipfile.ZipFile(p) as z:
+              names=z.namelist()
+              print(names)
+              files=[x for x in names if x.lower().endswith(".bvh")]
+              candidates=[x for x in files if "inplace" in x.lower().replace("_","").replace("-","").replace(" ","")]
+              if not candidates: raise SystemExit("No explicitly in-place motion found")
+              data=z.read(candidates[0])
+              if len(data)>10000000 or not data.startswith(b"HIERARCHY"):raise SystemExit("Invalid BVH")
+              pathlib.Path("public/candidate/runway.bvh").write_bytes(data)
+          PY
+          sha256sum public/candidate/* > "$RUNNER_TEMP/luna-evidence/asset-hashes.txt"
+      - name: Render actual candidate without deploying
+        run: |
+          set -euo pipefail
+          printf 'export default {server:{host:"127.0.0.1",port:4180,strictPort:true}};\n' > "$RUNNER_TEMP/luna-vite.mjs"
+          ./node_modules/.bin/vite --config "$RUNNER_TEMP/luna-vite.mjs" > "$RUNNER_TEMP/luna-vite.log" 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true; cat "$RUNNER_TEMP/luna-vite.log"' EXIT
+          for i in {1..30}; do curl -fsS http://127.0.0.1:4180/tools/luna-art-deco/index.html >/dev/null && break; sleep 1; done
+          node tools/luna-art-deco/record.mjs "$RUNNER_TEMP/luna-evidence"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: luna-art-deco-rendered-preview
+          path: ${{ runner.temp }}/luna-evidence
+          retention-days: 1
+          if-no-files-found: warn
