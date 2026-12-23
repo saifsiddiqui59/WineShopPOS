@@ -721,6 +721,10 @@ WineShopPOS does not use a separate Help category in the main application
 navigation.
 <!-- SUPPLIER_MASTER_OCR_PATCH -->
 
+### Luna Setup for Windows (DEV preview)
+
+On the agreement screen, or in Account → About, an eligible shop admin can select **Download Luna Setup (.exe)** when the DEV preview is available. One installer adds a Luna desktop/Start menu shortcut and the optional **AI Feature Authorisation** app. No separate download or ZIP extraction is needed. Open the setup, follow the installation wizard and choose whether to open the optional authorisation screen. Any provider account approval is separate from accepting the POS agreement; skipping it does not affect normal billing. This unsigned DEV preview does not enable AI usage or link provider accounts to a shop yet. Remove the preview in Windows Settings → Apps; revoke any provider authorisation separately in the provider account.
+
 ### Install WineShopPOS on Windows
 
 Windows users can download the official desktop-shortcut package from the Account **About** area:
