@@ -157,3 +157,5 @@ jobs:
 # DEV release: default large same-name bottles and explicit ml without unit suffix.
 
 # DEV release: preserve scoped recent normal-module activity across Luna navigation.
+
+# DEV release: draft undo, running totals, row removal, speech confidence review and cached catalogue suggestions.
