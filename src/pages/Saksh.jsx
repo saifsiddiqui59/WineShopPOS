@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect, useRef, useState } from "react";
+import { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
 import { conciergeVisible } from "../lib/sakshConcierge.mjs";
 const CONCIERGE_PREVIEW=import.meta.env.VITE_SAKSH_CONCIERGE_PREVIEW==="true";
 const ConciergePreview=lazy(()=>import("../components/SakshConciergePreview").catch(()=>({default:()=>null})));
@@ -48,7 +48,7 @@ import SakshUsage from "../components/SakshUsage";
 import {mergeGroqUsage} from "../../supabase/functions/saksh-dev/usage.mjs";
 import {quotaCacheKey,loadQuota,saveQuota} from "../lib/sakshQuotaCache.mjs";
 import {parseBillDraft,formatBillDraft} from "../lib/sakshBillDraft.mjs";
-import {emptyLiveBill,reviseLiveBill,resolveLiveBill,matchingLiveProducts,chooseLiveBillProduct,editLiveBillQuantity,keepPreviousLiveBill,isLiveBillInstruction,renewLiveVoiceDeadline,pendingVoiceCorrection,previewLiveBill,counterBillInstruction} from "../lib/sakshLiveBill.mjs";
+import {emptyLiveBill,reviseLiveBill,resolveLiveBill,matchingLiveProducts,chooseLiveBillProduct,editLiveBillQuantity,keepPreviousLiveBill,isLiveBillInstruction,renewLiveVoiceDeadline,pendingVoiceCorrection,previewLiveBill,counterBillInstruction,isLiveBillUndo,isLiveBillCancel,recordLiveBillEdit,undoLiveBill,removeLiveBillRow,liveBillSummary,reviewLiveBillSpeech} from "../lib/sakshLiveBill.mjs";
 import {catalogueBillKey,billingAliasKey,readBillingAliases,setBillingAlias,prepareBillCatalogue,suggestBillProducts} from "../lib/sakshBillDraft.mjs";
 import {riskCountRequest,extractWakePhrase,isBillingWakeCommand,voiceFinal,canAutoSubmitVoice,joinVoiceSegments,isVoiceInterrupt,voiceHelpQuery,canMonitorInterruption,detectVoiceLanguage,isBareVoiceStop,prepareRecognitionAudio,releaseAudioStream,localRecognitionRestart} from "../lib/sakshVoice.mjs";
 import {readLines,splitSpeakable} from "../../supabase/functions/saksh-dev/voiceStream.mjs";
@@ -303,20 +303,35 @@ function SakshWorkspace({active,onCounterState}){
   const liveInputRef=useRef(null);
   liveInputRef.current=acceptLiveBillInput;
   const liveBill=liveBills[thread.id];
-  function saveLiveBill(id,value,{alreadyRetired=false}={}){
+  const billingRows=useMemo(()=>(liveBill?.rows||[]).map(row=>{
+    const matches=matchingLiveProducts(row.query,products,billingAliases);
+    const matched=matches.length===1?matches[0]:null,suggestions=matches.length?[]:suggestBillProducts(row.query,products,billingAliases);
+    const options=items=>items.map(p=>({p,key:catalogueBillKey(p,products)})).filter(x=>x.key).map(({p,key})=><option key={p.id} value={key}>{p.name}{p.sizeMl>1?" · "+p.sizeMl+" ml":""} · ₹{p.price}{p.barcode?" · "+p.barcode:""}</option>);
+    return {row,matched,matches,suggestedOptions:matched?[]:options(suggestions),otherOptions:matched?[]:options(matches.length?matches:products.filter(p=>p.active&&p.name&&!suggestions.includes(p)))};
+  }),[liveBill?.rows,products,billingAliases]);
+  const billingSummary=liveBill?.rows.length?liveBillSummary(liveBill,products,billingAliases,getStock):null;
+  function saveLiveBill(id,value,{alreadyRetired=false,trackEdit=false,keepUndo=false,speechReview=null}={}){
     const previous=liveBillsRef.current[id];
     // Retire a cancelled draft before its asynchronous encrypted deletion.
     if(!value.rows.length&&previous?.rows.length&&!alreadyRetired&&!retireDraft(window.sessionStorage,recoveryKey,previous.recoveryId)){
       setVoiceNotice("Cannot safely discard the saved bill. Check browser storage; the previous draft was kept.");
       return false;
     }
+    const withHistory=trackEdit?recordLiveBillEdit(previous,value):{...value,undoHistory:keepUndo?value.undoHistory||[]:value.rows.length&&JSON.stringify(previous?.rows)===JSON.stringify(value.rows)?previous?.undoHistory||[]:[]};
+    value={...withHistory,speechReview};
     const next=value.rows.length?{...value,recoveryId:previous?.rows.length?(previous.recoveryId||crypto.randomUUID()):crypto.randomUUID(),recovered:value.recovered??previous?.recovered??false}:{...value,recoveryId:undefined,recovered:false};
     liveBillsRef.current={...liveBillsRef.current,[id]:next};
     setLiveBills(liveBillsRef.current);
     patch(id,{billingRecovery:next.rows.length?{kind:"billing",id:next.recoveryId,status:"editing",revision:next.revision,rows:next.rows}:null});
     return true;
   }
-  function acceptLiveBillInput(id,text,{spoken=true}={}){
+  function applyBillingUndo(id,revision){
+    if(!visibleRef.current||activeRef.current!==id||document.hidden||liveSpeechBusy.current||cartPending.current||requests.current.has(id))return false;
+    const next=undoLiveBill(liveBillsRef.current[id],revision);
+    if(!next){setVoiceNotice("No draft edit to undo.");return false;}
+    return saveLiveBill(id,next,{keepUndo:true});
+  }
+  function acceptLiveBillInput(id,text,{spoken=true,alternatives=[]}={}){
     const sessionState=liveSession.current;
     if(!visibleRef.current||activeRef.current!==id||document.hidden||sessionState?.id!==id||Date.now()>=sessionState.until)return false;
     const raw=String(text||"").trim();
@@ -340,8 +355,13 @@ function SakshWorkspace({active,onCounterState}){
     if(capturePurchase(id,text)){sessionState.productTarget=false;sessionState.until=renewLiveVoiceDeadline(sessionState,Date.now());setVoiceNotice("Purchase draft updated locally. Continue speaking or edit the sheet.");return true;}
     const state=liveBillsRef.current[id]||emptyLiveBill();
     const view=voiceWorkspaceView(sessionState,threadsRef.current.find(t=>t.id===id));
-    const hasDraft=(view==="billing"||view==="home")&&(state.rows.length>0||state.status==="clarify");
+    const hasDraft=(view==="billing"||view==="home")&&(state.rows.length>0||state.status==="clarify"||Boolean(state.undoHistory?.length));
     if(view==="billing"&&!loadingData&&!dataError)text=counterBillInstruction(text,state,products,billingAliases,true);
+    if(spoken&&view==="billing"&&!loadingData&&!dataError&&alternatives.length){
+      const review=reviewLiveBillSpeech(state,alternatives,products,billingAliases,true);
+      if(review){sessionState.until=renewLiveVoiceDeadline(sessionState,Date.now());saveLiveBill(id,{...state,revision:state.revision+1,status:"clarify",notice:review.notice},{keepUndo:true,speechReview:review});setVoiceNotice(review.notice);return true;}
+    }
+    if(view==="billing"&&isLiveBillUndo(text)){sessionState.until=renewLiveVoiceDeadline(sessionState,Date.now());applyBillingUndo(id,state.revision);return true;}
     if(spoken&&editableWorkspaceView(view)){flagIncompleteWorkspace(sessionState,"Unclear field instruction. Repeat or verify this draft.");return true;}
     if(!spoken&&!isLiveBillInstruction(text,hasDraft)&&!(requests.current.has(id)&&pendingVoiceCorrection(text,pendingBillSource.current.get(id)?.text,products,billingAliases)))return false;
     sessionState.until=renewLiveVoiceDeadline(sessionState,Date.now());
@@ -363,7 +383,7 @@ function SakshWorkspace({active,onCounterState}){
     if(isLiveBillInstruction(text,hasDraft)){
       if(!hasDraft&&requests.current.has(id))cancelPendingRequest(id);
       const next=reviseLiveBill(state,text,products,billingAliases);
-      if(!saveLiveBill(id,next))return true;
+      if(!saveLiveBill(id,next,{trackEdit:!isLiveBillCancel(text)}))return true;
       if(next.rows.length){sessionState.targetView="billing";patch(id,{view:"billing"});}
       setVoiceNotice(next.notice);
       return true;
@@ -812,6 +832,7 @@ function SakshWorkspace({active,onCounterState}){
   }
   function submit(raw,id=activeRef.current,{internal=false}={}){
     if(!visibleRef.current)return;
+    if(!internal&&threadsRef.current.find(t=>t.id===id)?.view==="billing"&&isLiveBillUndo(raw)){applyBillingUndo(id,liveBillsRef.current[id]?.revision);patch(id,{draft:""});return;}
     if(!internal&&liveSession.current?.id!==id&&captureWorkspaceNavigation(id,raw)){patch(id,{draft:""});return;}
     if(!internal&&liveSession.current?.id===id&&acceptLiveBillInput(id,raw,{spoken:false})){patch(id,{draft:""});return;}
     if(isBillingWakeCommand(raw)){patch(id,{view:"billing",draft:"",voiceDraft:null});if(!internal)append(id,"You",String(raw));say(id,"Opening billing. No AI call required.");return;}
@@ -1007,7 +1028,7 @@ function SakshWorkspace({active,onCounterState}){
     }catch(e){recover(e?.name==="NotAllowedError"?"Browser blocked local pack setup. Retry setup and allow the download, or use another browser.":"Could not prepare the local speech pack. Retry setup.");return;}
     if(!valid())return;
     setPackRecovery(null);setVoiceNotice("");
-    recognition.current=r;r.processLocally=true;r.lang=sessionState.language;r.continuous=true;r.interimResults=true;r.maxAlternatives=1;
+    recognition.current=r;r.processLocally=true;r.lang=sessionState.language;r.continuous=true;r.interimResults=true;r.maxAlternatives=3;
     const seen=new Set();
     let speechStartedAt=null,firstTranscriptMs=null,speechEndedAt=null,recognizerStartedAt=performance.now(),hadFinal=false;
     const current=()=>valid()&&recognition.current===r;
@@ -1027,7 +1048,7 @@ function SakshWorkspace({active,onCounterState}){
       let partial="",finals=[];
       for(let i=e.resultIndex;i<e.results.length;i++){
         const item=e.results[i],text=item[0]?.transcript||"";
-        if(item.isFinal){if(!seen.has(i)){seen.add(i);finals.push(text);}}
+        if(item.isFinal){if(!seen.has(i)){seen.add(i);finals.push({text,alternatives:Array.from(item).slice(0,3).map(a=>({transcript:a.transcript,confidence:a.confidence}))});}}
         else partial+=text+" ";
       }
       const receivedAt=performance.now();
@@ -1035,12 +1056,12 @@ function SakshWorkspace({active,onCounterState}){
       // A completed utterance is not an interrupted partial when it switches workspace.
       liveSpeechBusy.current=Boolean(partial.trim());
       // Final commands remain authoritative. A provisional preview is pure and never dispatches.
-      for(const text of finals){if(!current())break;liveInputRef.current(sessionState.id,text);}
+      for(const final of finals){if(!current())break;liveInputRef.current(sessionState.id,final.text,{alternatives:final.alternatives});}
       if(!current())return;
       const pending=sessionState.awaitWake?"":partial.trim();
-      liveSpeechBusy.current=Boolean(pending);setInterim(pending);
+      liveSpeechBusy.current=Boolean(pending);setInterim(old=>old===pending?old:pending);
       const preview=pending?previewInputRef.current(sessionState.id,pending):null;
-      setLivePreview(preview?{id:sessionState.id,...preview}:null);
+      setLivePreview(old=>{const next=preview?{id:sessionState.id,...preview}:null;return JSON.stringify(old)===JSON.stringify(next)?old:next;});
       if(finals.length)hadFinal=true;
       if(preview||finals.length){
         const processingMs=Math.round((performance.now()-receivedAt)*10)/10;
@@ -1380,9 +1401,19 @@ function SakshWorkspace({active,onCounterState}){
           <small>Preview changes as you speak. Wait for final transcription before adding to cart.</small>
         </div>}
         {voiceLatency?.id===thread.id&&<small aria-label="Local voice timing" className="muted-text">{voiceLatency.processingMs!=null?"Local event processing: "+voiceLatency.processingMs+" ms":""}{voiceLatency.firstTranscriptMs!=null?" · Speech start to first transcript: "+voiceLatency.firstTranscriptMs+" ms":""}{voiceLatency.finalWaitMs!=null?" · Speech end to final transcript: "+voiceLatency.finalWaitMs+" ms":""}{voiceLatency.restartMs!=null?" · Microphone restart: "+voiceLatency.restartMs+" ms":""}</small>}
-        {thread.view==="billing"&&(Boolean(liveBill?.rows.length)||liveBill?.status==="clarify")&&<div className="saksh-edit" aria-label="Live billing draft">
+        {thread.view==="billing"&&(Boolean(liveBill?.rows.length)||liveBill?.status==="clarify"||Boolean(liveBill?.undoHistory?.length))&&<div className="saksh-edit" aria-label="Live billing draft">
           <strong>Live billing draft</strong>
           <small role="status">{liveBill?.notice||"Listening for a bill instruction."}</small>{liveBill?.recovered&&<button type="button" className="secondary-button" disabled={Boolean(interim)||liveSpeechBusy.current} onClick={()=>{const d=liveBillsRef.current[thread.id];if(d?.recovered)saveLiveBill(thread.id,{...d,recovered:false,revision:d.revision+1,notice:"Recovered bill checked. Review current catalogue before adding to cart."});}}>I checked the recovered bill and previous sales</button>}
+          {liveBill?.speechReview&&<div className="saksh-controls" aria-label="Uncertain voice instruction">
+            {liveBill.speechReview.choices.map(choice=><button key={choice.command} type="button" className="secondary-button" disabled={Boolean(interim)||liveSpeechBusy.current||Boolean(cartPending.current)||thread.pending||loadingData||Boolean(dataError)} onClick={()=>{
+              const state=liveBillsRef.current[thread.id];
+              if(!visibleRef.current||activeRef.current!==thread.id||document.hidden||liveSpeechBusy.current||cartPending.current||requests.current.has(thread.id)||state?.revision!==liveBill.revision||!state.speechReview?.choices.some(c=>c.command===choice.command))return;
+              if(isLiveBillUndo(choice.command)){applyBillingUndo(thread.id,state.revision);return;}
+              const next=reviseLiveBill(state,choice.command,products,billingAliases);
+              saveLiveBill(thread.id,next,{trackEdit:!isLiveBillCancel(choice.command)});
+            }}>Use: {choice.text}</button>)}
+            {!liveBill.rows.length&&<button type="button" className="secondary-button" disabled={Boolean(interim)||liveSpeechBusy.current} onClick={()=>{const state=liveBillsRef.current[thread.id];if(state?.revision===liveBill.revision&&!liveSpeechBusy.current)saveLiveBill(thread.id,{...emptyLiveBill(),revision:state.revision+1});}}>Ignore instruction</button>}
+          </div>}
           {liveBill?.status==="clarify"&&Boolean(liveBill.rows.length)&&<div className="saksh-controls">
             <small>Repeat the correction, or keep the previous products and quantities to edit them manually.</small>
             <button type="button" className="secondary-button" disabled={Boolean(interim)||liveSpeechBusy.current||Boolean(cartPending.current)||thread.pending} onClick={()=>{
@@ -1391,27 +1422,35 @@ function SakshWorkspace({active,onCounterState}){
               if(next)saveLiveBill(thread.id,next);
             }}>Keep previous draft</button>
           </div>}
-          {liveBill?.rows.map((row,i)=>{const matches=matchingLiveProducts(row.query,products,billingAliases),matched=matches.length===1?matches[0]:null,aliasRow=thread.id+":"+liveBill.revision+":"+i,suggestions=matches.length?[]:suggestBillProducts(row.query,products,billingAliases);return <div key={i}>
-            <div>{row.quantity} × {matched?.name||row.query}</div>{matched&&<small>{matched.sizeMl>1?matched.sizeMl+" ml · ":""}₹{Number(matched.price).toFixed(2)} each · Stock {getStock(matched.id)}</small>}<label className="saksh-bill-quantity">Quantity <input aria-label={"Bill row "+(i+1)+" quantity"} type="number" min={1} max={100} step={1} value={row.quantity} disabled={liveBill.status!=="ready"||Boolean(interim)||liveSpeechBusy.current} onChange={e=>{if(liveSpeechBusy.current)return;const next=editLiveBillQuantity(liveBillsRef.current[thread.id],i,e.target.value,liveBill.revision);if(next)saveLiveBill(thread.id,next);}}/></label>
-            {liveBill.status==="ready"&&matchingLiveProducts(row.query,products,billingAliases).length!==1&&<label>Choose exact catalogue product
+          {billingRows.map(({row,matched,matches,suggestedOptions,otherOptions},i)=>{const aliasRow=thread.id+":"+liveBill.revision+":"+i;return <div key={i}>
+            <div>{row.quantity} × {matched?.name||row.query}</div>{matched&&<small>{matched.sizeMl>1?matched.sizeMl+" ml · ":""}₹{Number(matched.price).toFixed(2)} each · Stock {getStock(matched.id)}</small>}<label className="saksh-bill-quantity">Quantity <input aria-label={"Bill row "+(i+1)+" quantity"} type="number" min={1} max={100} step={1} value={row.quantity} disabled={liveBill.status!=="ready"||Boolean(interim)||liveSpeechBusy.current} onChange={e=>{if(liveSpeechBusy.current)return;const next=editLiveBillQuantity(liveBillsRef.current[thread.id],i,e.target.value,liveBill.revision);if(next)saveLiveBill(thread.id,next,{trackEdit:true});}}/></label>
+            <button type="button" className="secondary-button" aria-label={"Remove bill row "+(i+1)} disabled={liveBill.status!=="ready"||Boolean(interim)||liveSpeechBusy.current||Boolean(cartPending.current)||thread.pending} onClick={()=>{if(!visibleRef.current||activeRef.current!==thread.id||document.hidden||liveSpeechBusy.current||cartPending.current||requests.current.has(thread.id))return;const next=removeLiveBillRow(liveBillsRef.current[thread.id],i,liveBill.revision);if(next)saveLiveBill(thread.id,next,{trackEdit:true});}}>Remove</button>
+            {liveBill.status==="ready"&&matches.length!==1&&<label>Choose exact catalogue product
               <select aria-label={"Choose catalogue product for row "+(i+1)} value="" disabled={Boolean(interim)||loadingData||Boolean(dataError)} onChange={e=>{
                 if(liveSpeechBusy.current)return;
                 const next=chooseLiveBillProduct(liveBillsRef.current[thread.id],i,e.target.value,products,liveBill.revision);
                 if(next){
                   if(rememberAliasRow===aliasRow){const selected=matchingLiveProducts(e.target.value,products);if(selected.length===1)void rememberBillingName(row.query,selected[0]).then(ok=>{if(!ok)setVoiceNotice("Product selected; shared short name was not saved.");});}
-                  setRememberAliasRow("");saveLiveBill(thread.id,next);
+                  setRememberAliasRow("");saveLiveBill(thread.id,next,{trackEdit:true});
                 }
               }}>
                 <option value="">Select product for {row.query}</option>
-                {suggestions.length>0&&<optgroup label="Possible pronunciation matches — verify">{suggestions.map(p=>({p,key:catalogueBillKey(p,products)})).filter(x=>x.key).map(({p,key})=><option key={p.id} value={key}>{p.name}{p.sizeMl>1?" · "+p.sizeMl+" ml":""} · ₹{p.price}{p.barcode?" · "+p.barcode:""}</option>)}</optgroup>}
-                {(matches.length?matches:products.filter(p=>p.active&&p.name&&!suggestions.includes(p))).map(p=>({p,key:catalogueBillKey(p,products)})).filter(x=>x.key).map(({p,key})=><option key={p.id} value={key}>{p.name}{p.sizeMl>1?" · "+p.sizeMl+" ml":""} · ₹{p.price}{p.barcode?" · "+p.barcode:""}</option>)}
+                {suggestedOptions.length>0&&<optgroup label="Possible pronunciation matches — verify">{suggestedOptions}</optgroup>}
+                {otherOptions}
               </select>
               <span className="saksh-check"><input type="checkbox" aria-label={"Remember short name for row "+(i+1)} checked={rememberAliasRow===aliasRow} disabled={!aliasReady||aliasBusy||Boolean(interim)||liveSpeechBusy.current||loadingData||Boolean(dataError)} onChange={e=>setRememberAliasRow(e.target.checked?aliasRow:"")}/> Remember “{row.query}” for future bills in this shop</span>
             </label>}
           </div>})}
+          {billingSummary&&<div aria-label="Live bill total" aria-live="polite">
+            <strong>{billingSummary.totalPaise===null?"Verified subtotal":"Draft total"}: ₹{((billingSummary.totalPaise??billingSummary.subtotalPaise)/100).toFixed(2)}</strong>
+            <small> · {billingSummary.units} units{billingSummary.unresolved?" · "+billingSummary.unresolved+" unresolved rows":""}{billingSummary.invalidPrice?" · "+billingSummary.invalidPrice+" invalid prices":""}</small>
+            {(billingSummary.shortStock>0||billingSummary.unknownStock>0)&&<small role="status">{billingSummary.shortStock?billingSummary.shortStock+" product(s) exceed stock. ":""}{billingSummary.unknownStock?billingSummary.unknownStock+" product(s) have unknown stock.":""}</small>}
+            <small>Stock snapshot; existing cart and final POS validation still apply.</small>
+          </div>}
           <div className="saksh-controls">
+            {Boolean(liveBill?.undoHistory?.length)&&<button type="button" className="secondary-button" disabled={Boolean(interim)||liveSpeechBusy.current||Boolean(cartPending.current)||thread.pending} onClick={()=>applyBillingUndo(thread.id,liveBill.revision)}>Undo last edit</button>}
             {Boolean(liveBill?.rows.length)&&<SakshWorkspaceSend status={currentWorkspaceInput(thread,"billing",liveBill)} disabled={Boolean(interim)||liveSpeechBusy.current||lastWorkspaceInput(thread,"billing","billing")?.revision===liveBill.revision} onSend={()=>sendWorkspace(thread.id,"billing","billing",liveBill.revision)}/>}
-            <button type="button" className="primary-button" disabled={liveBill?.status!=="ready"||liveBill?.recovered||liveBill?.rows.some(row=>matchingLiveProducts(row.query,products,billingAliases).length!==1)||Boolean(interim)||Boolean(cartPending.current)||thread.pending||loadingData||Boolean(dataError)} onClick={()=>reviewLiveBill(thread.id,liveBill.revision)}>Add to cart</button>
+            <button type="button" className="primary-button" disabled={liveBill?.status!=="ready"||liveBill?.recovered||!liveBill?.rows.length||billingRows.some(row=>row.matches.length!==1)||Boolean(interim)||Boolean(cartPending.current)||thread.pending||loadingData||Boolean(dataError)} onClick={()=>reviewLiveBill(thread.id,liveBill.revision)}>Add to cart</button>
             <button type="button" className="secondary-button" onClick={()=>{stopVoice();saveLiveBill(thread.id,{...emptyLiveBill(),revision:(liveBillsRef.current[thread.id]?.revision||0)+1});}}>Discard draft</button>
           </div>
           <small>Correct quantities while listening. Add to cart once ready; checkout stays manual. Choose an exact catalogue product if speech does not match.</small>
