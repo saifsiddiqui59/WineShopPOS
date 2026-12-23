@@ -54,7 +54,7 @@ jobs:
           mkdir -p public/saksh-assets
           cp "$model" public/saksh-assets/concierge-cat-v2.glb
           cp tools/saksh-runway/CREDITS.txt public/saksh-assets/CREDITS.txt
-          node --test tests/environment-label.test.mjs tests/shopAlerts.test.mjs
+          node --test tests/environment-label.test.mjs tests/shopAlerts.test.mjs tests/luna-suggestions.test.mjs
           node --check src/lib/lunaBlackCat.mjs
           node --check tests/e2e/saksh-dev.spec.mjs
           npm run build
@@ -151,3 +151,5 @@ jobs:
 # DEV release: relative Hindi/Marathi bottle size matching and exact-volume regression.
 
 # DEV release: owner-defined bottle size threshold of 500 ml and boundary regression.
+
+# DEV release: contextual Luna prompts.
