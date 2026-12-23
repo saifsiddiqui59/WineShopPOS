@@ -1,0 +1,3 @@
+import {test} from 'node:test';import assert from 'node:assert/strict';import {runwayDistance,runwayPosition,frameDelta,RUNWAY_CYCLES} from '../src/lib/lunaRunway.mjs';
+test('runway displacement follows actual normalized stride and approaches camera',()=>{const d=runwayDistance(.8,1.75);assert.equal(RUNWAY_CYCLES,3);assert.ok(d>3);assert.equal(runwayPosition(0,d).z,-d);assert.equal(runwayPosition(.5,d).z,-d/2);assert.equal(Math.abs(runwayPosition(1,d).z),0);});
+test('animation consumes elapsed frames smoothly without huge catch-up',()=>{assert.ok(Math.abs(frameDelta(1000,1016.667)-1/60)<.0001);assert.equal(frameDelta(1000,2000),.1);assert.equal(frameDelta(0,2000),0);});

@@ -23,11 +23,11 @@ const rpc={
  // Existing stable SELECT-only owner alert RPC; not a stock or financial mutation.
  loss_control_exceptions_v3:[],
  // Verified STABLE read-only demand calendar; normal owner page requests it during mode switch.
- demand_events_v1:[],
+ demand_events_v1:[{id:"10000000-0000-4000-8000-000000000008",event_key:"fixture",title:"Synthetic calendar event",event_type:"FESTIVAL",start_date:"2026-12-25",end_date:"2026-12-25",demand_level:"NORMAL",needs_owner_answer:false}],
  vision_samples_v1:[],vision_events_list_v1:[],vision_share_settings_v1:{share_photos:false,use_shared:false},
 };
 const cors={'access-control-allow-origin':'*','access-control-allow-headers':'authorization,apikey,x-client-info,content-type,accept,accept-profile,content-profile,prefer,range,range-unit,x-supabase-api-version,x-retry-count','access-control-allow-methods':'GET,HEAD,POST,DELETE,OPTIONS','access-control-expose-headers':'content-range,content-profile'};
-async function setup(page,{catalog=[product],sharedAliases=[],autoConcierge=false}={}){
+async function setup(page,{catalog=[product],sharedAliases=[],autoConcierge=false,saasContext=rpc.my_saas_context}={}){
  const mutations=[],errors=[],aiRequests=[];
  if(!autoConcierge)await page.addInitScript(()=>localStorage.setItem('saksh_concierge_auto_v1','off'));
  page.on('pageerror',e=>errors.push(e.message));
@@ -51,6 +51,7 @@ async function setup(page,{catalog=[product],sharedAliases=[],autoConcierge=fals
   if(url.pathname.startsWith('/rest/v1/rpc/')){
    const name=url.pathname.split('/').at(-1);
    if(name==='get_products')return respond(catalog);
+   if(name==='my_saas_context')return respond(saasContext);
    if(Object.hasOwn(rpc,name))return respond(rpc[name]);
    if(/^(?:get_|my_|list_|current_|owner_|purchase_alert|terminal_|counter_|pos_|vision_|shop_|payroll_month|payroll_employee)/.test(name)&&!/(?:record|insert|delete|update|save|add|set_|apply|open_shift|close_shift|confirm|approve|complete|send|sync)/.test(name))return respond([]);
    mutations.push('RPC '+name);return respond({message:'Blocked in synthetic browser test'},403);
@@ -1452,9 +1453,13 @@ test('synthetic browser: Luna runway moves across the stage and reaches the fash
  const view=page.getByTestId('saksh-concierge');
  await expect(view.locator('canvas')).toBeVisible({timeout:30000});
  const progress=view.locator('[data-runway-progress]');
+ await expect.poll(async()=>Number(await progress.getAttribute('data-runway-distance')),{timeout:20000}).toBeGreaterThan(1);
+ const startDistance=Number(await progress.getAttribute('data-runway-distance'));
  await expect.poll(async()=>Number(await progress.getAttribute('data-runway-progress')),{timeout:20000}).toBeGreaterThan(.25);
+ expect(Number(await progress.getAttribute('data-runway-remaining'))).toBeLessThan(startDistance*.8);
  await expect.poll(async()=>Number(await progress.getAttribute('data-runway-progress')),{timeout:20000}).toBeGreaterThan(.95);
  await expect(view).toContainText('Fashion pose',{timeout:15000});
+ expect(Number(await progress.getAttribute('data-runway-remaining'))).toBeLessThan(.01);
  await view.screenshot({path:'test-results/luna-fashion-pose.png'});
  await expect(view).toContainText('Ready',{timeout:30000});
  await view.screenshot({path:'test-results/luna-final-stance.png'});
@@ -1475,4 +1480,25 @@ test('synthetic browser: login clearly identifies DEV and demo entry',async({pag
  await expect(page.getByTestId('login-environment')).toHaveText('QA / DEV · NOT PROD');
  await expect(page.getByText('DEMO LOGIN',{exact:true})).toBeVisible();
  await expect(page.getByText('Sign in to the DEV demo account.',{exact:false})).toBeVisible();
+});
+
+
+test('synthetic browser: mobile trial banner dismisses without blocking or changing access',async({page})=>{
+ await page.setViewportSize({width:390,height:844});
+ const expires=new Date(Date.now()+36*3600000).toISOString();
+ const {mutations,errors,aiRequests}=await setup(page,{saasContext:[{allowed:true,mode:'LIVE',plan_code:'PRO',subscription_status:'TRIALING',trial_ends_at:expires,expires_at:expires}]});
+ const banner=page.getByTestId('trial-banner');
+ await expect(banner).toBeVisible();await expect(banner).toContainText('2 days left');
+ await expect(page.getByRole('dialog',{name:/subscription expires|subscription due/i})).toHaveCount(0);
+ await page.getByRole('button',{name:'Dismiss trial banner'}).click();await expect(banner).toHaveCount(0);
+ await page.reload();await expect(page.getByLabel('Luna command',{exact:true})).toBeVisible();await expect(banner).toHaveCount(0);
+ for(const width of [320,390,430]){
+  await page.setViewportSize({width,height:844});
+  const command=page.getByLabel('Luna command',{exact:true}),mode=page.getByRole('button',{name:'Normal app',exact:true});
+  await expect(command).toBeVisible();await expect(mode).toBeVisible();
+  for(const el of [command,mode,page.getByRole('button',{name:'Luna settings',exact:true})]){const bb=await el.boundingBox();expect(bb.x).toBeGreaterThanOrEqual(-1);expect(bb.x+bb.width).toBeLessThanOrEqual(width+1);}
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width+1);
+ }
+ await page.screenshot({path:'test-results/luna-mobile-home.png',fullPage:true});
+ expect(mutations).toEqual([]);expect(aiRequests).toEqual([]);expect(errors).toEqual([]);
 });

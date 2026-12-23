@@ -1673,3 +1673,6 @@ The current V5 DEV host shows QA / DEV · NOT PROD on login and the application 
 
 ### DEV: Luna Black Cat
 The built-in idle-home character uses an original black feline-inspired outfit with boots, gloves, dark eyewear and rig-attached pointed ears. Two walk cycles, a waist pose, turn and final held stance replace the cocktail-dress sequence. Reduced-motion, voice and billing guards remain. Local GLB overrides retain their own appearance. DEV and full demo accounts use the same build.
+
+### DEV mobile and trial usability
+The trial notice is a small dismissible strip, including for full DEV trial accounts. Dismissal is stored for the account and trial expiry; it does not extend access. On phones the header wraps, Luna conversations start collapsed, the input has full-width typing and larger controls, module tabs scroll, Current Stock uses cards, and billing has a View bill shortcut. Luna's in-place walk uses recorded stride distance and frame-timed movement toward the camera, finishing in a waist pose. Physical-phone and visual approval remain required.

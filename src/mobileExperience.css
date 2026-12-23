@@ -69,3 +69,5 @@
  .saksh-operation-area{padding:8px!important;max-width:100%}
 }
 @media print{.wsp-trial-banner,.wsp-mobile-bill-jump{display:none!important}.wsp-stock-cards{display:none!important}.wsp-stock-desktop-table{display:block!important}}
+
+@media(max-width:780px){.wsp-access-meta:has(> .wsp-access-check:only-child){display:none!important}.wsp-stock-card-head .wsp-stock-count{font-size:12px}.saksh-workspace .saksh-sheet-scroll{overflow-x:auto!important}.saksh-workspace .saksh-sheet-scroll table{max-width:none!important}}

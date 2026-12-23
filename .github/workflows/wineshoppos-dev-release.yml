@@ -56,6 +56,7 @@ jobs:
           cp tools/saksh-runway/CREDITS.txt public/saksh-assets/CREDITS.txt
           node --test tests/environment-label.test.mjs
           node --check src/lib/lunaBlackCat.mjs
+          node --test tests/luna-runway.test.mjs
           node --check tests/e2e/saksh-dev.spec.mjs
           npm run build
           test -f dist/index.html
@@ -141,3 +142,5 @@ jobs:
 # DEV release: keep the environment label in document flow and verify the mode switch at desktop and mobile widths.
 
 # DEV release: verify multilingual remembered product names across equivalent pack spellings.
+
+# DEV release: compact dismissible trial banner, responsive mobile UI, stride-matched Luna approach.
