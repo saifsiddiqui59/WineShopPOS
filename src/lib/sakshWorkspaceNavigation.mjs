@@ -16,7 +16,7 @@ const localNavigationGroups={
 };
 const localNavigation=new Map(Object.entries(localNavigationGroups).flatMap(([view,phrases])=>phrases.map(p=>[p.normalize("NFKC"),view])));
 export function workspaceNavigation(raw){
- const s=String(raw||"").normalize("NFKC").trim().toLowerCase().replace(/^(?:hey|हे|हेय)\s+(?:saksh|saaksh|साक्ष|सक्ष|साक्श)[,! ]+/iu,"").replace(/[.!?।]+$/u,"").replace(/\s+/g," ").trim();
+ const s=String(raw||"").normalize("NFKC").trim().toLowerCase().replace(/^(?:hey|हे|हेय)\s+(?:luna|loona|लूना|लुना|saksh|saaksh|साक्ष|सक्ष|साक्श)[\s,।.!?]+/iu,"").replace(/[.!?।]+$/u,"").replace(/\s+/g," ").trim();
  const local=s.replace(/^(?:कृपया|please)\s+/iu,"");
  if(localNavigation.has(local))return localNavigation.get(local);
  const m=s.match(/^(?:please )?(?:resume|switch to|back to|return to|go back to|continue with)\s+(?:the |my )?(.+)$/u)||s.match(/^open (?:the |my )?((?:purchase|product|billing|bill|expense|stock count|payroll|purchase order|order) (?:draft|sheet|form))$/u);

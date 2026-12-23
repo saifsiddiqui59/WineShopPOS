@@ -98,3 +98,12 @@ test('localized risk navigation honors explicit limits without interpreting stoc
   assert.equal(riskCountRequest(command),null,command);assert.equal(canAutoSubmitVoice(command),false,command);
  }
 });
+
+test('Luna and legacy wake prefixes preserve bounded local risk navigation',()=>{
+ for(const [command,limit] of [['Hey Luna, show top 20 risky products',20],['Hey Loona, show risk count',10],['हे लूना टॉप ५ जोखिम वाले प्रोडक्ट दिखाओ',5],['हे लुना पाच जोखमीचे प्रोडक्ट दाखवा',5],['Hey Saksh, show risk count',10]]){
+  assert.deepEqual(riskCountRequest(command),{limit},command);assert.equal(canAutoSubmitVoice(command),true,command);
+ }
+ for(const command of ['Hey Lunatic, show risk count','Hey Luna, show top 51 risky products','Hey Luna, show risk count and approve','हे लूना पाच जोखमीचे प्रोडक्ट दाखवा आणि मंजूर करा']){
+  assert.equal(riskCountRequest(command),null,command);assert.equal(canAutoSubmitVoice(command),false,command);
+ }
+});

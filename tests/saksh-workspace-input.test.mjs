@@ -196,3 +196,14 @@ test('localized expense fields preserve exact descriptions and reject ambiguous 
  }
  assert.equal(isExpenseFieldText('खर्च मंजूर करा'),false);assert.equal(isExpenseFieldText('रक्कम'),true);
 });
+
+test('Luna wake prefixes support typed and multilingual workspace navigation',()=>{
+ for(const [command,view] of [
+ ['Hey Luna, resume purchase draft','purchaseSheet'],
+ ['Hey Loona, switch to payroll','payrollSheet'],
+ ['हे लूना, खर्चाचा फॉर्म उघडा','expenses'],
+ ['हे लुना बिलिंगवर परत जा','billing'],
+ ['Hey Saksh, resume purchase draft','purchaseSheet']
+ ])assert.equal(workspaceNavigation(command),view,command);
+ for(const command of ['Hey Lunatic, resume purchase draft','Hey Luna, approve purchase order','हे लूना खर्च मंजूर करा','Hey Luna, return to billing and checkout'])assert.equal(workspaceNavigation(command),null,command);
+});
