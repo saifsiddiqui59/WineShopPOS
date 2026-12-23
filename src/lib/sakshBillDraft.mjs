@@ -6,6 +6,13 @@ const catalogueTokens=value=>String(value||"").normalize("NFKC").toLowerCase()
  .replace(/\b(?:cartsberg)\b/gu,"carlsberg")
  .replace(/[^\p{L}\p{M}\p{N}]+/gu," ").trim().split(/\s+/u).filter(Boolean);
 const normalizedCatalogue=value=>catalogueTokens(value).join(" ");
+const unitWords={"कैन":"can","कॅन":"can","केन":"can","कॅन्स":"can","कैन्स":"can","बोतल":"bottle","बोतलें":"bottle","बॉटल":"bottle","बाटली":"bottle","बाटल्या":"bottle","बॉटल्स":"bottle","पीस":"piece","नग":"piece","पैक":"pack","पॅक":"pack","पैकेट":"pack","पॅकेट":"pack"};
+export const normalizeBillUnitToken=x=>Object.hasOwn(unitWords,x)?unitWords[x]:x;
+
+// Existing stored names remain unchanged. Compare their unit spellings using the
+// same vocabulary as the live parser, including Devanagari numerals.
+const aliasMatchKey=value=>catalogueTokens(String(value||"").replace(/[०-९]/gu,d=>String(d.charCodeAt(0)-0x0966))).map(normalizeBillUnitToken).join(" ");
+
 // Rebuild only when ShopContext supplies a new immutable catalogue snapshot.
 const catalogueIndexes=new WeakMap();
 export function prepareBillCatalogue(products){
@@ -32,8 +39,16 @@ export function matchBillProducts(query,products,aliases=[]){
  const index=prepareBillCatalogue(products);
  const identifiers=index.identifiers.get(raw);if(identifiers?.length)return identifiers.slice();
  const exact=index.exact.get(q);if(exact?.length)return exact.slice();
- const nickname=aliases.find(a=>a.name===q);
- if(nickname){const product=index.byId.get(nickname.productId);return product?[product]:[];}
+ const aliasKey=aliasMatchKey(query);
+ // A canonical catalogue name still takes precedence over a remembered name.
+ const canonicalExact=index.exact.get(aliasKey);
+ if(canonicalExact?.length)return canonicalExact.slice();
+ const nicknames=aliases.filter(a=>aliasMatchKey(a.name)===aliasKey);
+ if(nicknames.length){
+   const ids=new Set(nicknames.map(a=>a.productId));
+   if(ids.size!==1)return []; // conflicting legacy spellings must be resolved explicitly
+   const product=index.byId.get(nicknames[0].productId);return product?[product]:[];
+ }
  const words=catalogueTokens(query);
  if(!words.length||(words.length===1&&/^(?:can|bottle|beer|wine|pack|piece|ml|\d+)$/u.test(words[0])))return [];
  const buckets=words.map(word=>index.tokens.get(word)||[]).sort((a,b)=>a.length-b.length);
@@ -114,14 +129,19 @@ export function readBillingAliases(storage,key){
  try{const data=JSON.parse(storage.getItem(key)||"[]");return Array.isArray(data)?data.filter(a=>a&&typeof a.name==="string"&&a.name.length<=80&&a.name===normalizedCatalogue(a.name)&&typeof a.productId==="string"&&a.productId.length<=100).slice(0,200):[];}catch{return [];}
 }
 export function setBillingAlias(aliases,raw,product,products){
- const name=normalizedCatalogue(raw);
- if(!name||name.length>80||!/\p{L}/u.test(name)||/^(?:can|bottle|beer|wine|pack|piece|ml|more|it|them|cash|upi|card|cancel|bill|billing|stop|checkout|payment)$/u.test(name))return null;
+ const name=normalizedCatalogue(raw),aliasKey=aliasMatchKey(raw);
+ if(!name||name.length>80||!/\p{L}/u.test(name)||/^(?:can|bottle|beer|wine|pack|piece|ml|more|it|them|cash|upi|card|cancel|bill|billing|stop|checkout|payment)$/u.test(aliasKey))return null;
  if(!product?.active||!product.id||!products.some(p=>p.id===product.id&&p.active))return null;
  // Never override a genuine catalogue name or identifier, even on later catalogue changes.
- if(products.some(p=>p.active&&(normalizedCatalogue(p.name)===name||[p.barcode,p.sku].some(x=>x&&normalizedCatalogue(x)===name))))return null;
- const next=aliases.filter(a=>a.name!==name);
- if(next.length>=200)return null;
- return [...next,{name,productId:product.id}];
+ if(products.some(p=>p.active&&(aliasMatchKey(p.name)===aliasKey||[p.barcode,p.sku].some(x=>x&&aliasMatchKey(x)===aliasKey))))return null;
+ const equivalent=aliases.filter(a=>aliasMatchKey(a.name)===aliasKey);
+ if(equivalent.length){
+   if(equivalent.some(a=>a.productId!==product.id))return null;
+   const existing=equivalent[0];
+   return [...aliases.filter(a=>a!==existing),existing];
+ }
+ if(aliases.length>=200)return null;
+ return [...aliases,{name,productId:product.id}];
 }
 export function catalogueBillKey(product,products){
  if(!product?.active)return null;

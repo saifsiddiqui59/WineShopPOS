@@ -347,3 +347,25 @@ test('live billing preserves exact SKU identifiers before spoken normalization',
  assert.equal(matchingLiveProducts(a.sku,duplicates).length,2);
  assert.equal(resolveLiveBill(selected,duplicates,selected.revision).ok,false);
 });
+
+test('remembered Hindi and Marathi pack names resolve consistently without conflicting aliases',()=>{
+ const classic={id:'classic',active:true,name:'Tuborg Classic CAN',barcode:'123',sizeMl:500};
+ const strong={id:'strong',active:true,name:'Tuborg Strong CAN',barcode:'456',sizeMl:500};
+ const products=[classic,strong];
+ const raw='टुबॉर्ग क्लासिक कॅन';
+ const aliases=setBillingAlias([],raw,classic,products);
+ assert.equal(aliases.length,1);
+ assert.deepEqual(matchingLiveProducts(raw,products,aliases),[classic]);
+ assert.deepEqual(matchingLiveProducts('टुबॉर्ग क्लासिक कैन',products,aliases),[classic]);
+ assert.deepEqual(matchingLiveProducts('टुबॉर्ग क्लासिक can',products,aliases),[classic]);
+ const state=reviseLiveBill(emptyLiveBill(),'बिल बनाओ दोन '+raw,products,aliases);
+ assert.equal(resolveLiveBill(state,products,state.revision,aliases).ok,true);
+ assert.deepEqual(setBillingAlias(aliases,'टुबॉर्ग क्लासिक कैन',classic,products),aliases);
+ assert.equal(setBillingAlias(aliases,'टुबॉर्ग क्लासिक कैन',strong,products),null);
+ assert.equal(setBillingAlias([],'कॅन',classic,products),null);
+ assert.equal(setBillingAlias([],'Tuborg Classic कॅन',strong,products),null);
+ const conflicting=[...aliases,{name:'टुबॉर्ग क्लासिक can',productId:strong.id}];
+ assert.deepEqual(matchingLiveProducts(raw,products,conflicting),[]);
+ assert.deepEqual(matchingLiveProducts(raw,[{...classic,active:false},strong],aliases),[]);
+ assert.deepEqual(matchBillProducts('Tuborg Classic कॅन',products,[{name:'tuborg classic कॅन',productId:strong.id}]),[classic]);
+});
