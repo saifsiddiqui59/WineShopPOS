@@ -86,3 +86,7 @@ version must read it before implementation planning.
 ## QA business-E2E instruction
 
 Before creating or resuming a business-mutating V5 QA certification runner, read `docs/versions/v5/testing/harness/SINGLE_E2E_QA_RUNNER_RULES_20260915.md`. Fresh combined QA E2E requires a verified clean transactional baseline. Never adopt an unrelated active shift; only a proven-empty stale QA shift may be closed through UI before a new E2E-owned shift is opened. Never replay a successful invoice, sale, return or shift merely to make a harness pass.
+
+## DEV agent toolchain
+
+For development tooling, read `docs/shared/governance/DEV_AGENT_TOOLCHAIN.md` after the mandatory current-version documents. Use available Graphify evidence to locate existing implementations before creating features; apply the minimal-change, test-first and debugging guidance described there. Tools are optional and runner-scoped until explicitly configured. Do not send private source or business data to external search, change billing provider routing, trigger paid inference, or deploy new services merely to exercise a tool. No scheduled toolchain runs.
