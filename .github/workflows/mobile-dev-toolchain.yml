@@ -1,0 +1,265 @@
+name: Mobile DEV toolchain
+on:
+  pull_request:
+    branches: [dev]
+    types: [opened, synchronize, reopened, ready_for_review]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: mobile-dev-toolchain-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+jobs:
+  code_graph_and_skills:
+    if: github.repository == 'saifsiddiqui59/WineShopPOS' && ((github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'mobile-dev/')) || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/dev'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install Codex CLI (no inference)
+        run: |
+          npm install --global --ignore-scripts @openai/codex@0.180.0
+          codex --version
+      - name: Install Ponytail
+        if: success() || failure()
+        run: |
+          codex plugin marketplace add https://github.com/DietrichGebert/ponytail.git
+          codex plugin add ponytail@ponytail
+      - name: Install Agent Skills
+        if: success() || failure()
+        run: |
+          codex plugin marketplace add https://github.com/addyosmani/agent-skills.git
+          codex plugin add agent-skills@agent-skills
+      - name: Install Graphify and map tracked source without LLM
+        if: success() || failure()
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m pip install --disable-pip-version-check graphifyy==0.9.132
+          graphify --version
+          graphify install --platform codex
+          # Index source only; exclude docs, data backups and local credentials.
+          mkdir -p "$RUNNER_TEMP/pos-source"
+          git archive HEAD src azure-functions supabase | tar -x -C "$RUNNER_TEMP/pos-source"
+          cd "$RUNNER_TEMP/pos-source"
+          graphify extract . --code-only
+          graphify cluster-only . --no-label
+          test -s graphify-out/GRAPH_REPORT.md
+          test -s graphify-out/graph.json
+      - name: Record graph validation without publishing source graph
+        if: success() || failure()
+        run: |
+          test -s "$RUNNER_TEMP/pos-source/graphify-out/GRAPH_REPORT.md"
+          test -s "$RUNNER_TEMP/pos-source/graphify-out/graph.json"
+          echo 'Code graph generated on runner; raw graph is not uploaded.' >> "$GITHUB_STEP_SUMMARY"
+      - name: Install OmniRoute and verify CLI without starting a server
+        if: success() || failure()
+        working-directory: ${{ runner.temp }}
+        run: |
+          npm install --global --ignore-scripts --include=optional omniroute@3.8.55
+          npm list --global --depth=0 omniroute
+          timeout 30s omniroute --help
+      - name: Scope
+        if: always()
+        run: |
+          echo 'Runner-only installation. No inference, provider keys, deployment, or database writes.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Ponytail and Agent Skills require a coding-agent session to exercise their prompts. OmniRoute requires separately configured providers to route live requests.' >> "$GITHUB_STEP_SUMMARY"
+  additional_skills:
+    if: github.repository == 'saifsiddiqui59/WineShopPOS' && ((github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'mobile-dev/')) || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/dev'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      CREWAI_DISABLE_TELEMETRY: 'true'
+      OTEL_SDK_DISABLED: 'true'
+      DO_NOT_TRACK: '1'
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install Superpowers skills from upstream GitHub
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          git init superpowers-upstream
+          git -C superpowers-upstream fetch --depth 1 https://github.com/obra/superpowers.git 522986dabe61efd8bee711a6ffe30df679cf6195
+          git -C superpowers-upstream checkout --detach FETCH_HEAD
+          test "$(git -C superpowers-upstream rev-parse HEAD)" = 522986dabe61efd8bee711a6ffe30df679cf6195
+          git -C superpowers-upstream rev-parse HEAD
+          mkdir -p "$HOME/.agents/skills"
+          ln -s "$PWD/superpowers-upstream/skills" "$HOME/.agents/skills/superpowers"
+          for skill in using-superpowers systematic-debugging test-driven-development writing-plans; do
+            test -s "$HOME/.agents/skills/superpowers/$skill/SKILL.md"
+          done
+          find -L "$HOME/.agents/skills/superpowers" -name SKILL.md -print
+      - name: Install AutoSearch from published Python package and check channels
+        if: success() || failure()
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m venv "$RUNNER_TEMP/autosearch-venv"
+          source "$RUNNER_TEMP/autosearch-venv/bin/activate"
+          python -m pip install --disable-pip-version-check autosearch==2026.4.26.2
+          python -m pip show autosearch
+          autosearch --help
+          timeout 90s autosearch doctor
+      - name: Install CrewAI and exercise deterministic flow
+        if: success() || failure()
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m venv "$RUNNER_TEMP/crewai-venv"
+          source "$RUNNER_TEMP/crewai-venv/bin/activate"
+          python -m pip install --disable-pip-version-check crewai==1.15.54
+          python -m pip show crewai
+          crewai --help
+          python - <<'PY'
+          from crewai import Agent, Task, Crew
+          from crewai.flow.flow import Flow, start, listen
+          class Smoke(Flow):
+              @start()
+              def collect(self):
+                  return 2
+              @listen(collect)
+              def verify(self, value):
+                  return value + 5
+          assert Smoke().kickoff() == 7
+          print("CrewAI deterministic orchestration PASS; no LLM invoked")
+          PY
+      - name: Scope
+        if: always()
+        run: |
+          echo 'Ephemeral runner only; no private source checkout, model keys, paid inference, DB mutations, or deployment.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Superpowers skills discovery, AutoSearch CLI diagnostics and CrewAI deterministic flow only. Live agents and MCP host integration not tested.' >> "$GITHUB_STEP_SUMMARY"
+  project_qualification:
+    if: github.repository == 'saifsiddiqui59/WineShopPOS' && ((github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'mobile-dev/')) || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/dev'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      CREWAI_DISABLE_TELEMETRY: 'true'
+      OTEL_SDK_DISABLED: 'true'
+      DO_NOT_TRACK: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install verified tool versions
+        run: |
+          python -m venv "$RUNNER_TEMP/qualification-venv"
+          "$RUNNER_TEMP/qualification-venv/bin/pip" install --disable-pip-version-check crewai==1.15.54
+          npm install --global --ignore-scripts --include=optional omniroute@3.8.55
+      - name: Exercise existing Luna router against a loopback OpenAI-compatible fixture
+        shell: bash
+        run: |
+          node --experimental-strip-types --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {createServer} from 'node:http';
+          globalThis.Deno={serve:()=>{},env:{get:()=>undefined}};
+          const {createProviderRouter,providerConfigs,validateDraftReply}=await import('./supabase/functions/saksh-dev/index.ts');
+          const calls=[];
+          const server=createServer(async(req,res)=>{
+            const chunks=[];for await(const chunk of req)chunks.push(chunk);
+            const body=JSON.parse(Buffer.concat(chunks));
+            calls.push({path:req.url,body,auth:req.headers.authorization});
+            res.writeHead(200,{'content-type':'application/json'});
+            res.end(JSON.stringify({choices:[{message:{role:'assistant',content:'{"kind":"draft","rows":[{"query":"Synthetic Product","quantity":2}]}'}}]}));
+          });
+          await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+          try{
+            const endpoint='http://127.0.0.1:'+server.address().port+'/v1/chat/completions';
+            const router=createProviderRouter([{name:'omniroute-fixture',model:'fixture/synthetic',key:'fake',url:endpoint}],async(url,init)=>{
+              assert.equal(url,endpoint);return fetch(url,{...init,redirect:'error'});
+            },()=>1000,new Map());
+            const reply=await router.complete({messages:[{role:'user',content:'Synthetic Product x2'}],json:true,maxTokens:256});
+            assert.deepEqual(validateDraftReply(reply.content),{kind:'draft',rows:[{query:'Synthetic Product',quantity:2}]});
+            assert.equal(calls.length,1);
+            assert.equal(calls[0].path,'/v1/chat/completions');
+            assert.equal(calls[0].body.model,'fixture/synthetic');
+            assert.equal(calls[0].body.max_completion_tokens,256);
+            assert.equal(calls[0].auth,'Bearer fake');
+            assert.equal(router.provider(),'omniroute-fixture');
+            assert.deepEqual(providerConfigs(()=>undefined),[]);
+            console.log('LUNA_OPENAI_COMPATIBLE_FIXTURE_PASS (mock gateway, no live provider)');
+          }finally{await new Promise(resolve=>server.close(resolve));}
+          JS
+      - name: Run project qualification through CrewAI Flow
+        shell: bash
+        run: |
+          "$RUNNER_TEMP/qualification-venv/bin/python" - <<'PY'
+          import subprocess
+          from crewai.flow.flow import Flow, start, listen
+          class LunaQualification(Flow):
+              @start()
+              def billing(self):
+                  subprocess.run(["node","--test","tests/saksh-bill-draft.test.mjs","tests/saksh-live-bill.test.mjs","tests/saksh-intent.test.mjs"],check=True)
+                  return "billing"
+              @listen(billing)
+              def voice(self, result):
+                  assert result == "billing"
+                  subprocess.run(["node","--test","tests/saksh-voice.test.mjs","tests/saksh-voice-stream.test.mjs","tests/saksh-usage.test.mjs"],check=True)
+                  return "voice"
+              @listen(voice)
+              def context(self, result):
+                  assert result == "voice"
+                  subprocess.run(["node","--test","tests/saksh-context.test.mjs","tests/saksh-history.test.mjs","tests/saksh-workspace.test.mjs"],check=True)
+                  return "qualified"
+          assert LunaQualification().kickoff() == "qualified"
+          print("CREWAI_LUNA_QUALIFICATION_PASS: no LLM or business writes")
+          PY
+      - name: Start isolated OmniRoute server without provider credentials
+        shell: bash
+        run: |
+          set -euo pipefail
+          export DATA_DIR="$RUNNER_TEMP/omniroute-qualification"
+          export PORT=20128 HOSTNAME=127.0.0.1
+          export INITIAL_PASSWORD="$(openssl rand -hex 24)"
+          export JWT_SECRET="$(openssl rand -hex 32)"
+          export API_KEY_SECRET="$(openssl rand -hex 32)"
+          export REQUIRE_API_KEY=true
+          for value in "$INITIAL_PASSWORD" "$JWT_SECRET" "$API_KEY_SECRET"; do echo "::add-mask::$value"; done
+          umask 077
+          mkdir -p "$DATA_DIR"
+          base=http://127.0.0.1:20128
+          tmp=$(mktemp -d "$RUNNER_TEMP/omni-auth.XXXXXX")
+          omniroute --no-open >"$tmp/start.log" 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true; rm -rf "$tmp"' EXIT
+          ready=false
+          for i in $(seq 1 60); do
+            status=$(curl -s --max-time 3 -o /dev/null -w '%{http_code}' "$base/v1/models" || true)
+            if [[ "$status" == 401 || "$status" == 403 || "$status" == 200 ]]; then ready=true; break; fi
+            if ! kill -0 "$pid" 2>/dev/null; then echo 'OmniRoute exited during boot'; exit 1; fi
+            sleep 2
+          done
+          [[ "$ready" == true ]] || { echo 'OmniRoute server not reachable'; exit 1; }
+          [[ "$status" == 401 || "$status" == 403 ]] || { echo 'Expected unauthenticated model access to be rejected'; exit 1; }
+          node -e 'process.stdout.write(JSON.stringify({password:process.env.INITIAL_PASSWORD}))' >"$tmp/login.json"
+          curl -fsS --max-time 15 -c "$tmp/cookies" -H "Origin: $base" -H 'Content-Type: application/json' --data-binary @"$tmp/login.json" "$base/api/auth/login" >"$tmp/login-response.json"
+          node -e 'const x=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8"));if(x.success!==true)process.exit(1)' "$tmp/login-response.json"
+          curl -fsS --max-time 15 -b "$tmp/cookies" -H "Origin: $base" "$base/v1/models" >"$tmp/models.json"
+          node -e 'const x=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8"));if(!Array.isArray(x.data))process.exit(1);console.log("Authenticated model catalog count:",x.data.length)' "$tmp/models.json"
+          curl -fsS --max-time 15 -b "$tmp/cookies" -H "Origin: $base" -H 'Content-Type: application/json' --data '{"name":"CI ephemeral smoke","noLog":true}' "$base/api/keys" >"$tmp/key.json"
+          key=$(node -e 'const x=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8"));if(typeof x.key!=="string"||!x.key)process.exit(1);process.stdout.write(x.key)' "$tmp/key.json")
+          echo "::add-mask::$key"
+          echo 'OMNIROUTE_AUTHENTICATED_CATALOG_AND_KEY_CREATION_PASS (no upstream provider or inference)'
+      - name: Record exact qualification scope
+        if: always()
+        run: |
+          echo 'CrewAI executes existing project tests; Luna router exercises a synthetic HTTP fixture; actual OmniRoute server is separately boot-tested without credentials. No actual gateway-to-provider request, live AI, deployments or DB operations.' >> "$GITHUB_STEP_SUMMARY"
