@@ -1,0 +1,82 @@
+name: DEV Agent Toolchain Smoke
+on:
+  push:
+    branches: [chore/dev-agent-toolchain-smoke-20261224]
+    paths: ['.github/workflows/dev-agent-toolchain-smoke.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dev-agent-toolchain-smoke-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  toolchain:
+    if: github.ref == 'refs/heads/chore/dev-agent-toolchain-smoke-20261224' || github.ref == 'refs/heads/dev'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install Codex CLI (no inference)
+        run: |
+          npm install --global --ignore-scripts @openai/codex
+          codex --version
+      - name: Install Ponytail
+        if: success() || failure()
+        run: |
+          codex plugin marketplace add https://github.com/DietrichGebert/ponytail.git
+          codex plugin add ponytail@ponytail
+      - name: Install Agent Skills
+        if: success() || failure()
+        run: |
+          codex plugin marketplace add https://github.com/addyosmani/agent-skills.git
+          codex plugin add agent-skills@agent-skills
+      - name: Install Graphify and map tracked source without LLM
+        if: success() || failure()
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m pip install --disable-pip-version-check graphifyy
+          graphify --version
+          graphify install --platform codex
+          # Index source only; exclude docs, data backups and local credentials.
+          mkdir -p "$RUNNER_TEMP/pos-source"
+          git archive HEAD src azure-functions supabase | tar -x -C "$RUNNER_TEMP/pos-source"
+          cd "$RUNNER_TEMP/pos-source"
+          graphify extract . --code-only
+          graphify cluster-only . --no-label
+          test -s graphify-out/GRAPH_REPORT.md
+          test -s graphify-out/graph.json
+          graphify god-nodes --top 5
+      - name: Retain private repository graph
+        if: success() || failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dev-code-graph-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/pos-source/graphify-out/GRAPH_REPORT.md
+            ${{ runner.temp }}/pos-source/graphify-out/graph.json
+          if-no-files-found: warn
+          retention-days: 3
+      - name: Install OmniRoute and verify CLI without starting a server
+        if: success() || failure()
+        working-directory: ${{ runner.temp }}
+        run: |
+          npm install --global --ignore-scripts --include=optional omniroute
+          npm list --global --depth=0 omniroute
+          timeout 30s omniroute --help
+      - name: Scope
+        if: always()
+        run: |
+          echo 'Runner-only installation. No inference, provider keys, deployment, or database writes.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Ponytail and Agent Skills require a coding-agent session to exercise their prompts. OmniRoute requires separately configured providers to route live requests.' >> "$GITHUB_STEP_SUMMARY"
