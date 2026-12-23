@@ -141,3 +141,5 @@ jobs:
 # DEV release: keep the environment label in document flow and verify the mode switch at desktop and mobile widths.
 
 # DEV release: verify multilingual remembered product names across equivalent pack spellings.
+
+# DEV: compact dismissible trial strip, responsive layouts and stride-scaled runway motion.

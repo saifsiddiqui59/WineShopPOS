@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useAuth } from "../context/AuthContext";
 import { useSaaS } from "../context/SaaSContext";
 import { getEnvironment } from "../config/environment";
+import TrialBanner from "../components/TrialBanner";
 
 export const DEMO_SESSION_KEY = "wineshoppos_demo_workspace_v1";
 
@@ -52,7 +53,7 @@ function countdown(iso, now) {
 }
 
 export default function DemoWorkspace() {
-  const { signOut } = useAuth();
+  const { signOut,user } = useAuth();
   const { trialEndsAt } = useSaaS();
   const environment = getEnvironment();
 
@@ -117,7 +118,8 @@ export default function DemoWorkspace() {
   );
 
   return (
-    <div style={{padding:24,maxWidth:1200,margin:"0 auto"}}>
+    <div className="wsp-demo-workspace" style={{padding:24,maxWidth:1200,margin:"0 auto"}}>
+      <TrialBanner accountKey={user?.id} expiresAt={trialEndsAt} now={now}/>
       <div style={{
         display:"flex",
         justifyContent:"space-between",
@@ -152,12 +154,7 @@ export default function DemoWorkspace() {
           <p>
             Browser-session-only business data · resets on logout/new browser session.
           </p>
-          <p>
-            <strong>Trial:</strong> {countdown(trialEndsAt, now)}
-          </p>
-          <p style={{fontSize:12,opacity:.72}}>
-            Server-side trial end: {trialEndsAt ? new Date(trialEndsAt).toLocaleString() : "not started"}
-          </p>
+
         </div>
 
         <div style={{display:"flex",gap:8}}>
