@@ -1047,6 +1047,7 @@ export default function POS({sakshCommand=null,onSakshResult=null,onSakshCounter
             aria-label="Scan barcode or search products"
           />
           <div className="pos-v5h-status-line" role="status">{message}</div>
+          <button type="button" className="secondary-button wsp-mobile-bill-jump" onClick={()=>cartPanelRef.current?.scrollIntoView({block:"start",behavior:"auto"})}>View bill · {cartUnits} item{cartUnits===1?"":"s"} · {money.format(finalDue)}</button>
         </div>
 
         {search.trim() ? (

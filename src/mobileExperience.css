@@ -1,0 +1,71 @@
+/* Compact trial banner, neutral and dismissible; access checks remain server-side. */
+.wsp-trial-banner{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:5px 12px;padding:0 8px 0 11px;min-height:32px;border:1px solid var(--ws-border,#aaa);border-radius:8px;background:var(--ws-surface-muted,#f2f3f5);color:var(--ws-text,#222);font-size:12px;line-height:1.3}
+.wsp-trial-banner button{flex:none;display:grid;place-items:center;border:0;background:transparent;color:inherit;font-size:22px;line-height:1;width:36px;height:36px;cursor:pointer}
+.wsp-access-meta:empty{display:none!important}
+.wsp-stock-cards,.wsp-mobile-bill-jump{display:none!important}
+@media(max-width:780px){
+ .main-area > .consolidated-topbar,.saksh-dev-design.saksh-mode .main-area > .consolidated-topbar{grid-template-columns:44px minmax(0,1fr)!important;grid-template-rows:auto auto!important;column-gap:6px!important;row-gap:4px!important;padding:4px 8px!important;height:auto!important;min-height:0!important}
+ .main-area > .consolidated-topbar > .topbar-page-context{grid-row:1!important;grid-column:1!important}
+ .main-area > .consolidated-topbar > .topbar-shop-hero,.saksh-dev-design.saksh-mode .main-area > .consolidated-topbar > .topbar-shop-hero{grid-row:1!important;grid-column:2!important;justify-self:stretch!important;width:100%!important;max-width:100%!important;min-width:0!important;aspect-ratio:auto!important;height:auto!important;max-height:64px!important;min-height:0!important}
+ .saksh-mode .main-area > .consolidated-topbar > .topbar-shop-hero{grid-column:1/-1!important}
+ .main-area > .consolidated-topbar > .topbar-actions{grid-row:2!important;grid-column:1/-1!important;justify-self:stretch!important;justify-content:flex-end!important;flex-wrap:wrap!important;gap:5px!important;width:100%!important;min-width:0!important}
+ .topbar-actions .wsp-mode-switch{margin-right:auto;min-height:44px!important;white-space:nowrap;padding:0 10px!important}
+ .topbar-actions .shop-alert-host{margin-right:0!important}
+ .topbar-actions .purchase-alert-bell,.topbar-actions .user-menu-trigger,.mobile-sidebar-toggle{min-width:44px!important;min-height:44px!important}
+ .topbar-actions .user-menu-trigger-text{display:none!important}
+ .topbar-actions .offline-status{font-size:10px!important;max-width:100%;overflow-wrap:anywhere}
+ .shop-context-pill,.shop-selector{max-width:100%;min-width:0}
+ .shop-context-pill span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+ .user-menu-popover,.purchase-alert-panel{max-width:calc(100vw - 20px)!important;right:0!important}
+ .wsp-access-meta{margin:3px 10px!important}
+ .wsp-access-check{display:none!important}
+ .wsp-trial-banner{margin:4px 8px;font-size:12px}
+ .wsp-trial-banner button{min-width:44px;height:44px}
+ .page-titlebar{padding:8px 10px 0!important}
+ .page-titlebar .breadcrumbs{white-space:normal!important;flex-wrap:wrap}
+ .module-tabs{display:flex!important;flex-wrap:nowrap!important;overflow-x:auto!important;max-width:100%;scrollbar-width:thin;overscroll-behavior-x:contain}
+ .module-tabs .module-tab,.module-tabs .module-tab-group{flex:none;white-space:nowrap}
+ .module-tabs .module-tab{min-height:44px}
+ .page-area .page-heading,.page-area .page-header-standard{flex-wrap:wrap!important;gap:8px!important}
+ .page-area .page-heading>*{min-width:0;max-width:100%}
+ .page-area input:not([type=checkbox]):not([type=radio]),.page-area textarea,.page-area select,.auth-card input{font-size:16px!important;min-width:0}
+ .page-area .settings-fields,.page-area .filter-bar{min-width:0}
+ .page-area .filter-bar label{flex-wrap:wrap;min-width:0}
+ .page-area .data-table-wrapper,.page-area .table-scroll,.page-area .saksh-sheet-scroll{max-width:100%;overscroll-behavior-x:contain}
+ .inventory-stock-layout .wsp-stock-desktop-table{display:none!important}
+ .inventory-stock-layout .wsp-stock-cards{display:grid!important;gap:8px}
+ .wsp-stock-card{padding:10px;border:1px solid var(--ws-border);border-radius:10px;min-width:0;display:grid;gap:8px}
+ .wsp-stock-card-head{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+ .wsp-stock-card-head strong{flex:1;min-width:0;overflow-wrap:anywhere}
+ .wsp-stock-count{font-weight:750;white-space:nowrap}
+ .wsp-stock-card-meta{display:flex;flex-wrap:wrap;gap:4px 10px;font-size:12px;color:var(--ws-muted);overflow-wrap:anywhere}
+ .wsp-stock-card .secondary-button{justify-self:start;min-height:44px}
+ .pos-v5h .pos-v5h-search-meta,.pos-v5h .pos-v5h-search-tools{flex-wrap:wrap;gap:4px 8px}
+ .pos-v5h .wsp-mobile-bill-jump{display:flex!important;align-items:center;justify-content:center;width:100%;min-height:44px;margin-top:8px}
+ .pos-v5h .pos-v5h-cart-controls{grid-template-columns:minmax(90px,1fr) minmax(90px,1fr)!important;gap:8px}
+ .pos-v5h .pos-v5h-line-total{grid-column:1/-1;justify-self:end}
+ .pos-v5h .pos-v5h-quantity,.pos-v5h .pos-v5h-price input{min-height:44px!important;height:auto!important}
+ .pos-v5h .pos-v5h-cart-panel{scroll-margin-top:12px}
+ .pos-v5h .pos-v5h-cart-panel > .pos-v5h-cart-list{min-height:0}
+ .pos-v5h .pos-v5h-payment-button{min-height:44px}
+ .wsp-demo-workspace{padding:10px!important}
+}
+@media(max-width:620px){
+ .saksh-workspace,.saksh-sidebar-collapsed{min-height:0!important}
+ .saksh-toolbar{min-height:48px;height:auto!important;flex-wrap:wrap;padding:4px 8px}
+ .saksh-toolbar-title{margin:0;font-size:13px}
+ .saksh-toolbar-right{gap:3px;min-width:0;flex-wrap:wrap;justify-content:flex-end}
+ .saksh-icon,.saksh-send{width:44px!important;height:44px!important;min-width:44px!important}
+ .saksh-main .saksh-popover{position:fixed;top:clamp(70px,16dvh,120px);right:10px;width:min(340px,calc(100vw - 20px));max-height:calc(100dvh - 155px);overflow:auto}
+ .saksh-chat-only .saksh-console,.saksh-chat-only .saksh-console.saksh-empty,#root:has(> .environment-preview-badge[data-environment-visible="true"]) .saksh-chat-only .saksh-console{height:auto!important;max-height:none!important;min-height:0!important;flex:1 1 auto;padding:8px 10px 16px!important;justify-content:flex-start!important;overflow:visible!important;gap:8px}
+ .saksh-chat-only .saksh-console:not(.saksh-empty) .saksh-log{flex:0 1 auto;max-height:43dvh;min-height:0}
+ .saksh-input{flex-wrap:wrap;gap:4px;padding:8px 10px!important;border-radius:16px;min-height:0}
+ .saksh-input input{flex:1 1 100%;min-height:40px;font-size:16px!important}
+ .saksh-composer-actions{margin-left:auto;gap:4px!important}
+ .saksh-suggestions{justify-content:flex-start}
+ .saksh-suggestions button{min-height:40px}
+ .saksh-concierge-home [data-testid="saksh-concierge"]>div{height:clamp(130px,29dvh,240px)!important}
+ .saksh-sheet-header{grid-template-columns:minmax(0,1fr)}
+ .saksh-operation-area{padding:8px!important;max-width:100%}
+}
+@media print{.wsp-trial-banner,.wsp-mobile-bill-jump{display:none!important}.wsp-stock-cards{display:none!important}.wsp-stock-desktop-table{display:block!important}}

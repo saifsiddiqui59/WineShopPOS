@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { useSaaS } from "../context/SaaSContext";
 import { getEnvironment } from "../config/environment";
+import TrialBanner,{activeTrial} from "./TrialBanner";
 
 const DAY_MS = 86_400_000;
 const HOUR_MS = 3_600_000;
@@ -391,7 +392,7 @@ function NoticeStrip({ notice, tag="SUBSCRIPTION" }) {
 }
 
 export default function SaaSBanner() {
-  const { profile } = useAuth();
+  const { profile,user } = useAuth();
   const saas = useSaaS();
   const environment = getEnvironment();
   const [now, setNow] = useState(Date.now());
@@ -401,10 +402,13 @@ export default function SaaSBanner() {
     return () => window.clearInterval(id);
   }, []);
 
+  const trial=activeTrial(saas);
   const billingNotice = useMemo(() => {
+    if (trial) return null;
     if (saas.isDemo) return buildDemoNotice(saas, now);
     return buildLiveBillingNotice({saas, role:profile?.role, now});
   }, [
+    trial,
     saas.isDemo,
     saas.trialEndsAt,
     saas.expiresAt,
@@ -438,14 +442,14 @@ export default function SaaSBanner() {
 
   return (
     <>
-      <div style={{
+      <div className="wsp-access-meta" style={{
         margin:"10px 16px 0",
         display:"flex",
         alignItems:"center",
         gap:9,
         flexWrap:"wrap",
       }}>
-        <span style={{
+        {!environment.qa && <span style={{
           display:"inline-flex",
           alignItems:"center",
           padding:"5px 9px",
@@ -457,7 +461,7 @@ export default function SaaSBanner() {
           color:"#e2e8f0",
         }}>
           {environment.label}
-        </span>
+        </span>}
 
         {saas.isDemo ? (
           <span style={{
@@ -481,12 +485,13 @@ export default function SaaSBanner() {
         ) : null}
 
         {saas.lastCheckedAt ? (
-          <span style={{fontSize:11,color:"#64748b",marginLeft:"auto"}}>
+          <span className="wsp-access-check" style={{fontSize:11,color:"var(--ws-muted)",marginLeft:"auto"}}>
             access checked {new Date(saas.lastCheckedAt).toLocaleTimeString()}
           </span>
         ) : null}
       </div>
 
+      {trial ? <TrialBanner accountKey={user?.id||profile?.id} expiresAt={saas.isDemo?saas.trialEndsAt:(saas.trialEndsAt||saas.expiresAt)} now={now}/> : null}
       {billingNotice ? <NoticeStrip notice={billingNotice} /> : null}
 
       {saas.updateMessage ? (

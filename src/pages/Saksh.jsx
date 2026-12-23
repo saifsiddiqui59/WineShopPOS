@@ -242,7 +242,7 @@ function SakshWorkspace({active,onCounterState}){
   const thread=threads.find(t=>t.id===activeId)||threads[0];
   const ExtraComponent=Object.hasOwn(EXTRA_COMPONENTS,thread.view)?EXTRA_COMPONENTS[thread.view]:null;
   const [command,setCommand]=useState(null);
-  const [sidebarOpen,setSidebarOpen]=useState(true);
+  const [sidebarOpen,setSidebarOpen]=useState(()=>!window.matchMedia("(max-width: 620px)").matches);
   const [conciergeFile,setConciergeFile]=useState(null);
   const [conciergeEnabled,setConciergeEnabled]=useState(()=>{try{return localStorage.getItem("saksh_concierge_auto_v1")!=="off";}catch{return true;}});
   function toggleConcierge(enabled){setConciergeEnabled(enabled);if(!enabled)setConciergeFile(null);try{localStorage.setItem("saksh_concierge_auto_v1",enabled?"on":"off");}catch{}}
@@ -1269,7 +1269,7 @@ function SakshWorkspace({active,onCounterState}){
       {active&&emptyHome&&inkEnabled&&<SakshInkBackground/>}
       <div className="saksh-toolbar no-print">
         {!sidebarOpen&&<button type="button" className="saksh-icon" title="Expand sidebar" aria-label="Expand sidebar" onClick={()=>setSidebarOpen(true)}><PanelLeftOpen size={18}/></button>}
-        <span className="saksh-toolbar-title">{home?"":WORKSPACES[thread.view]||"Workspace"}</span>
+        {!sidebarOpen&&home?<h1 className="saksh-toolbar-title">LUNA</h1>:<span className="saksh-toolbar-title">{home?"":WORKSPACES[thread.view]||"Workspace"}</span>}
         <div className="saksh-toolbar-right" ref={menuRef}>
           {counterHasWork&&thread.view!=="billing"&&<button className="saksh-resume" type="button" onClick={()=>openWorkspace("billing")}>Resume bill</button>}
           {!home&&<button className="saksh-icon" type="button" title="Return to chat" aria-label="Return to chat" onClick={()=>openWorkspace("home")}><X size={18}/></button>}

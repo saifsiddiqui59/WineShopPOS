@@ -17,7 +17,8 @@ import "./globalError.css";
 import "./v4MobileProdHotfix.css";
 import "./uiConsistency.css"; // button sizes + small layout fixes (sizes only)
 import "./screenFit.css"; // large-monitor fit; keep before wineshopTheme.css
-import "./wineshopTheme.css"; // keep LAST: re-points --ws-* colours (ivory/burgundy theme)
+import "./wineshopTheme.css"; // re-points --ws-* colours (ivory/burgundy theme)
+import "./mobileExperience.css"; // responsive geometry after legacy layout rules
 
 // V5_PREVIEW_SERVICE_WORKER_ISOLATION
 // Production root keeps its service worker. The additive /v3-preview/ build

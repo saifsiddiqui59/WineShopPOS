@@ -150,7 +150,7 @@ export default function Layout() {
           </button>}
         </div>
         <div className="topbar-shop-hero"><ShopSelector compact={sakshMode}/></div>
-        <div className="topbar-actions">{canSwitch&&<button type="button" className="secondary-button" onClick={switchWorkspace} disabled={sakshMode&&counterLocked} title={sakshMode&&counterLocked?"Finish or clear the active bill first":undefined}>{sakshMode?"Normal app":"Luna AI"}</button>}<ShopAlertCenter/><PurchaseAlertCenter/><OfflineStatus/><UserMenu/></div>
+        <div className="topbar-actions">{canSwitch&&<button type="button" className="secondary-button wsp-mode-switch" onClick={switchWorkspace} disabled={sakshMode&&counterLocked} title={sakshMode&&counterLocked?"Finish or clear the active bill first":undefined}>{sakshMode?"Normal app":"Luna AI"}</button>}<ShopAlertCenter/><PurchaseAlertCenter/><OfflineStatus/><UserMenu/></div>
       </header>
       <SaaSBanner/>
       {/* Page name sits below the shop banner, never inside it. */}
