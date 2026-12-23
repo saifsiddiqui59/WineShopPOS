@@ -1,0 +1,48 @@
+name: DEV provider configuration snapshot
+on:
+  push:
+    branches: [chore/dev-provider-status-20261224]
+    paths: ['.github/workflows/dev-provider-status.yml']
+permissions:
+  contents: read
+jobs:
+  status:
+    if: github.repository == 'saifsiddiqui59/WineShopPOS' && github.ref == 'refs/heads/chore/dev-provider-status-20261224'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Read DEV provider configuration without inference
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, os, re, urllib.request, urllib.error
+          from pathlib import Path
+          source=Path('.github/workflows/wineshoppos-dev-release.yml').read_text()
+          url=re.search(r'^\s*VITE_SUPABASE_URL:\s*(https://[^\s]+)',source,re.M).group(1)
+          assert url=='https://juhcypzoacauzmtzqnwd.supabase.co'
+          key=re.search(r'^\s*VITE_SUPABASE_ANON_KEY:\s*(sb_publishable_[A-Za-z0-9_-]+)',source,re.M).group(1)
+          req=urllib.request.Request(url+'/functions/v1/saksh-dev',headers={'apikey':key,'Accept':'application/json'},method='GET')
+          try:
+              with urllib.request.urlopen(req,timeout=20) as response:
+                  payload=json.load(response)
+          except urllib.error.HTTPError as e:
+              print(f'DEV status endpoint HTTP {e.code}; provider configuration not verified.')
+              raise SystemExit(1)
+          assert payload.get('ok') is True and payload.get('service')=='saksh-dev'
+          known={'groq','cloudflare','openrouter','freellmapi','omniroute','gemini'}
+          safe=[]
+          for p in payload.get('providers',[]):
+              if p.get('name') in known:
+                  safe.append({'name':p['name'],'synthetic_only':p.get('synthetic_only') is True})
+          if 'providers' not in payload:
+              raise SystemExit('Deployed function does not expose provider list')
+          result={'groq_configured':payload.get('configured') is True,'providers':safe,'paid_fallback_disabled':payload.get('paid_fallback') is False}
+          print(json.dumps(result))
+          with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as s:
+              s.write('DEV configuration flags only; no model requests or business reads/writes.\n\n')
+              s.write('~~~json\n'+json.dumps(result,indent=2)+'\n~~~\n')
+          PY
