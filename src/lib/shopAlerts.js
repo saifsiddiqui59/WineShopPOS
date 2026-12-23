@@ -50,3 +50,12 @@ export function pruneSeen(seenIds, alerts) {
   const live = new Set((Array.isArray(alerts) ? alerts : []).map((a) => a.id));
   return (Array.isArray(seenIds) ? seenIds : []).filter((id) => live.has(id));
 }
+
+// Full DEV demo uses a dedicated isolated shop. Suppress stock adjustment
+// notifications only in that shop, not in production or ordinary DEV shops.
+// Stock history and loss/exception records remain intact for review.
+export function filterDemoStockNotifications(exceptions,{isDev=false,shopId=""}={}){
+  const rows=Array.isArray(exceptions)?exceptions:[];
+  if(!isDev||shopId!=="7f418260-fa26-4f90-8462-1a4672fdcd7d")return rows;
+  return rows.filter(row=>String(row?.exception_type||"").toUpperCase()!=="STOCK_ADJUSTMENT");
+}
