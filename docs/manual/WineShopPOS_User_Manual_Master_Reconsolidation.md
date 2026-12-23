@@ -1688,3 +1688,6 @@ Four locally ranked suggestions reflect verified stock, current-day sales/purcha
 
 ### Luna home background (DEV)
 The default idle home now features original local brewery and cellar artwork with copper tanks, bottles, barrels and amber light. Luna settings → Home background switches between Brewery & wine cellar, Animated ink (classic), and Plain background. Previous explicit background disablement is honored. Background uses static SVG without external calls or animation load, hides when working or listening, and never intercepts controls. Current avatar remains unchanged pending separate quality review.
+
+### DEV brewery framing and character visibility
+Luna's idle scene fits the complete 16:10 brewery illustration, rather than cropping it to fill the screen. On phones the built-in character uses a small locally served MP4 of the existing entrance, with a final poster for reduced-motion or unsupported playback. Desktop keeps the existing live 3D renderer and falls back to the video if its load fails. A Show Luna button restores a previously disabled character; opt-out remains available. Local GLB overrides stay live 3D. No runtime rendering service or new AI calls. The alternative art-deco model remains under review.

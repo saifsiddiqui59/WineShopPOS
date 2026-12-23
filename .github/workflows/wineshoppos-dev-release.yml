@@ -60,6 +60,8 @@ jobs:
           npm run build
           test -f dist/index.html
           test -s dist/saksh-assets/concierge-cat-v2.glb
+          test -s dist/saksh-assets/luna-brewery-entrance-v1.mp4
+          test -s dist/saksh-assets/luna-brewery-entrance-v1.jpg
           if grep -rFl 'uiurgplnsgmawvxhjzzp' dist/assets --include='*.js'; then
             echo 'Unexpected PROD database reference in DEV bundle'; exit 1
           fi
@@ -161,3 +163,5 @@ jobs:
 # DEV release: draft undo, running totals, row removal, speech confidence review and cached catalogue suggestions.
 
 # DEV release: original brewery/cellar idle backdrop, theme selection and mobile regression.
+
+# DEV release: uncropped 16:10 brewery scene and offline-rendered mobile animation.

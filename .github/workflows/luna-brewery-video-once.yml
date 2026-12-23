@@ -1,0 +1,59 @@
+name: Luna mobile fallback media (one shot)
+on:
+  push:
+    branches: [fix/luna-full-brewery-mobile-animation-20261223]
+    paths: ['.github/workflows/luna-brewery-video-once.yml']
+permissions:
+  contents: write
+jobs:
+  render:
+    if: github.repository == 'saifsiddiqui59/WineShopPOS' && github.ref == 'refs/heads/fix/luna-full-brewery-mobile-animation-20261223'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      ARA3D_TELEMETRY: '0'
+      DO_NOT_TRACK: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: Generate existing licensed Black Cat model, only for offline render
+        run: |
+          set -euo pipefail
+          npx --yes ara3d@0.31.0 export --params tools/saksh-runway/black-cat.json --detail medium --formats glb --animations idle,model_walk,turn_360,wave --out "$RUNNER_TEMP/luna-model"
+          model=$(find "$RUNNER_TEMP/luna-model" -type f -name Luna_Black_Cat.glb -print -quit)
+          test -s "$model"
+          cp "$model" public/saksh-assets/concierge-cat-v2.glb
+      - name: Record full fitted scene and encode phone-compatible media
+        run: |
+          set -euo pipefail
+          npx playwright install chromium --with-deps
+          printf 'export default {server:{host:"127.0.0.1",port:4179,strictPort:true}};\n' > "$RUNNER_TEMP/luna-vite.mjs"
+          ./node_modules/.bin/vite --config "$RUNNER_TEMP/luna-vite.mjs" > "$RUNNER_TEMP/luna-vite.log" 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true; cat "$RUNNER_TEMP/luna-vite.log"' EXIT
+          for i in {1..30}; do curl -fsS http://127.0.0.1:4179/tools/saksh-runway/brewery-video.html >/dev/null && break; sleep 1; done
+          node tools/saksh-runway/record-brewery-video.mjs "$RUNNER_TEMP/luna-evidence"
+          ffmpeg -hide_banner -loglevel error -y -i "$RUNNER_TEMP/luna-evidence/entrance.webm" -an -vf 'fps=30,format=yuv420p' -c:v libx264 -crf 24 -preset fast -movflags +faststart "$RUNNER_TEMP/luna-evidence/luna-brewery-entrance-v1.mp4"
+          ffprobe -v error -show_entries stream=codec_name,width,height -of json "$RUNNER_TEMP/luna-evidence/luna-brewery-entrance-v1.mp4"
+          test "$(stat -c%s "$RUNNER_TEMP/luna-evidence/luna-brewery-entrance-v1.mp4")" -lt 5000000
+          cp "$RUNNER_TEMP/luna-evidence/luna-brewery-entrance-v1."{mp4,jpg} public/saksh-assets/
+      - name: Save only finished media to isolated feature branch
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REF" == refs/heads/fix/luna-full-brewery-mobile-animation-20261223 ]]
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add public/saksh-assets/luna-brewery-entrance-v1.mp4 public/saksh-assets/luna-brewery-entrance-v1.jpg
+          git commit -m "Add pre-rendered Luna mobile entrance and poster"
+          git push origin HEAD:refs/heads/fix/luna-full-brewery-mobile-animation-20261223
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: luna-brewery-mobile-fallback-evidence
+          path: ${{ runner.temp }}/luna-evidence
+          retention-days: 1
+          if-no-files-found: warn

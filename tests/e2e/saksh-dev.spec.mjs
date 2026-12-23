@@ -1629,9 +1629,25 @@ test('synthetic browser: brewery home backdrop, theme preference and active-work
  const {mutations,errors,aiRequests}=await setup(page);
  const bg=page.getByTestId('luna-brewery-background');await expect(bg).toBeVisible();
  expect(await bg.evaluate(el=>getComputedStyle(el).pointerEvents)).toBe('none');
+ expect(await bg.evaluate(el=>getComputedStyle(el).objectFit)).toBe('contain');
+ const aspect=await bg.evaluate(el=>{const r=el.getBoundingClientRect();return r.width/r.height});expect(aspect).toBeCloseTo(1.6,1);
  const art=await page.request.get(WEB+'/saksh-assets/luna-brewery.svg');expect(art.ok()).toBe(true);expect(await art.text()).toContain('Original stylized brewery and cellar');
  await page.screenshot({path:'test-results/luna-brewery-desktop.png'});
  await page.setViewportSize({width:390,height:844});await expect(bg).toBeVisible();await expect(page.getByLabel('Luna command',{exact:true})).toBeVisible();await page.screenshot({path:'test-results/luna-brewery-mobile.png'});
  await page.getByRole('button',{name:'Luna settings',exact:true}).click();await page.getByLabel('Home background',{exact:true}).selectOption('none');await expect(bg).toHaveCount(0);await page.reload();await expect(bg).toHaveCount(0);
  await page.getByRole('button',{name:'Luna settings',exact:true}).click();await page.getByLabel('Home background',{exact:true}).selectOption('brewery');await page.keyboard.press('Escape');await expect(bg).toBeVisible();await send(page,'open billing');await expect(bg).toHaveCount(0);expect(mutations).toEqual([]);expect(aiRequests).toEqual([]);expect(errors).toEqual([]);
+});
+
+
+test('synthetic browser: phone shows full brewery and animated Luna without WebGL',async({page})=>{
+ test.skip(process.env.E2E_CONCIERGE_PREVIEW!=='true','DEV only');
+ await page.setViewportSize({width:390,height:844});await page.emulateMedia({reducedMotion:'no-preference'});
+ const {mutations,errors,aiRequests}=await setup(page,{autoConcierge:true});
+ const stage=page.getByTestId('luna-home-stage'),bg=page.getByTestId('luna-brewery-background'),video=page.getByTestId('luna-video-fallback').locator('video');
+ await expect(stage).toBeVisible();await expect(bg).toBeVisible();await expect(video).toBeVisible({timeout:20000});
+ await expect.poll(()=>video.evaluate(v=>v.currentTime),{timeout:20000}).toBeGreaterThan(.1);
+ expect(await bg.evaluate(el=>getComputedStyle(el).objectFit)).toBe('contain');
+ expect(await stage.evaluate(el=>{const r=el.getBoundingClientRect();return r.width/r.height})).toBeCloseTo(1.6,1);
+ await expect(page.getByLabel('Luna command',{exact:true})).toBeVisible();await page.screenshot({path:'test-results/luna-brewery-phone-character.png'});
+ await send(page,'open billing');await expect(stage).toHaveCount(0);expect(mutations).toEqual([]);expect(aiRequests).toEqual([]);expect(errors).toEqual([]);
 });

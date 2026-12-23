@@ -14,7 +14,7 @@ function validate(buffer){
   if([...(j.buffers||[]),...(j.images||[])].some(x=>x.uri&&!x.uri.startsWith("data:")))throw Error("Use self-contained GLB");
   if(j.extensionsRequired?.includes("KHR_draco_mesh_compression"))throw Error("Use the exported uncompressed concierge GLB");
 }
-export default function SakshConciergePreview({file,autoLoad=false}){
+export default function SakshConciergePreview({file,autoLoad=false,onUnavailable=null}){
   const host=useRef(null);const [status,setStatus]=useState("Loading");
   useEffect(()=>{
     let dead=false,renderer,root,mixer,observer,raf=0,visible=!document.hidden,action,scene,camera,finished,idx=0,steps=[],last=0,transition=null,stage,shadow,modelHeight=1,walkElapsed=0,walkTotal=1;
@@ -23,8 +23,9 @@ export default function SakshConciergePreview({file,autoLoad=false}){
     let travel=1.9;
     const media=window.matchMedia("(prefers-reduced-motion: reduce)");
     const mount=host.current;if(!mount)return;
-    const abort=new AbortController();delete mount.dataset.avatar;delete mount.dataset.runwayProgress;setStatus("Loading");
+    const abort=new AbortController();let loadTimer=0;const fail=()=>{if(dead)return;cancel();setStatus("Preview unavailable");if(autoLoad&&!file)onUnavailable?.(true);};delete mount.dataset.avatar;delete mount.dataset.runwayProgress;setStatus("Loading");
     const cancel=()=>{if(raf)cancelAnimationFrame(raf);raf=0;};
+    if(autoLoad&&!file&&onUnavailable)loadTimer=window.setTimeout(()=>{abort.abort();fail();},15000);
     function placeWalk(p){if(!stage)return;const f=THREE.MathUtils.clamp(p,0,1);stage.position.set(0,0,-travel*(1-f));stage.rotation.y=0;mount.dataset.runwayProgress=f.toFixed(3);mount.dataset.runwayRemaining=(-stage.position.z).toFixed(3);}
     function draw(){if(renderer&&root&&visible)renderer.render(scene,camera);}
     function tick(now){raf=0;if(dead||!visible||media.matches||!action)return;const dt=last?Math.min(.12,(now-last)/1000):0;last=now;if(idx===0){walkElapsed+=dt;placeWalk(walkElapsed/walkTotal);}mixer.update(dt);if(transition){transition.left-=dt;if(transition.left<=0){transition.old.stop();transition=null;}}draw();if(action)raf=requestAnimationFrame(tick);}
@@ -49,7 +50,7 @@ export default function SakshConciergePreview({file,autoLoad=false}){
       const heldTracks=pose.tracks.map(t=>{const v=Array.from(t.createInterpolant().evaluate(1.5));return new t.constructor(t.name,[0,3],[...v,...v]);});
       const held=new THREE.AnimationClip("Final fashion stance",3,heldTracks);
       steps=[walk,held];
-      renderer=new THREE.WebGLRenderer({alpha:true,antialias:true});renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,window.matchMedia("(max-width:620px)").matches?1:1.25));renderer.setClearColor(0,0);renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.12;mount.appendChild(renderer.domElement);
+      renderer=new THREE.WebGLRenderer({alpha:true,antialias:true});renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,window.matchMedia("(max-width:620px)").matches?1:1.25));renderer.setClearColor(0,0);renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.12;mount.appendChild(renderer.domElement);renderer.domElement.addEventListener("webglcontextlost",e=>{e.preventDefault();fail();},{once:true});
       scene=new THREE.Scene();stage=new THREE.Group();stage.add(root);scene.add(stage);
       scene.add(new THREE.HemisphereLight(0xfff4e8,0x594451,2.0));const key=new THREE.DirectionalLight(0xffe9d7,2.8);key.position.set(3,5,4);scene.add(key);
       const fill=new THREE.DirectionalLight(0xf2e5ff,.85);fill.position.set(-4,2,3);scene.add(fill);
@@ -65,9 +66,9 @@ export default function SakshConciergePreview({file,autoLoad=false}){
       for(const sign of [-1,1]){const rail=new THREE.Mesh(new THREE.BoxGeometry(modelHeight*.009,.002,travel+modelHeight*.42),railMat);rail.position.set(center.x+sign*modelHeight*.37,box.min.y-.009,center.z-travel*.5);floor.add(rail);}
       scene.add(floor);
       const resize=()=>{if(dead)return;const w=Math.max(1,mount.clientWidth),h=Math.max(1,mount.clientHeight);renderer.setSize(w,h,false);camera.aspect=w/h;const distance=Math.max(.5,Math.max(size.y*1.15,size.x*1.8/Math.max(.25,w/h))*.5/Math.tan(THREE.MathUtils.degToRad(17.5)));camera.position.set(center.x,center.y+distance*.06,center.z+distance);camera.lookAt(center);camera.updateProjectionMatrix();draw();};observer=new ResizeObserver(resize);observer.observe(mount);
-      mixer=new THREE.AnimationMixer(root);finished=e=>{if(e.action===action){const expected=action;queueMicrotask(()=>{if(!dead&&action===expected)choose(idx+1);});}};mixer.addEventListener("finished",finished);resize();if(media.matches)motion();else choose(0);
-    }catch(e){if(!dead){cancel();setStatus("Preview unavailable");console.warn("SAKSH concierge preview:",e.message);}}})();
-    return()=>{dead=true;abort.abort();cancel();document.removeEventListener("visibilitychange",visibility);media.removeEventListener("change",motion);observer?.disconnect();if(finished)mixer?.removeEventListener("finished",finished);mixer?.stopAllAction();if(root)mixer?.uncacheRoot(root);dispose(scene||stage||root);renderer?.dispose();renderer?.domElement.remove();};
-  },[file,autoLoad]);
+      mixer=new THREE.AnimationMixer(root);finished=e=>{if(e.action===action){const expected=action;queueMicrotask(()=>{if(!dead&&action===expected)choose(idx+1);});}};mixer.addEventListener("finished",finished);resize();if(loadTimer)clearTimeout(loadTimer);if(media.matches)motion();else choose(0);
+    }catch(e){if(!dead){if(loadTimer)clearTimeout(loadTimer);fail();console.warn("SAKSH concierge preview:",e.message);}}})();
+    return()=>{dead=true;if(loadTimer)clearTimeout(loadTimer);abort.abort();cancel();document.removeEventListener("visibilitychange",visibility);media.removeEventListener("change",motion);observer?.disconnect();if(finished)mixer?.removeEventListener("finished",finished);mixer?.stopAllAction();if(root)mixer?.uncacheRoot(root);dispose(scene||stage||root);renderer?.dispose();renderer?.domElement.remove();};
+  },[file,autoLoad,onUnavailable]);
   return <div data-testid="saksh-concierge" className="no-print" style={{alignSelf:"center",width:"min(440px,100%)",flex:"0 0 auto",textAlign:"center",color:"var(--sk-text)",pointerEvents:"none"}}><div ref={host} data-preview-status={status} style={{height:status==="Preview unavailable"?0:"clamp(145px,42vh,380px)",width:"100%",background:"radial-gradient(ellipse at 50% 85%,#a27c5135,transparent 55%),radial-gradient(ellipse at 50% 38%,#76546742,transparent 70%)",overflow:"hidden"}}/><small>Luna · {autoLoad&&!file?"Black Cat":"Wine Concierge"} · {status}</small></div>;
 }

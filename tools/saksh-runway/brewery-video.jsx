@@ -1,0 +1,2 @@
+import React from "react";import{createRoot}from"react-dom/client";import Preview from "../../src/components/SakshConciergePreview.jsx";
+createRoot(document.getElementById("root")).render(<div id="scene"><img src="/saksh-assets/luna-brewery.svg" alt=""/><Preview autoLoad/></div>);

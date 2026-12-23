@@ -2,7 +2,7 @@ import { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
 import { conciergeVisible } from "../lib/sakshConcierge.mjs";
 import { suggestedPrompts } from "../lib/lunaSuggestions.mjs";
 const CONCIERGE_PREVIEW=import.meta.env.VITE_SAKSH_CONCIERGE_PREVIEW==="true";
-const ConciergePreview=lazy(()=>import("../components/SakshConciergePreview").catch(()=>({default:()=>null})));
+const ConciergePreview=lazy(()=>import("../components/LunaHomeCharacter"));
 import { ArrowUp, ChevronDown, CircleHelp, LayoutGrid, Mic, MicOff, PanelLeftClose, PanelLeftOpen, Plus, Search, Settings2, SquarePen, X } from "lucide-react";
 import {lazyPage} from "../lib/lazyPage";
 import {EXTRA_VIEWS,extraView,approvedIntentCommand} from "../../supabase/functions/saksh-dev/intent.mjs";
@@ -1297,7 +1297,6 @@ function SakshWorkspace({active,onCounterState,activity}){
       <div className="saksh-thread-list">{threads.map(t=><button key={t.id} type="button" className={"saksh-thread"+(t.id===thread.id?" selected":"")} aria-pressed={t.id===thread.id} onClick={()=>select(t.id)}><span>{t.title}</span>{t.pending&&<span className="saksh-working-dot" aria-label="Working"/>}</button>)}</div>
     </aside>
     <main className="saksh-main">
-      {backdrop==="brewery"&&<div className="luna-brewery-background" aria-hidden="true" data-testid="luna-brewery-background"/>}
       {backdrop==="ink"&&<SakshInkBackground/>}
       <div className="saksh-toolbar no-print">
         {!sidebarOpen&&<button type="button" className="saksh-icon" title="Expand sidebar" aria-label="Expand sidebar" onClick={()=>setSidebarOpen(true)}><PanelLeftOpen size={18}/></button>}
@@ -1346,7 +1345,11 @@ function SakshWorkspace({active,onCounterState,activity}){
         </div>
       </div>
       <section className={"saksh-console no-print"+(emptyHome?" saksh-empty":"")+(showConcierge?" saksh-concierge-home":"")} aria-label="Luna conversation">
-        {showConcierge&&<Suspense fallback={null}><ConciergePreview file={conciergeFile} autoLoad={!conciergeFile}/></Suspense>}
+        {(backdrop==="brewery"||showConcierge)&&<div className={"luna-home-stage"+(backdrop==="brewery"?" luna-brewery-stage":"")} data-testid="luna-home-stage">
+          {backdrop==="brewery"&&<img className="luna-brewery-background" aria-hidden="true" alt="" data-testid="luna-brewery-background" src="/saksh-assets/luna-brewery.svg" width="1440" height="900"/>}
+          {showConcierge&&<div className="luna-home-character"><Suspense fallback={null}><ConciergePreview file={conciergeFile} autoLoad={!conciergeFile} brewery={backdrop==="brewery"}/></Suspense></div>}
+          {!showConcierge&&backdrop==="brewery"&&CONCIERGE_PREVIEW&&!conciergeEnabled&&<button type="button" className="luna-show-character" onClick={()=>toggleConcierge(true)}>Show Luna</button>}
+        </div>}
         {emptyHome&&<h2 className="saksh-welcome">Welcome, {String(profile?.shop_name||access?.shop_name||"").trim()||"your shop"}</h2>}
         <div ref={logRef} className="saksh-log" role="log" aria-live="polite">
           {thread.turns.length?thread.turns.map(t=><article className={"saksh-turn "+(t.role==="You"?"saksh-user":"saksh-assistant")} key={t.id}>
