@@ -16,9 +16,6 @@ jobs:
     if: github.ref == 'refs/heads/chore/dev-agent-toolchain-smoke-20261224' || github.ref == 'refs/heads/dev'
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    defaults:
-      run:
-        working-directory: ${{ runner.temp }}
     env:
       CREWAI_DISABLE_TELEMETRY: 'true'
       OTEL_SDK_DISABLED: 'true'
@@ -34,6 +31,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          cd "$RUNNER_TEMP"
           git clone --depth 1 https://github.com/obra/superpowers.git superpowers-upstream
           git -C superpowers-upstream rev-parse HEAD
           mkdir -p "$HOME/.agents/skills"
