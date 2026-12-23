@@ -85,9 +85,16 @@ const localDescriptorSpellings=new Map(Object.entries({
  "कैन":"can","कॅन":"can","कैन्स":"can","कॅन्स":"can","बोतल":"bottle","बोतलें":"bottle","बॉटल":"bottle","बाटली":"bottle","बाटल्या":"bottle",
  "बीयर":"beer","बियर":"beer","बिअर":"beer","वाइन":"wine","वाईन":"wine","एमएल":"ml"
 }));
-function localScriptSuggestions(words,index){
- if(!words.some(w=>localBrandSpellings.has(w)))return null;
- const translated=words.map(w=>localBrandSpellings.get(w)||localDescriptorSpellings.get(w)||w);
+const localLatinBrands=new Set(localBrandSpellings.values());
+function localScriptSuggestions(words,index,localizedVolume=false){
+ // Speech engines frequently mix English brand names with Hindi/Marathi
+ // variant or volume words. Require a known brand anchor and actual local
+ // script conversion; generic descriptors alone cannot select candidates.
+ const translated=words.map(w=>localBrandSpellings.get(w)||localDescriptorSpellings.get(w)||normalizeBillUnitToken(w));
+ const hasLocalBrand=words.some(w=>localBrandSpellings.has(w));
+ const hasLatinBrand=words.some(w=>localLatinBrands.has(w)&&index.tokens.has(w));
+ const hasLocalConversion=localizedVolume||translated.some((w,i)=>w!==words[i]);
+ if(!hasLocalBrand&&!(hasLatinBrand&&hasLocalConversion))return null;
  const buckets=translated.map(w=>index.tokens.get(w)||[]).sort((a,b)=>a.length-b.length);
  return buckets[0].filter(p=>buckets.every(b=>b.includes(p))).slice(0,12);
 }
@@ -103,7 +110,7 @@ export function suggestBillProducts(query,products,aliases=[]){
    if(volume)return [volume[1].replace(/[०-९]/gu,d=>String(d.charCodeAt(0)-0x966)),"ml"];
    return [word.replace(/^[०-९]{1,5}$/u,d=>d.replace(/[०-९]/gu,c=>String(c.charCodeAt(0)-0x966)))];
  }).map(word=>/^(?:मिलीलीटर|मिलीलिटर|मिलीलीटर्)$/u.test(word)?"एमएल":word);
- const local=localScriptSuggestions(localWords,index);
+ const local=localScriptSuggestions(localWords,index,localWords.join(' ')!==words.join(' '));
  if(local!==null)return local;
  for(const word of words){
    const exact=index.tokens.get(word);
