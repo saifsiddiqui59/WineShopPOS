@@ -25,6 +25,7 @@ jobs:
           set -euo pipefail
           mkdir -p public/candidate "$RUNNER_TEMP/luna-evidence" "$RUNNER_TEMP/luna-motion"
           cp tools/luna-art-deco/SOURCES.md "$RUNNER_TEMP/luna-evidence/"
+          cp tools/luna-art-deco/brewery.svg public/candidate/brewery.svg
           curl -fsSL --max-time 30 --max-filesize 31457280 https://assets.stoicsoft.com/1designtool/3d/models/flapper/bfa6009224/model.glb -o public/candidate/flapper.glb
           node tools/luna-art-deco/download.mjs "$RUNNER_TEMP/luna-motion"
           python - <<'PY'
@@ -59,3 +60,5 @@ jobs:
           if-no-files-found: warn
 
 # Qualification revision 2: bind-axis alignment and authored root motion.
+
+# Qualification revision 3: fix Vector3 scalar multiplication, validate tracks and real movement, add brewery backdrop.

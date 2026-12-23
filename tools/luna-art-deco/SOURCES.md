@@ -4,3 +4,5 @@ Motion: TCW Runway Catwalk, TenacityClothworks, https://tenacityclothworks.itch.
 No purchase, production change, or cloud GPU. The candidate must be judged from actual frames and motion; the preview job does not automatically promote it.
 
 Revision 2: first visual preview rejected for arms spread too wide and possible prop fragments. Align source/target bind segments, test actual authored forward root motion (one loop) and capture named mesh/material diagnostics. This remains an isolated visual experiment, not an approved character.
+
+Revision 3: discovered the invalid travel calculation was Vector3.multiply(number), which produces NaN. Use multiplyScalar and validate all source keys, sampled values, root positions and final travel. Render over the original local brewery/cellar backdrop from DEV. No change to live avatar.
