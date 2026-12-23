@@ -351,7 +351,7 @@ export function liveBillSummary(state,products,aliases=[],getStock=()=>null){
 // treated as unavailable (common for local recognition), not a score.
 export function reviewLiveBillSpeech(state,alternatives,products,aliases=[],inBilling=false){
  const list=(alternatives||[]).slice(0,3).map(a=>({text:clean(a?.transcript),confidence:typeof a?.confidence==="number"&&a.confidence>0&&a.confidence<=1?a.confidence:null})).filter(a=>a.text&&a.text.length<=500);
- if(!list.length)return null;
+ if(!list.length||(list.length===1&&(list[0].confidence===null||list[0].confidence>=0.55)))return null;
  const hasDraft=Boolean(state.rows.length||state.status==="clarify"||state.undoHistory?.length);
  const candidate=a=>{
    const command=counterBillInstruction(a.text,state,products,aliases,inBilling);

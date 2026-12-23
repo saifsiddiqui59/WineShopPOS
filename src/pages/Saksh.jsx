@@ -343,6 +343,7 @@ function SakshWorkspace({active,onCounterState}){
       sessionState.until=renewLiveVoiceDeadline(sessionState,Date.now());
       if(!wake.command){setVoiceNotice("Listening. Say your command.");return true;}
       text=wake.command;
+      alternatives=alternatives.map(a=>{const w=extractWakePhrase(a.transcript);return {...a,transcript:w.detected?w.command:""};});
     }else text=raw;
     if(captureWorkspaceNavigation(id,text,{spoken}))return true;
     if(isBillingWakeCommand(text)){sessionState.targetView="billing";sessionState.awaitWake=false;sessionState.purchaseTarget=false;sessionState.productTarget=false;sessionState.until=renewLiveVoiceDeadline(sessionState,Date.now());setVoiceMode("liveBilling");patch(id,{view:"billing",voiceDraft:null,draft:""});setVoiceNotice("Billing ready. Say product names and quantities; no AI call needed.");return true;}
@@ -357,9 +358,10 @@ function SakshWorkspace({active,onCounterState}){
     const view=voiceWorkspaceView(sessionState,threadsRef.current.find(t=>t.id===id));
     const hasDraft=(view==="billing"||view==="home")&&(state.rows.length>0||state.status==="clarify"||Boolean(state.undoHistory?.length));
     if(view==="billing"&&!loadingData&&!dataError)text=counterBillInstruction(text,state,products,billingAliases,true);
-    if(spoken&&view==="billing"&&!loadingData&&!dataError&&alternatives.length){
-      const review=reviewLiveBillSpeech(state,alternatives,products,billingAliases,true);
-      if(review){sessionState.until=renewLiveVoiceDeadline(sessionState,Date.now());saveLiveBill(id,{...state,revision:state.revision+1,status:"clarify",notice:review.notice},{keepUndo:true,speechReview:review});setVoiceNotice(review.notice);return true;}
+    if(view==="billing"&&state.speechReview&&!isLiveBillUndo(text)){sessionState.until=renewLiveVoiceDeadline(sessionState,Date.now());setVoiceNotice("Choose the uncertain instruction or keep the previous draft before continuing.");return true;}
+    if(spoken&&(view==="billing"||(view==="home"&&isLiveBillInstruction(text,false)))&&!loadingData&&!dataError&&alternatives.length){
+      const review=reviewLiveBillSpeech(state,alternatives,products,billingAliases,view==="billing");
+      if(review){sessionState.until=renewLiveVoiceDeadline(sessionState,Date.now());retargetVoice(sessionState,"billing");saveLiveBill(id,{...state,revision:state.revision+1,status:"clarify",notice:review.notice},{keepUndo:true,speechReview:review});patch(id,{view:"billing"});setVoiceNotice(review.notice);return true;}
     }
     if(view==="billing"&&isLiveBillUndo(text)){sessionState.until=renewLiveVoiceDeadline(sessionState,Date.now());applyBillingUndo(id,state.revision);return true;}
     if(spoken&&editableWorkspaceView(view)){flagIncompleteWorkspace(sessionState,"Unclear field instruction. Repeat or verify this draft.");return true;}
