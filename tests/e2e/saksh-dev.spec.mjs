@@ -1528,7 +1528,7 @@ test('synthetic browser: mobile normal navigation, stock cards and bill shortcut
  expect(mutations).toEqual([]);expect(aiRequests).toEqual([]);expect(errors).toEqual([]);
 });
 
-test('synthetic browser: local relative bottle sizes and typo suggestions use actual catalogue volumes',async({page})=>{
+test('synthetic browser: fixed 500 ml bottle size cutoff and typo suggestions use actual catalogue volumes',async({page})=>{
  await page.addInitScript(()=>{
   class RecognitionFixture{
    constructor(){this.processLocally=false;this.results=[];window.__sizeRecognizer=this;}
@@ -1540,7 +1540,7 @@ test('synthetic browser: local relative bottle sizes and typo suggestions use ac
   Object.defineProperty(window,'SpeechRecognition',{configurable:true,value:RecognitionFixture});
  });
  const small={...product,product_name:'Budweiser Magnum Bottle',size_ml:330,sku:'MAGNUM-330',barcode:'8900000000330',selling_price:100,mrp:100};
- const large={...small,id:'10000000-0000-4000-8000-000000000079',size_ml:650,sku:'MAGNUM-650',barcode:'8900000000650',selling_price:180,mrp:180};
+ const large={...small,id:'10000000-0000-4000-8000-000000000079',size_ml:500,sku:'MAGNUM-500',barcode:'8900000000500',selling_price:180,mrp:180};
  const {mutations,errors,aiRequests}=await setup(page,{catalog:[large,small]});
  await send(page,'return to billing');
  await page.getByRole('button',{name:'Speak',exact:true}).click();
@@ -1550,12 +1550,12 @@ test('synthetic browser: local relative bottle sizes and typo suggestions use ac
  await expect(draft).toContainText('2 × Budweiser Magnum Bottle');
  await expect(draft).toContainText('1 × Budweiser Magnum Bottle');
  await expect(draft).toContainText('330 ml');
- await expect(draft).toContainText('650 ml');
+ await expect(draft).toContainText('500 ml');
  await expect(draft.getByRole('button',{name:'Add to cart',exact:true})).toBeEnabled();
  await page.evaluate(()=>window.__sizeRecognizer.emit('no three choti Magnum'));
  await expect(draft.getByLabel('Bill row 1 quantity',{exact:true})).toHaveValue('3');
- await page.evaluate(()=>window.__sizeRecognizer.emit('bill for two Magnum 650ml'));
- await expect(draft).toContainText('650 ml');
+ await page.evaluate(()=>window.__sizeRecognizer.emit('bill for two Magnum 500ml'));
+ await expect(draft).toContainText('500 ml');
  await expect(draft).not.toContainText('330 ml');
  await page.evaluate(()=>window.__sizeRecognizer.emit('bill for two small mganum'));
  const picker=draft.getByLabel('Choose catalogue product for row 1',{exact:true});
