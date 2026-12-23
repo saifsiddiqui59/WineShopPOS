@@ -39,3 +39,15 @@ test('bounded multilingual navigation and local sales requests',()=>{
  assert.equal(localNaturalCommand('स्टॉक हटाओ'),null);
  assert.equal(localNaturalCommand('delete dashboard'),null);
 });
+
+test('Luna greetings preserve local read-only reports and spelling corrections',()=>{
+ for(const [command,expected] of [
+ ['Hey Luna, show me the dashboprd','show dashboard'],
+ ['Hello Luna, show me my stock','show inventory'],
+ ['Hey Loona, how much did I sell today?', "today's sales"],
+ ['हे लूना आजची विक्री सांगा',"today's sales"],
+ ['हे लुना डॅशबोर्ड दाखवा','show dashboard'],
+ ['Hey Saksh, show me my inventory','show inventory']
+ ])assert.equal(localNaturalCommand(command),expected,command);
+ for(const command of ['Hey Lunatic, show dashboard','Hey Luna, delete inventory','Hey Luna, show inventory and approve','हे लूना स्टॉक हटाओ','Hey Luna, prepare bill: 2 x Product A'])assert.equal(localNaturalCommand(command),null,command);
+});

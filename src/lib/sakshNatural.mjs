@@ -15,7 +15,11 @@ function correctViewWord(word){
  if(scored.length&&scored[0][1]<=(word.length>=8?2:1)&&(!scored[1]||scored[1][1]>scored[0][1]))return scored[0][0];
  return word;
 }
-function cleanRequest(raw){return String(raw||"").trim().toLowerCase().replace(/[।.!?]+$/u,"").replace(/’/g,"'").replace(/\s+/g," ").replace(/^(?:hi|hello|hey)(?:[,! ]+)(?:saksh[,! ]+)?/u,"").trim();}
+function cleanRequest(raw){
+ return String(raw||"").normalize("NFKC").trim().toLowerCase().replace(/[।.!?]+$/u,"").replace(/’/g,"'").replace(/\s+/g," ")
+  .replace(/^(?:hi|hello|hey|हे|हेय)[\s,।.!?]+(?:luna|loona|लूना|लुना|saksh|saaksh|साक्ष|सक्ष|साक्श)(?=$|[\s,।.!?])[\s,।.!?]*/iu,"")
+  .replace(/^(?:hi|hello|hey)[,! ]+/u,"").trim();
+}
 export function correctedReadRequest(raw){
  const text=cleanRequest(raw);
  // No guessing outside a clearly read-only navigation request.
