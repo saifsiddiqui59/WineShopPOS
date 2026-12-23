@@ -1,4 +1,4 @@
-name: DEV Luna AI Feature Authorisation preview
+name: DEV Luna combined Windows setup
 on:
   push:
     branches: [feat/dev-luna-ai-authorisation-20261224]
@@ -13,8 +13,8 @@ concurrency:
 jobs:
   windows-preview:
     if: github.repository == 'saifsiddiqui59/WineShopPOS' && github.ref == 'refs/heads/feat/dev-luna-ai-authorisation-20261224'
-    runs-on: windows-latest
-    timeout-minutes: 10
+    runs-on: windows-2025
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
         with:
@@ -34,6 +34,33 @@ jobs:
           $test = Start-Process -FilePath $exe -ArgumentList '--self-test' -Wait -PassThru
           if ($test.ExitCode -ne 0) { throw "Preview self-test failed: $($test.ExitCode)" }
           Get-FileHash -Algorithm SHA256 $exe | Format-List
+      - name: Build and test combined Windows installer
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (!(Test-Path $iscc)) { throw 'Inno Setup compiler unavailable on runner' }
+          $out = Join-Path $env:RUNNER_TEMP 'luna-installer'
+          New-Item -ItemType Directory -Force $out | Out-Null
+          & $iscc "/DPreviewDir=$env:RUNNER_TEMP\luna-preview" "/DOutputDir=$out" 'desktop/luna-ai-authorisation/LunaSetup.iss'
+          if ($LASTEXITCODE -ne 0) { throw 'Installer compile failed' }
+          $setup = Join-Path $out 'Luna-Setup-DEV.exe'
+          $dest = Join-Path $env:RUNNER_TEMP 'luna-install-test'
+          $p = Start-Process $setup -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-',('/DIR="' + $dest + '"'),'/TASKS=""') -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "Setup failed: $($p.ExitCode)" }
+          if (!(Test-Path "$dest\Luna-AI-Feature-Authorisation.exe")) { throw 'Missing authorisation app' }
+          if (!(Select-String -Path "$dest\Luna-POS-DEV.url" -Pattern '^URL=https://wspv5qa3a5e8018\.z29\.web\.core\.windows\.net/
+        with:
+          name: Luna-Setup-DEV-win-x64
+          path: ${{ runner.temp }}/luna-installer/Luna-Setup-DEV.exe
+          if-no-files-found: error
+          retention-days: 7
+ -Quiet)) { throw 'Incorrect DEV shortcut' }
+          $uninstall = Get-ChildItem "$dest\unins*.exe" | Select-Object -First 1
+          if (!$uninstall) { throw 'Missing uninstaller' }
+          $u = Start-Process $uninstall.FullName -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART') -Wait -PassThru
+          if ($u.ExitCode -ne 0 -or (Test-Path "$dest\Luna-AI-Feature-Authorisation.exe")) { throw 'Uninstall failed' }
+          Get-FileHash -Algorithm SHA256 $setup | Format-List
       - uses: actions/upload-artifact@v4
         with:
           name: Luna-AI-Feature-Authorisation-DEV-preview-win-x64
