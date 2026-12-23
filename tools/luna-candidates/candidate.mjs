@@ -1,0 +1,24 @@
+import * as THREE from "three";
+import {GLTFLoader} from "three/addons/loaders/GLTFLoader.js";
+import {MeshoptDecoder} from "three/addons/libs/meshopt_decoder.module.js";
+const params=new URLSearchParams(location.search),name=params.get("model");
+if(!["party01","party02","business"].includes(name))throw Error("Unknown candidate");
+const mount=document.querySelector("#stage"),scene=new THREE.Scene(),loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+const model=await loader.loadAsync("/candidates/"+name+".glb");
+const root=model.scene,stage=new THREE.Group();stage.add(root);scene.add(stage);
+const walk=name==="business"?model.animations.find(a=>/walk/i.test(a.name)):(await loader.loadAsync("/candidates/walk.glb")).animations[0];
+const idle=name==="business"?null:(await loader.loadAsync("/candidates/idle.glb")).animations[0];
+if(!walk)throw Error("Missing walk clip");
+root.updateMatrixWorld(true);
+const box=new THREE.Box3().setFromObject(root),size=box.getSize(new THREE.Vector3()),center=box.getCenter(new THREE.Vector3());if(size.y<.01||!Number.isFinite(size.y))throw Error("Invalid bounds");
+root.position.sub(new THREE.Vector3(center.x,box.min.y,center.z));
+stage.scale.setScalar(1.75/size.y);const camera=new THREE.PerspectiveCamera(32,mount.clientWidth/mount.clientHeight,.01,100);
+camera.position.set(.12,1.05,4.05);camera.lookAt(0,.89,0);
+const renderer=new THREE.WebGLRenderer({alpha:true,antialias:true,preserveDrawingBuffer:true});renderer.setPixelRatio(1);renderer.setSize(mount.clientWidth,mount.clientHeight);renderer.setClearColor(0x151319,1);renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;mount.appendChild(renderer.domElement);
+scene.add(new THREE.HemisphereLight(0xfff2e3,0x665568,2));for(const [color,power,x,y,z] of [[0xffe6c8,3,3,5,4],[0xf1d8ff,1,-4,2,3],[0xe0b76d,2,-2,3,-3]]){const light=new THREE.DirectionalLight(color,power);light.position.set(x,y,z);scene.add(light);}
+const floor=new THREE.Mesh(new THREE.PlaneGeometry(9,9),new THREE.MeshStandardMaterial({color:0x27212c,roughness:.9}));floor.rotation.x=-Math.PI/2;floor.position.y=-.01;scene.add(floor);
+const mixer=new THREE.AnimationMixer(root),a=mixer.clipAction(walk),b=idle?mixer.clipAction(idle):null;
+let missing=[];for(const t of walk.tracks){const target=THREE.PropertyBinding.parseTrackName(t.name).nodeName;if(target&&!THREE.PropertyBinding.findNode(root,target))missing.push(target);}if(missing.length>walk.tracks.length*.1)throw Error("Incompatible walk rig: "+missing.slice(0,5).join(","));
+a.play();const total=walk.duration*3;let elapsed=0,previous=performance.now(),phase="Walk";stage.position.z=-2.1;document.querySelector("#label").textContent=name+" · "+walk.name;
+function frame(now){const dt=Math.min(.08,(now-previous)/1000);previous=now;elapsed+=dt;if(phase==="Walk"){stage.position.z=-2.1*(1-Math.min(1,elapsed/total));if(elapsed>=total){phase="Idle";if(b){b.reset().play();a.crossFadeTo(b,.4,false);}else a.paused=true;}}mixer.update(dt);renderer.render(scene,camera);document.body.dataset.phase=phase;document.body.dataset.progress=String(Math.min(1,elapsed/total));requestAnimationFrame(frame);}requestAnimationFrame(frame);
+document.body.dataset.ready="yes";window.previewInfo={name,walk:walk.name,idle:idle?.name||null,tracks:walk.tracks.length,missing:missing.length,height:size.y,seconds:total};

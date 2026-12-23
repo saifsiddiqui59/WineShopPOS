@@ -1,0 +1,50 @@
+name: Luna licensed ready-model preview (one shot)
+on:
+  push:
+    branches: [lab/luna-wine-concierge-ready-models-20261223]
+    paths: ['.github/workflows/luna-ready-model-preview.yml']
+permissions:
+  contents: read
+jobs:
+  preview:
+    if: github.repository == 'saifsiddiqui59/WineShopPOS' && github.ref == 'refs/heads/lab/luna-wine-concierge-ready-models-20261223'
+    runs-on: ubuntu-latest
+    timeout-minutes: 9
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: Fetch published model and matching motion files
+        run: |
+          set -euo pipefail
+          mkdir -p public/candidates "$RUNNER_TEMP/luna-preview"
+          get(){ curl --fail --location --silent --show-error --retry 1 --max-time 35 --max-filesize 31457280 "$1" -o "public/candidates/$2.glb"; }
+          get https://models.codelove.in/models/female-party-01.glb party01
+          get https://models.codelove.in/models/female-party-02.glb party02
+          get https://models.codelove.in/animations/f_walk_neutral_01.glb walk
+          get https://models.codelove.in/animations/f_idle_neutral_01.glb idle
+          get https://grab3d.com/dl/business-woman-rigged/business-woman-rigged.glb business
+          node tools/luna-candidates/inspect.mjs "$RUNNER_TEMP/luna-preview"
+          cp tools/luna-candidates/SOURCES.md "$RUNNER_TEMP/luna-preview/"
+      - name: Render isolated previews and record actual motion
+        run: |
+          set -euo pipefail
+          npx playwright install --with-deps chromium
+          printf 'export default {server:{host:"127.0.0.1",port:4179,strictPort:true}};\n' > "$RUNNER_TEMP/luna-vite.mjs"
+          ./node_modules/.bin/vite --config "$RUNNER_TEMP/luna-vite.mjs" > "$RUNNER_TEMP/luna-vite.log" 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true; cat "$RUNNER_TEMP/luna-vite.log"' EXIT
+          for i in {1..30}; do curl -fsS http://127.0.0.1:4179/tools/luna-candidates/index.html >/dev/null && break; sleep 1; done
+          node tools/luna-candidates/test.mjs "$RUNNER_TEMP/luna-preview"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: luna-ready-model-comparison
+          path: ${{ runner.temp }}/luna-preview
+          retention-days: 1
+          if-no-files-found: warn
