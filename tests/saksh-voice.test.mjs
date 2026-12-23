@@ -107,3 +107,48 @@ test('Luna and legacy wake prefixes preserve bounded local risk navigation',()=>
   assert.equal(riskCountRequest(command),null,command);assert.equal(canAutoSubmitVoice(command),false,command);
  }
 });
+
+import {catalogueSpeechHints,configureSpeechHints,reusableMicrophone,microphoneHealth,observeMicrophone,microphoneLevel,hasCounterWake,incompleteBillingFinal,joinBillingFinal,BILLING_FRAGMENT_MS} from '../src/lib/sakshVoice.mjs';
+test('catalogue contextual hints are local, active-only and bounded',()=>{
+ const products=[{id:'a',active:true,name:'Tuborg Classic CAN',brand:'Tuborg',barcode:'111',price:200},{id:'b',active:false,name:'Old product'}];
+ const hints=catalogueSpeechHints(products,[{name:'टुबॉर्ग',productId:'a'},{name:'old',productId:'b'}]);
+ assert.deepEqual(hints.map(h=>h.phrase),['टुबॉर्ग','Tuborg','Tuborg Classic CAN']);
+ assert.equal(catalogueSpeechHints(products,[],1).length,1);
+ class Phrase{constructor(phrase,boost){this.phrase=phrase;this.boost=boost;}}
+ const recognition={processLocally:true,phrases:[]};
+ assert.deepEqual(configureSpeechHints(recognition,Phrase,hints),{status:'ready',count:3});
+ assert.equal(recognition.phrases[0].phrase,'टुबॉर्ग');
+ assert.equal(configureSpeechHints({processLocally:false,phrases:[]},Phrase,hints).status,'unsupported');
+ assert.equal(configureSpeechHints({processLocally:true},Phrase,hints).status,'unsupported');
+ assert.equal(configureSpeechHints({processLocally:true,phrases:[]},class{constructor(){throw Error('unsupported')}},hints).status,'unavailable');
+});
+test('device-specific microphone capture and lifecycle report real capabilities',async()=>{
+ let stopped=0;const listeners=new Map();
+ const track={readyState:'live',label:'USB fixture',muted:false,enabled:true,stop:()=>stopped++,getSettings:()=>({noiseSuppression:true,autoGainControl:false}),addEventListener:(e,f)=>listeners.set(e,f),removeEventListener:e=>listeners.delete(e)};
+ const stream={getTracks:()=>[track],getAudioTracks:()=>[track]};
+ const capture=await prepareRecognitionAudio({getUserMedia:async c=>{assert.deepEqual(c.audio.deviceId,{exact:'usb'});return stream;}},()=>true,'usb');
+ assert.equal(reusableMicrophone({...capture,deviceId:'usb'},'usb'),true);
+ assert.equal(reusableMicrophone({...capture,deviceId:'usb'},'other'),false);
+ assert.deepEqual(microphoneHealth(track),{state:'connected',label:'USB fixture',noise:true,gain:false,echo:null});
+ const states=[];const cleanup=observeMicrophone(track,h=>states.push(h.state));
+ track.muted=true;listeners.get('mute')();assert.equal(reusableMicrophone({...capture,deviceId:'usb'},'usb'),false);
+ track.readyState='ended';listeners.get('ended')();assert.deepEqual(states,['muted','disconnected']);
+ cleanup();assert.equal(listeners.size,0);releaseAudioStream(stream);assert.equal(stopped,1);
+ assert.equal(microphoneLevel(new Float32Array([0,0])),0);
+ assert.equal(microphoneLevel(new Float32Array([.5,-.5])),100);
+});
+test('only bounded unfinished billing finals join and noisy counter wake is anchored',()=>{
+ for(const cmd of ['bill for two','Hey Luna bill for 2','बिल बनाओ दोन'])assert.equal(incompleteBillingFinal(cmd),true,cmd);
+ assert.equal(incompleteBillingFinal('two',true),true);
+ for(const cmd of ['no three','add two','bill for two Tuborg','show dashboard','two'])assert.equal(incompleteBillingFinal(cmd),false,cmd);
+ assert.equal(hasCounterWake('Hey Luna, bill for two'),true);
+ assert.equal(hasCounterWake('customer says Hey Luna bill for two'),false);
+ assert.equal(hasCounterWake('Hey Lunatic bill for two'),false);
+ const fragment={text:'bill for two',until:1000+BILLING_FRAGMENT_MS,alternatives:[{transcript:'bill for two',confidence:.8},{transcript:'bill for three',confidence:.75}]};
+ const final={text:'Fixture Alpha',alternatives:[{transcript:'Fixture Alpha',confidence:.9}]};
+ assert.equal(joinBillingFinal(fragment,final,1200).text,'bill for two Fixture Alpha');
+ assert.deepEqual(joinBillingFinal(fragment,final,1200).alternatives.map(x=>x.confidence),[.8,.75]);
+ assert.equal(joinBillingFinal(fragment,final,3000),null);
+ assert.equal(joinBillingFinal(fragment,{text:'Hey Luna bill for four'},1200),null);
+ assert.equal(joinBillingFinal(fragment,{text:'no three'},1200),null);
+});
