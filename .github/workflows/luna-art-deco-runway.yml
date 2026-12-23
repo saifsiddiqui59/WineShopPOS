@@ -34,8 +34,8 @@ jobs:
               names=z.namelist()
               print(names)
               files=[x for x in names if x.lower().endswith(".bvh")]
-              candidates=[x for x in files if "inplace" in x.lower().replace("_","").replace("-","").replace(" ","")]
-              if not candidates: raise SystemExit("No explicitly in-place motion found")
+              candidates=[x for x in files if "rootmotion" in x.lower().replace("_","").replace("-","").replace(" ","")]
+              if not candidates: raise SystemExit("No explicitly root-motion file found")
               data=z.read(candidates[0])
               if len(data)>10000000 or not data.startswith(b"HIERARCHY"):raise SystemExit("Invalid BVH")
               pathlib.Path("public/candidate/runway.bvh").write_bytes(data)
@@ -57,3 +57,5 @@ jobs:
           path: ${{ runner.temp }}/luna-evidence
           retention-days: 1
           if-no-files-found: warn
+
+# Qualification revision 2: bind-axis alignment and authored root motion.
