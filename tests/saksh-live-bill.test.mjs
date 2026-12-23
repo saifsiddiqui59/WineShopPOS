@@ -369,3 +369,28 @@ test('remembered Hindi and Marathi pack names resolve consistently without confl
  assert.deepEqual(matchingLiveProducts(raw,[{...classic,active:false},strong],aliases),[]);
  assert.deepEqual(matchBillProducts('Tuborg Classic कॅन',products,[{name:'tuborg classic कॅन',productId:strong.id}]),[classic]);
 });
+
+test('mixed English and local-script brand descriptors preserve variant and volume requirements',()=>{
+ const classic={id:'a',active:true,name:'Tuborg Classic CAN',sizeMl:500};
+ const strong={id:'b',active:true,name:'Tuborg Strong CAN',sizeMl:500};
+ const bottle={id:'c',active:true,name:'Tuborg Classic',sizeMl:650};
+ const kf={id:'d',active:true,name:'Kingfisher Ultra Max Strong Beer',sizeMl:650};
+ const magnum={id:'e',active:true,name:'Budweiser Magnum CAN',sizeMl:500};
+ const products=[classic,strong,bottle,kf,magnum];
+ assert.deepEqual(suggestBillProducts('Tuborg क्लासिक कॅन',products),[classic]);
+ assert.deepEqual(suggestBillProducts('Tuborg क्लॅसिक ६५०एमएल',products),[bottle]);
+ assert.deepEqual(suggestBillProducts('Kingfisher अल्ट्रा मॅक्स 650मिलीलिटर',products),[kf]);
+ assert.deepEqual(suggestBillProducts('Budweiser Magnum ५०० ml',products),[magnum]);
+ assert.deepEqual(suggestBillProducts('Tuborg स्ट्रॉंग 650एमएल',products),[]);
+ assert.deepEqual(suggestBillProducts('Classic कॅन',products),[]);
+ assert.deepEqual(suggestBillProducts('Strong ५०० एमएल',products),[]);
+ assert.deepEqual(suggestBillProducts('Unknown क्लासिक कॅन',products),[]);
+ assert.deepEqual(suggestBillProducts('Tuborg Classic',products),[]);
+ assert.deepEqual(matchingLiveProducts('Tuborg क्लासिक कॅन',products),[]);
+ const empty=emptyLiveBill();
+ const command=counterBillInstruction('दोन Tuborg क्लासिक कॅन',empty,products,[],true);
+ assert.equal(isLiveBillInstruction(command),true);
+ const draft=reviseLiveBill(empty,command,products);
+ assert.equal(draft.rows[0].quantity,2);
+ assert.equal(resolveLiveBill(draft,products,draft.revision).ok,false);
+});
