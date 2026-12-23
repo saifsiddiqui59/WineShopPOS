@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {emptyLiveBill,reviseLiveBill,resolveLiveBill,chooseLiveBillProduct,keepPreviousLiveBill,matchingLiveProducts,isLiveBillInstruction,renewLiveVoiceDeadline,pendingVoiceCorrection,previewLiveBill,counterBillInstruction} from '../src/lib/sakshLiveBill.mjs';
+import {emptyLiveBill,reviseLiveBill,resolveLiveBill,chooseLiveBillProduct,keepPreviousLiveBill,matchingLiveProducts,isLiveBillInstruction,renewLiveVoiceDeadline,pendingVoiceCorrection,previewLiveBill,counterBillInstruction,isLiveBillUndo,recordLiveBillEdit,undoLiveBill,removeLiveBillRow,liveBillSummary,reviewLiveBillSpeech} from '../src/lib/sakshLiveBill.mjs';
 import {billingAliasKey,readBillingAliases,setBillingAlias,prepareBillCatalogue,matchBillProducts,suggestBillProducts} from '../src/lib/sakshBillDraft.mjs';
 test('explicit aliases cannot shadow exact catalogue products or barcodes and are scoped to user and shop',()=>{
  const p={id:'1',active:true,name:'Tuborg Classic CAN',barcode:'123',sizeMl:500},q={id:'2',active:true,name:'Tuborg Strong CAN',barcode:'456',sizeMl:500};
@@ -461,4 +461,56 @@ test('spoken default large and bare volume distinguish quantity from size in com
  assert.deepEqual(corrected.rows.map(r=>r.quantity),[3,1]);
  const explicit=reviseLiveBill(corrected,'no four Magnum 330',products);
  assert.deepEqual(explicit.rows.map(r=>r.quantity),[3,4]);
+});
+
+test('undo restores the previous uncommitted edit, including a compound edit and row removal',()=>{
+ const products=[{id:'a',name:'Fixture Alpha',active:true},{id:'b',name:'Fixture Beta',active:true}];
+ const empty=emptyLiveBill(),initial=recordLiveBillEdit(empty,reviseLiveBill(empty,'bill for 2 Fixture Alpha and 1 Fixture Beta',products));
+ const changed=recordLiveBillEdit(initial,reviseLiveBill(initial,'no three Fixture Alpha and add two Fixture Beta',products));
+ assert.deepEqual(changed.rows.map(r=>r.quantity),[3,3]);
+ const removed=recordLiveBillEdit(changed,removeLiveBillRow(changed,1,changed.revision));
+ assert.equal(removed.rows.length,1);assert.equal(removeLiveBillRow(removed,0,changed.revision),null);
+ const back=undoLiveBill(removed,removed.revision);
+ assert.deepEqual(back.rows,changed.rows);assert.equal(back.revision,removed.revision+1);
+ assert.deepEqual(undoLiveBill(back,back.revision).rows,initial.rows);
+ assert.equal(undoLiveBill(back,removed.revision),null);
+ assert.equal(undoLiveBill(empty,0),null);assert.equal(isLiveBillUndo('undo that'),true);
+ assert.equal(isLiveBillUndo('undo that and checkout'),false);
+ assert.equal(isLiveBillInstruction('undo that',false),false);
+ assert.equal(isLiveBillInstruction('undo that',true),true);
+ const one=recordLiveBillEdit(empty,reviseLiveBill(empty,'bill for 1 Fixture Alpha',products));
+ const zero=recordLiveBillEdit(one,removeLiveBillRow(one,0,one.revision));
+ assert.equal(zero.rows.length,0);assert.deepEqual(undoLiveBill(zero,zero.revision).rows,one.rows);
+ const restored=recordLiveBillEdit({...one,recovered:true},removeLiveBillRow(one,0,one.revision));
+ assert.equal(undoLiveBill(restored,restored.revision).recovered,true);
+ let many=one;for(let i=0;i<15;i++)many=recordLiveBillEdit(many,reviseLiveBill(many,'add one Fixture Alpha',products));
+ assert.equal(many.undoHistory.length,10);
+});
+test('live total is calculated in paise and aggregates stock across duplicate rows',()=>{
+ const a={id:'a',name:'Fixture Alpha',active:true,price:12.35},b={id:'b',name:'Fixture Beta',active:true,price:7.1};
+ const products=[a,b],state={rows:[{query:'Fixture Alpha',quantity:2},{query:'Fixture Alpha',quantity:1},{query:'Fixture Beta',quantity:2}]};
+ const summary=liveBillSummary(state,products,[],id=>id==='a'?2:10);
+ assert.equal(summary.totalPaise,5125);assert.equal(summary.units,5);assert.equal(summary.shortStock,1);
+ const pending=liveBillSummary({rows:[...state.rows,{query:'Unknown',quantity:1}]},products,[],()=>null);
+ assert.equal(pending.totalPaise,null);assert.equal(pending.subtotalPaise,5125);assert.equal(pending.unresolved,1);assert.equal(pending.unknownStock,2);
+ assert.equal(liveBillSummary(state,[a,{...b,price:0}]).totalPaise,null);
+});
+test('speech confidence and competing transcripts require explicit review, not an automatic alternative',()=>{
+ const products=[{id:'a',name:'Fixture Alpha',active:true},{id:'b',name:'Fixture Beta',active:true}];
+ const state=reviseLiveBill(emptyLiveBill(),'bill for 2 Fixture Alpha',products);
+ const options=(a,b)=>[{transcript:a,confidence:.8},{transcript:b,confidence:.75}];
+ assert.equal(reviewLiveBillSpeech(state,options('no three Fixture Alpha','no four Fixture Alpha'),products,[],true).choices.length,2);
+ assert.equal(reviewLiveBillSpeech(state,options('no three Fixture Alpha','no 3 Fixture Alpha'),products,[],true),null);
+ assert.equal(reviewLiveBillSpeech(state,[{transcript:'no three Fixture Alpha',confidence:.3}],products,[],true).choices.length,1);
+ assert.equal(reviewLiveBillSpeech(state,[{transcript:'no three Fixture Alpha',confidence:0}],products,[],true),null);
+ assert.equal(reviewLiveBillSpeech(state,options('unrecognized phrase','add one Fixture Beta'),products,[],true).choices.length,1);
+ assert.equal(reviewLiveBillSpeech(state,options('unrecognized phrase','add one Fixture Beta'),products,[],false),null);
+ assert.deepEqual(state.rows,[{query:'Fixture Alpha',quantity:2}]);
+});
+test('suggestion cache stays scoped to immutable catalogue and alias snapshots',()=>{
+ const a={id:'a',name:'Fixture Magnum',active:true},products=[a],aliases=[];
+ const first=suggestBillProducts('Mganum',products,aliases);assert.deepEqual(first,[a]);
+ first.length=0;assert.deepEqual(suggestBillProducts('Mganum',products,aliases),[a]);
+ assert.deepEqual(suggestBillProducts('Mganum',[{...a,active:false}],aliases),[]);
+ assert.deepEqual(suggestBillProducts('Mganum',products,[{name:'mganum',productId:a.id}]),[]);
 });

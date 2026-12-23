@@ -335,7 +335,8 @@ test('synthetic browser: wake word opens billing and corrections use zero AI req
    static async available(){return 'available';}
    start(){this.started=true;this.onstart?.();}
    abort(){this.started=false;this.onend?.();}
-   emit(text){const index=this.results.length,item=[{transcript:text}];item.isFinal=true;this.results.push(item);this.onresult?.({resultIndex:index,results:this.results});}
+   emit(text){this.emitAlternatives([{transcript:text}]);}
+   emitAlternatives(alternatives){const index=this.results.length,item=alternatives;item.isFinal=true;this.results.push(item);this.onresult?.({resultIndex:index,results:this.results});}
   }
   Object.defineProperty(window,'SpeechRecognition',{configurable:true,value:RecognitionFixture});
  });
@@ -366,6 +367,29 @@ test('synthetic browser: wake word opens billing and corrections use zero AI req
  await expect(draft.getByRole('button',{name:'Add to cart',exact:true})).toBeDisabled();
  await picker.selectOption(product.product_name);
  await expect(draft).toContainText('2 × Synthetic Bottle A');
+ await expect(draft.getByLabel('Live bill total',{exact:true})).toContainText('₹200.00');
+ expect(await page.evaluate(()=>window.__wakeRecognizer.maxAlternatives)).toBe(3);
+ await page.evaluate(()=>window.__wakeRecognizer.emitAlternatives([{transcript:'no three Synthetic Bottle A',confidence:0.8},{transcript:'no four Synthetic Bottle A',confidence:0.76}]));
+ const uncertain=draft.getByLabel('Uncertain voice instruction',{exact:true});
+ await expect(uncertain.getByRole('button',{name:'Use: no three Synthetic Bottle A',exact:true})).toBeVisible();
+ await expect(draft).toContainText('2 × Synthetic Bottle A');
+ await expect(draft.getByRole('button',{name:'Add to cart',exact:true})).toBeDisabled();
+ await page.evaluate(()=>window.__wakeRecognizer.emit('add one Synthetic Bottle A'));
+ await expect(uncertain).toBeVisible();
+ await uncertain.getByRole('button',{name:'Use: no four Synthetic Bottle A',exact:true}).click();
+ await expect(draft).toContainText('4 × Synthetic Bottle A');
+ await expect(draft.getByLabel('Live bill total',{exact:true})).toContainText('₹400.00');
+ await page.evaluate(()=>window.__wakeRecognizer.emit('undo that'));
+ await expect(draft).toContainText('2 × Synthetic Bottle A');
+ await draft.getByRole('button',{name:'Remove bill row 1',exact:true}).click();
+ await expect(draft.getByRole('button',{name:'Add to cart',exact:true})).toBeDisabled();
+ await draft.getByRole('button',{name:'Undo last edit',exact:true}).click();
+ await expect(draft).toContainText('2 × Synthetic Bottle A');
+ await expect.poll(()=>page.evaluate(()=>window.__wakeRecognizer.started)).toBe(true);
+ await page.evaluate(()=>window.__wakeRecognizer.emit('no thirteen Synthetic Bottle A'));
+ await expect(draft.getByLabel('Live bill total',{exact:true})).toContainText('exceed stock');
+ await draft.getByRole('button',{name:'Undo last edit',exact:true}).click();
+ await expect(draft.getByLabel('Live bill total',{exact:true})).toContainText('₹200.00');
  expect(aiRequests).toHaveLength(0);expect(errors).toEqual([]);
  expect(mutations.filter(x=>/complete_sale|adjust_stock|record_expense/i.test(x))).toEqual([]);
 });
