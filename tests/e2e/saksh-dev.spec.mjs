@@ -400,6 +400,22 @@ test('synthetic browser: shortened catalogue names and explicit duplicate-pack s
  await expect(draft).toContainText('2 × Tuborg Classic Premium Scotch beer CAN');
  await expect(draft.getByRole('button',{name:'Add to cart',exact:true})).toBeEnabled();
  expect(sharedAliases).toEqual([]);
+ // Mixed-script product descriptions are suggestions, never automatic matches.
+ await page.evaluate(()=>window.__catalogueRecognizer.emit('बिल बनाओ दोन Tuborg क्लासिक कॅन'));
+ await expect(pronunciationOptions).toHaveCount(1);
+ await expect(pronunciationOptions).toContainText(classic.product_name);
+ await expect(draft.getByRole('button',{name:'Add to cart',exact:true})).toBeDisabled();
+ await pronunciationPicker.selectOption(classic.product_name);
+ await expect(draft).toContainText('2 × Tuborg Classic Premium Scotch beer CAN');
+ await expect(draft.getByRole('button',{name:'Add to cart',exact:true})).toBeEnabled();
+ await page.evaluate(()=>window.__catalogueRecognizer.emit('bill for two Kingfisher अल्ट्रा मॅक्स ६५०एमएल'));
+ await expect(pronunciationOptions).toHaveCount(1);
+ await expect(pronunciationOptions).toContainText('650 ml');
+ await expect(draft.getByRole('button',{name:'Add to cart',exact:true})).toBeDisabled();
+ await pronunciationPicker.selectOption(large.barcode);
+ await expect(draft).toContainText('650 ml');
+ await expect(draft.getByRole('button',{name:'Add to cart',exact:true})).toBeEnabled();
+ expect(sharedAliases).toEqual([]);
  await page.evaluate(()=>window.__catalogueRecognizer.emit('bill for two टुबॉर्ग'));
  await expect(pronunciationOptions).toHaveCount(2);
  await expect(draft.getByRole('button',{name:'Add to cart',exact:true})).toBeDisabled();

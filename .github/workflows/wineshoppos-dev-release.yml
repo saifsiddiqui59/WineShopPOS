@@ -143,3 +143,5 @@ jobs:
 # DEV release: verify multilingual remembered product names across equivalent pack spellings.
 
 # DEV: compact dismissible trial strip, responsive layouts and stride-scaled runway motion.
+
+# DEV release: verify mixed English and Devanagari product suggestions, exact volume and explicit selection.
