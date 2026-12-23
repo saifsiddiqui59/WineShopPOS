@@ -3,6 +3,10 @@ export function normalActivity(path){
  const p=String(path||"").split("/").filter(Boolean);
  return ({pos:"billing",inventory:"stock",purchasing:"purchase",products:"products",reports:"reports"})[p[0]]|| (p[0]==="operations"&&p[1]==="expenses"?"expenses":null);
 }
+const taskNames=new Set(["billing","stock","purchase","products","reports","expenses"]);
+const activityKey=scope=>"wsp-luna-recent-task-v1:"+scope;
+export function readNormalActivity(storage,scope){try{if(!scope||scope.startsWith(":")||scope.endsWith(":"))return null;const task=storage.getItem(activityKey(scope));return taskNames.has(task)?task:null;}catch{return null;}}
+export function saveNormalActivity(storage,scope,task){try{if(!scope||scope.startsWith(":")||scope.endsWith(":")||!taskNames.has(task))return false;storage.setItem(activityKey(scope),task);return true;}catch{return false;}}
 const views={billing:"billing",inventory:"stock",countSheet:"stock","risk count":"stock",purchaseSheet:"purchase",purchaseReview:"purchase",purchasing:"purchase",productSheet:"products",products:"products",expenses:"expenses",profit:"reports"};
 const actions={billing:["Start billing","open billing"],stock:["Check inventory","show inventory"],low:["Check low stock","show low stock"],count:["Start a stock count","show risk count"],purchase:["What should I order?","what should I order"],products:["Add products","open product entry sheet"],expenses:["Review expenses","open expenses"],reports:["Today's sales","How much did I sell today?"],dashboard:["View dashboard","show dashboard"]};
 const labels={billing:"Resume bill",purchaseSheet:"Continue purchase entry",purchaseReview:"Review pending purchase",productSheet:"Continue product entry",countSheet:"Resume stock count",expenses:"Resume expense entry",payrollSheet:"Resume payroll draft",orderSheet:"Resume purchase order"};

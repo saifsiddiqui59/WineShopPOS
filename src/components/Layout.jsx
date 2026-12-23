@@ -15,7 +15,7 @@ import PurchaseAlertCenter from "./PurchaseAlertCenter";
 import ShopAlertCenter from "./ShopAlertCenter";
 import { sakshAvailable,setWorkspaceMode } from "../lib/sakshMode";
 import { lazyPage } from "../lib/lazyPage";
-import { normalActivity } from "../lib/lunaSuggestions.mjs";
+import { normalActivity,readNormalActivity,saveNormalActivity } from "../lib/lunaSuggestions.mjs";
 import "../pages/saksh.css";
 const Saksh = lazyPage(() => import("../pages/Saksh"));
 
@@ -53,14 +53,16 @@ export default function Layout() {
   const sakshMode=canSwitch&&location.pathname==="/saksh";
   const activityScope=(session?.user?.id||"")+":"+(profile?.shop_id||"");
   const [recentTask,setRecentTask]=useState(null);
-  useEffect(()=>{const task=normalActivity(location.pathname);if(canSwitch&&task)setRecentTask({scope:activityScope,task});},[location.pathname,activityScope,canSwitch]);
-  const activity=recentTask?.scope===activityScope?recentTask.task:null;
+  const rememberTask=task=>{if(!canSwitch||!task)return;saveNormalActivity(window.sessionStorage,activityScope,task);setRecentTask({scope:activityScope,task});};
+  useEffect(()=>{const task=normalActivity(location.pathname);if(canSwitch&&task)rememberTask(task);},[location.pathname,activityScope,canSwitch]);
+  const activity=recentTask?.scope===activityScope?recentTask.task:readNormalActivity(window.sessionStorage,activityScope);
   const [openedSaksh,setOpenedSaksh]=useState(sakshMode);
   const [counterLocked,setCounterLocked]=useState(false);
   useEffect(()=>{if(sakshMode)setOpenedSaksh(true);},[sakshMode]);
   function switchWorkspace(){
     if(sakshMode&&counterLocked)return;
     if(!sakshMode&&location.pathname==="/pos"&&!window.confirm("Finish or clear any current normal POS bill before switching. Continue only when the counter is idle."))return;
+    if(!sakshMode)rememberTask(normalActivity(location.pathname));
     setWorkspaceMode(sakshMode?"normal":"saksh");
     navigate(sakshMode?"/owner":"/saksh");
   }
@@ -108,6 +110,7 @@ export default function Layout() {
           return <NavLink
             key={item.path}
             to={item.path}
+            onClick={()=>rememberTask(normalActivity(item.path))}
             className={({ isActive }) => isActive ? "nav-item active" : "nav-item"}
             title={compactSidebar ? item.label : undefined}
           >

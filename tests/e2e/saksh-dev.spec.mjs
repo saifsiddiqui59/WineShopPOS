@@ -1585,7 +1585,9 @@ test('synthetic browser: Luna suggestions adapt after normal stock work',async({
  const {mutations,errors,aiRequests}=await setup(page);
  await page.getByRole('button',{name:'Normal app',exact:true}).click();
  await page.getByRole('navigation',{name:'Main navigation'}).getByRole('link',{name:'Stock',exact:true}).click();
+ await expect(page).toHaveURL(/#\/inventory/);
  await page.getByRole('button',{name:'Luna AI',exact:true}).click();
- await expect(page.locator('.saksh-suggestions').getByRole('button',{name:'Start a stock count',exact:true})).toBeVisible();
+ await expect(page).toHaveURL(/#\/saksh/);
+ await expect(page.locator('.saksh-suggestions').getByRole('button',{name:'Start a stock count',exact:true})).toBeVisible({timeout:20000});
  expect(aiRequests).toEqual([]);expect(mutations).toEqual([]);expect(errors).toEqual([]);
 });
