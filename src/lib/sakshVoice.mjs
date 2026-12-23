@@ -70,9 +70,10 @@ export function isBareVoiceStop(value){
 }
 export const enhancedAudioConstraints={audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true,channelCount:1},video:false};
 export function releaseAudioStream(stream){for(const track of stream?.getTracks?.()||[])track.stop();}
-export async function prepareRecognitionAudio(mediaDevices,valid){
+export async function prepareRecognitionAudio(mediaDevices,valid,deviceId=""){
  if(!mediaDevices?.getUserMedia)throw Error("Enhanced microphone unavailable");
- const stream=await mediaDevices.getUserMedia(enhancedAudioConstraints);
+ const constraints=deviceId?{audio:{...enhancedAudioConstraints.audio,deviceId:{exact:deviceId}},video:false}:enhancedAudioConstraints;
+ const stream=await mediaDevices.getUserMedia(constraints);
  if(!valid()){releaseAudioStream(stream);return null;}
  const track=stream.getAudioTracks()[0];
  if(!track||track.readyState!=="live"){releaseAudioStream(stream);throw Error("No live microphone track");}
@@ -91,4 +92,85 @@ export function localRecognitionRestart({elapsedMs=0,rapidEnds=0,hadFinal=false}
  const stable=hadFinal||elapsedMs>=2000;
  const failures=stable?0:Math.max(0,rapidEnds)+1;
  return {rapidEnds:failures,delayMs:failures===0?100:Math.min(1600,100*2**failures),stop:failures>=5};
+}
+
+// Catalogue hints are local-only, bounded and modestly weighted. Never supply
+// prices, barcodes, user data, quantities, or transactional instructions.
+export function catalogueSpeechHints(products=[],aliases=[],limit=64){
+ const active=products.filter(p=>p.active&&p.name),ids=new Set(active.map(p=>p.id)),hints=new Map();
+ const add=(value,boost)=>{
+   const phrase=String(value||"").normalize("NFKC").replace(/:selected:/giu," ").replace(/\s+/gu," ").trim();
+   if(!phrase||phrase.length>80||!/\p{L}/u.test(phrase)||/[\u0000-\u001f\u007f]/u.test(phrase))return;
+   const key=phrase.toLowerCase();
+   if(!hints.has(key))hints.set(key,{phrase,boost});
+ };
+ for(const alias of aliases)if(ids.has(alias.productId))add(alias.name,2);
+ for(const p of active)add(p.brand,1.5);
+ for(const p of active)add(p.name,1.5);
+ return [...hints.values()].slice(0,Math.max(0,Math.min(64,Number.isInteger(limit)?limit:64)));
+}
+export function configureSpeechHints(recognition,Phrase,hints){
+ if(!recognition?.processLocally||!("phrases" in recognition)||typeof Phrase!=="function")return {status:"unsupported",count:0};
+ try{recognition.phrases=hints.map(h=>new Phrase(h.phrase,h.boost));return {status:"ready",count:hints.length};}
+ catch{return {status:"unavailable",count:0};}
+}
+export function reusableMicrophone(capture,deviceId=""){
+ return Boolean(capture?.track&&capture.deviceId===deviceId&&capture.track.readyState==="live"&&capture.track.enabled!==false&&!capture.track.muted);
+}
+export function microphoneHealth(track){
+ if(!track)return {state:"browser managed",label:"Default browser microphone",noise:null,gain:null,echo:null};
+ const settings=track.getSettings?.()||{};
+ return {state:track.readyState!=="live"?"disconnected":track.muted||track.enabled===false?"muted":"connected",label:track.label||"Selected microphone",
+   noise:typeof settings.noiseSuppression==="boolean"?settings.noiseSuppression:null,
+   gain:typeof settings.autoGainControl==="boolean"?settings.autoGainControl:null,
+   echo:typeof settings.echoCancellation==="boolean"?settings.echoCancellation:null};
+}
+export function observeMicrophone(track,onHealth){
+ if(!track?.addEventListener)return ()=>{};
+ const update=()=>onHealth(microphoneHealth(track));
+ for(const event of ["mute","unmute","ended"])track.addEventListener(event,update);
+ return ()=>{for(const event of ["mute","unmute","ended"])track.removeEventListener(event,update);};
+}
+export function microphoneLevel(samples){
+ if(!samples?.length)return 0;
+ let squares=0;for(const n of samples)squares+=Number.isFinite(n)?n*n:0;
+ return Math.min(100,Math.round(Math.sqrt(squares/samples.length)*300));
+}
+// Optional noisy-counter gate: a wake phrase must be at the beginning of
+// each command. It is not speaker verification or biometric identification.
+export function hasCounterWake(value){
+ const text=String(value||"").trim();
+ return /^(?:hey|हे|हेय)\s+(?:luna|loona|लूना|लुना|saksh|saaksh|साक्ष|सक्ष|साक्श)(?=$|[\s,।.!?])/iu.test(text);
+}
+// Buffer only recognizably incomplete billing finals, not valid short
+// corrections ("no three", "add two") or general conversation.
+export const BILLING_FRAGMENT_MS=1400;
+const fragmentNumber="(?:[0-9०-९]{1,3}|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|एक|दो|दोन|तीन|चार|पाँच|पांच|पाच|छह|सहा|सात|आठ|नौ|नऊ|दस|दहा|ek|do|don|teen|chaar|panch|paach|saha)";
+export function incompleteBillingFinal(value,inBilling=false){
+ const wake=extractWakePhrase(value);
+ const text=String(wake.detected?wake.command:value||"").trim().replace(/[।.!?]+$/u,"").trim();
+ if(!text)return false;
+ const prefix="(?:(?:prepare|make|create|draft)(?: a| the| new)? bill|bill)\\s+(?:for\\s*|:\\s*)";
+ const local="(?:बिल (?:बनाओ|बनवा|तयार करा|के लिए)|बिलासाठी)\\s+";
+ const initial=new RegExp("^(?:"+prefix+"|"+local+")"+fragmentNumber+"$","iu");
+ return initial.test(text)||(inBilling&&new RegExp("^"+fragmentNumber+"$","iu").test(text));
+}
+export function joinBillingFinal(fragment,final,now){
+ if(!fragment||now>fragment.until||hasCounterWake(final?.text))return null;
+ const tail=String(final?.text||"").trim();
+ if(!tail||tail.length>120||/^(?:no|actually|add|remove|subtract|cancel|discard|undo|bill|prepare|make|show|open|start|हे|hey|नहीं|नाही|नको|आणखी|बिल)(?:\s|$)/iu.test(tail))return null;
+ const join=text=>(fragment.text+" "+String(text||"").trim()).trim();
+ if(join(tail).length>500)return null;
+ // Preserve the leading quantity/command; do not silently discard low
+ // confidence on either segment or competing first-segment interpretations.
+ const first=fragment.alternatives?.length?fragment.alternatives:[{transcript:fragment.text}];
+ const second=final.alternatives?.length?final.alternatives:[{transcript:tail}];
+ const alternatives=[];
+ for(const a of first.slice(0,3))for(const b of second.slice(0,3)){
+   const transcript=(String(a.transcript||fragment.text)+" "+String(b.transcript||tail)).trim();
+   if(transcript.length>500)continue;
+   const scores=[a.confidence,b.confidence].filter(x=>typeof x==="number"&&x>0&&x<=1);
+   alternatives.push({transcript,confidence:scores.length?Math.min(...scores):undefined});
+ }
+ return {text:join(tail),alternatives:alternatives.slice(0,3)};
 }
