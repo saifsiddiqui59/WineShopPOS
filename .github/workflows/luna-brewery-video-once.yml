@@ -27,6 +27,8 @@ jobs:
           model=$(find "$RUNNER_TEMP/luna-model" -type f -name Luna_Black_Cat.glb -print -quit)
           test -s "$model"
           cp "$model" public/saksh-assets/concierge-cat-v2.glb
+      - name: Install FFmpeg encoder
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
       - name: Record full fitted scene and encode phone-compatible media
         run: |
           set -euo pipefail
