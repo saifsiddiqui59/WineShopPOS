@@ -2,6 +2,8 @@ import { Suspense, lazy, useEffect, useRef, useState } from "react";
 import { conciergeVisible } from "../lib/sakshConcierge.mjs";
 import { suggestedPrompts } from "../lib/lunaSuggestions.mjs";
 const CONCIERGE_PREVIEW=import.meta.env.VITE_SAKSH_CONCIERGE_PREVIEW==="true";
+const CINEMATIC_PREVIEW=import.meta.env.VITE_LUNA_CINEMATIC_PREVIEW==="true";
+const CinematicPreview=lazy(()=>import("../components/LunaCinematicPreview").catch(()=>({default:()=>null})));
 const ConciergePreview=lazy(()=>import("../components/SakshConciergePreview").catch(()=>({default:()=>null})));
 import { ArrowUp, ChevronDown, CircleHelp, LayoutGrid, Mic, MicOff, PanelLeftClose, PanelLeftOpen, Plus, Search, Settings2, SquarePen, X } from "lucide-react";
 import {lazyPage} from "../lib/lazyPage";
@@ -1320,7 +1322,7 @@ function SakshWorkspace({active,onCounterState,activity}){
         </div>
       </div>
       <section className={"saksh-console no-print"+(emptyHome?" saksh-empty":"")+(showConcierge?" saksh-concierge-home":"")} aria-label="Luna conversation">
-        {showConcierge&&<Suspense fallback={null}><ConciergePreview file={conciergeFile} autoLoad={!conciergeFile}/></Suspense>}
+        {showConcierge&&<Suspense fallback={null}>{CINEMATIC_PREVIEW&&!conciergeFile?<CinematicPreview/>:<ConciergePreview file={conciergeFile} autoLoad={!conciergeFile}/>}</Suspense>}
         {emptyHome&&<h2 className="saksh-welcome">Welcome, {String(profile?.shop_name||access?.shop_name||"").trim()||"your shop"}</h2>}
         <div ref={logRef} className="saksh-log" role="log" aria-live="polite">
           {thread.turns.length?thread.turns.map(t=><article className={"saksh-turn "+(t.role==="You"?"saksh-user":"saksh-assistant")} key={t.id}>

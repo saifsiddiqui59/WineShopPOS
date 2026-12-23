@@ -1,0 +1,31 @@
+name: Luna cinematic player lab checks (one shot)
+on:
+  push:
+    branches: [lab/luna-cinematic-player-20261223]
+    paths: ['.github/workflows/luna-cinematic-lab.yml']
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: node --test tests/luna-cinematic.test.mjs tests/luna-suggestions.test.mjs
+      - run: npm ci --no-audit --no-fund
+      - name: Compile isolated DEV candidate without deployment
+        env:
+          BRANCH_NAME: dev
+          VITE_SUPABASE_URL: https://juhcypzoacauzmtzqnwd.supabase.co
+          SUPABASE_PROJECT_ID: juhcypzoacauzmtzqnwd
+          VITE_SUPABASE_ANON_KEY: sb_publishable_placeholder
+          VITE_SAKSH_ENABLED: 'true'
+          VITE_SAKSH_CONCIERGE_PREVIEW: 'true'
+          VITE_LUNA_CINEMATIC_PREVIEW: 'true'
+        run: npm run build
