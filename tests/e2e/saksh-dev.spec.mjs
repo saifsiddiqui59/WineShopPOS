@@ -1748,3 +1748,52 @@ test('synthetic browser: local microphone hints, reuse, split speech, wake filte
  expect(aiRequests).toEqual([]);expect(errors).toEqual([]);
  expect(mutations.filter(x=>/complete_sale|adjust_stock|record_expense/i.test(x))).toEqual([]);
 });
+
+
+test('synthetic browser: named multi-item voice corrections reach reviewed cart with zero AI',async({page})=>{
+ await page.addInitScript(()=>{
+  class RecognitionFixture{
+   constructor(){this.processLocally=false;this.results=[];window.__namedBillRecognizer=this;}
+   static async available(){return 'available';}
+   start(){this.started=true;this.onstart?.();}
+   abort(){this.started=false;this.onend?.();}
+   emit(text){const index=this.results.length,item=[{transcript:text}];item.isFinal=true;this.results.push(item);this.onresult?.({resultIndex:index,results:this.results});}
+  }
+  Object.defineProperty(window,'SpeechRecognition',{configurable:true,value:RecognitionFixture});
+ });
+ const beta={...product,id:'10000000-0000-4000-8000-000000000078',product_name:'Synthetic Bottle B',sku:'TEST-B',barcode:'8901234567883'};
+ const gamma={...product,id:'10000000-0000-4000-8000-000000000079',product_name:'Synthetic Bottle C',sku:'TEST-C',barcode:'8901234567884'};
+ const {mutations,errors,aiRequests}=await setup(page,{catalog:[product,beta,gamma]});
+ await send(page,'return to billing');
+ await page.getByRole('button',{name:'Speak',exact:true}).click();
+ await expect.poll(()=>page.evaluate(()=>!!window.__namedBillRecognizer?.started)).toBe(true);
+ const say=text=>page.evaluate(t=>window.__namedBillRecognizer.emit(t),text);
+ const draft=page.getByLabel('Live billing draft',{exact:true});
+ await say('bill for two Synthetic Bottle A and three Synthetic Bottle B');
+ await expect(draft).toContainText('2 × Synthetic Bottle A');
+ await expect(draft).toContainText('3 × Synthetic Bottle B');
+ await say('set Synthetic Bottle A to four');
+ await expect(draft).toContainText('4 × Synthetic Bottle A');
+ await expect(draft).toContainText('3 × Synthetic Bottle B');
+ await say('replace Synthetic Bottle B with Synthetic Bottle C');
+ await expect(draft).toContainText('3 × Synthetic Bottle C');
+ await expect(draft).not.toContainText('3 × Synthetic Bottle B');
+ await expect(draft.getByLabel('Live bill total',{exact:true})).toContainText('₹700.00');
+ await say('set Synthetic Bottle A to five and replace Synthetic Bottle C with Unknown');
+ await expect(draft).toContainText('4 × Synthetic Bottle A');
+ await expect(draft).toContainText('3 × Synthetic Bottle C');
+ await expect(draft.getByRole('button',{name:'Add to cart',exact:true})).toBeDisabled();
+ await draft.getByRole('button',{name:'Keep previous draft',exact:true}).click();
+ await say('remove all Synthetic Bottle C');
+ await expect(draft).not.toContainText('3 × Synthetic Bottle C');
+ await expect(draft.getByLabel('Live bill total',{exact:true})).toContainText('₹400.00');
+ await say('undo that');
+ await expect(draft).toContainText('3 × Synthetic Bottle C');
+ await say('remove all Synthetic Bottle C');
+ await expect(draft.getByLabel('Live bill total',{exact:true})).toContainText('₹400.00');
+ await draft.getByRole('button',{name:'Add to cart',exact:true}).click();
+ await expect(page.getByRole('log')).toContainText(/Added to cart|Draft added to the existing cart/);
+ await expect(draft).toHaveCount(0);
+ expect(aiRequests).toHaveLength(0);expect(errors).toEqual([]);
+ expect(mutations.filter(x=>/complete_sale|adjust_stock|record_expense/i.test(x))).toEqual([]);
+});
