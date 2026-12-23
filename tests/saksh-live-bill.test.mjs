@@ -538,3 +538,42 @@ test('same-name bottle default is not blocked by a matching can in the actual ca
  const corrected=reviseLiveBill(draft,'no three Magnum',products);
  assert.deepEqual(corrected.rows.map(r=>r.quantity),[3,1,2]);
 });
+
+
+test('explicit named corrections support multi-product command billing without changing the cart',()=>{
+ const products=[
+  {id:'a',active:true,name:'Fixture Alpha Can',barcode:'111',sizeMl:500},
+  {id:'b',active:true,name:'Fixture Beta Bottle',barcode:'222',sizeMl:650},
+  {id:'c',active:true,name:'Fixture Gamma Can',barcode:'333',sizeMl:500}
+ ];
+ const base=reviseLiveBill(emptyLiveBill(),'bill for 2 Fixture Alpha and 3 Fixture Beta',products);
+ assert.equal(base.status,'ready');
+ assert.deepEqual(base.rows.map(r=>r.quantity),[2,3]);
+ for(const phrase of ['set Fixture Alpha to four','change Fixture Beta to 1','remove all Fixture Alpha','replace Fixture Alpha with Fixture Gamma']){
+  assert.equal(isLiveBillInstruction(phrase,true),true,phrase);
+  assert.equal(isLiveBillInstruction(phrase,false),false,phrase);
+ }
+ const set=reviseLiveBill(base,'set Fixture Alpha to four',products);
+ assert.deepEqual(set.rows.map(r=>r.quantity),[4,3]);
+ const remove=reviseLiveBill(set,'remove all Fixture Beta',products);
+ assert.deepEqual(remove.rows.map(r=>r.quantity),[4]);
+ const swapped=reviseLiveBill(base,'replace Fixture Alpha with Fixture Gamma',products);
+ assert.deepEqual(resolveLiveBill(swapped,products,swapped.revision),{ok:true,rows:[{query:products[1].name,quantity:3},{query:products[2].name,quantity:2}]});
+ const merged=reviseLiveBill(base,'replace Fixture Alpha with Fixture Beta',products);
+ assert.deepEqual(resolveLiveBill(merged,products,merged.revision),{ok:true,rows:[{query:products[1].name,quantity:5}]});
+ assert.deepEqual(base.rows.map(r=>r.quantity),[2,3]);
+ const compound=reviseLiveBill(base,'set Fixture Alpha to four and remove all Fixture Beta',products);
+ assert.equal(compound.revision,base.revision+1);
+ assert.deepEqual(compound.rows.map(r=>r.quantity),[4]);
+ const invalid=reviseLiveBill(base,'set Fixture Alpha to four and replace Fixture Beta with Unknown',products);
+ assert.equal(invalid.status,'clarify');
+ assert.deepEqual(invalid.rows,base.rows);
+ for(const phrase of ['set Fixture to 3','set Fixture Alpha to 101','remove all Fixture','replace Fixture with Fixture Gamma','replace Fixture Alpha with Fixture','replace Fixture Alpha with Unknown','replace Fixture Alpha with confirm payment']){
+  const next=reviseLiveBill(base,phrase,products);
+  assert.equal(next.status,'clarify',phrase);
+  assert.deepEqual(next.rows,base.rows,phrase);
+  assert.equal(resolveLiveBill(next,products,next.revision).ok,false,phrase);
+ }
+ assert.deepEqual(reviseLiveBill(base,'change Fixture Alpha to zero',products).rows,[base.rows[1]]);
+ assert.equal(reviseLiveBill(base,'set it to three',products).status,'clarify');
+});
