@@ -76,6 +76,8 @@ Release #91: core unit 115/115, additional 11/11, browser 48/49. Both same-name 
 
 Release #94 closed automated acceptance: 119 core unit + 14 additional unit + 50 hosted browser tests, including #92's adaptive-prompt fix and the 500 ml rule. Read-only DEV catalogue audit found nine exact same-name multi-volume bottle groups with one unique >=500 ml variant each; Magnum additionally has a sibling 500 ml can alongside 330/650 ml bottles. Luna's spoken matcher now isolates one proven multi-size bottle family from same-style can siblings, so plain Magnum and badi select 650, lahan selects 330, and exact 500 selects the can. Explicit can requests, different styles, duplicate volumes, canonical barcode/SKU matching and normal POS behavior remain guarded. Added actual-shape synthetic regression. This is a scoped convention, not permission to substitute packaging on other ambiguous products. Provider audit has no successful OpenRouter-specific smoke recorded; physical microphone and real authenticated smoke remain manual gates.
 
+Command billing closure candidate: PR #121 was released successfully (123 core unit, 14 additional unit, 52 hosted browser tests). A final targeted hardening adds a 15-second microphone start watchdog after pack readiness, stale callback rejection, and preserves pending speech alternatives through interruptions. No paid speech API, new speech models, ambient capture or ambient billing scope. Final synthetic validation and real-shop microphone UAT are separate gates. User manual updated; prebuild regenerates the published manual. No PROD changes.
+
 
 ## DEV scope closeout — 2026-12-24
 
@@ -90,3 +92,8 @@ Manual acceptance (not a claim of completed real-world testing):
 - Follow-on audio work (#125 at the time of review) is separate from the verified #96 baseline. Verify its next DEV deployment before treating named multi-item corrections introduced there as live. No need to duplicate that work or launch another deployment for this documentation-only closeout.
 
 No new infrastructure, scheduled jobs, production changes or live inference are needed for the closeout. Do not expand the scope merely to generate additional tasks.
+
+
+## Consolidated command-billing regression candidate
+
+Reconciles the existing microphone recovery work (#124) and named correction hosted test (#127) onto the restored-home DEV revision from #128. Existing named commands from #125 are reused. Original home preference and AI help remain restored. Synthetic browser coverage is not physical microphone acceptance; no provider, infrastructure, checkout, stock or PROD changes. This candidate requires its own unit/build and hosted regression evidence before release claims.
