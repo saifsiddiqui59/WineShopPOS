@@ -1,5 +1,6 @@
 name: DEV Luna combined Windows setup
 on:
+  workflow_call:
   push:
     branches: [feat/dev-luna-ai-authorisation-20261224]
     paths:
@@ -8,11 +9,11 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: luna-ai-authorisation-preview-${{ github.ref }}
+  group: luna-setup-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   windows-preview:
-    if: github.repository == 'saifsiddiqui59/WineShopPOS' && github.ref == 'refs/heads/feat/dev-luna-ai-authorisation-20261224'
+    if: github.repository == 'saifsiddiqui59/WineShopPOS' && (github.ref == 'refs/heads/feat/dev-luna-ai-authorisation-20261224' || github.ref == 'refs/heads/dev')
     runs-on: windows-2025
     timeout-minutes: 20
     steps:
@@ -22,24 +23,28 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '8.0.x'
-      - name: Build single Windows executable
+      - name: Build authorisation app
         shell: pwsh
         run: |
           dotnet publish desktop/luna-ai-authorisation/Luna.Authorisation.csproj -c Release -r win-x64 --self-contained true -o "$env:RUNNER_TEMP/luna-preview"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - name: Run local security tests without provider calls
+      - name: Test local security without provider calls
         shell: pwsh
         run: |
           $exe = Join-Path "$env:RUNNER_TEMP/luna-preview" "Luna-AI-Feature-Authorisation.exe"
           $test = Start-Process -FilePath $exe -ArgumentList '--self-test' -Wait -PassThru
           if ($test.ExitCode -ne 0) { throw "Preview self-test failed: $($test.ExitCode)" }
-          Get-FileHash -Algorithm SHA256 $exe | Format-List
+      - name: Install pinned packaging compiler
+        shell: pwsh
+        run: |
+          choco install innosetup --version=6.7.1 --yes --no-progress --force
+          if ($LASTEXITCODE -notin @(0,1641,3010)) { throw 'Compiler installation failed' }
       - name: Build and test combined Windows installer
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
           $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
-          if (!(Test-Path $iscc)) { throw 'Inno Setup compiler unavailable on runner' }
+          if (!(Test-Path $iscc)) { throw 'Inno Setup compiler unavailable' }
           $out = Join-Path $env:RUNNER_TEMP 'luna-installer'
           New-Item -ItemType Directory -Force $out | Out-Null
           & $iscc "/DPreviewDir=$env:RUNNER_TEMP\luna-preview" "/DOutputDir=$out" 'desktop/luna-ai-authorisation/LunaSetup.iss'
@@ -49,13 +54,7 @@ jobs:
           $p = Start-Process $setup -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-',('/DIR="' + $dest + '"'),'/TASKS=""') -Wait -PassThru
           if ($p.ExitCode -ne 0) { throw "Setup failed: $($p.ExitCode)" }
           if (!(Test-Path "$dest\Luna-AI-Feature-Authorisation.exe")) { throw 'Missing authorisation app' }
-          if (!(Select-String -Path "$dest\Luna-POS-DEV.url" -Pattern '^URL=https://wspv5qa3a5e8018\.z29\.web\.core\.windows\.net/
-        with:
-          name: Luna-Setup-DEV-win-x64
-          path: ${{ runner.temp }}/luna-installer/Luna-Setup-DEV.exe
-          if-no-files-found: error
-          retention-days: 7
- -Quiet)) { throw 'Incorrect DEV shortcut' }
+          if (!(Get-Content "$dest\Luna-POS-DEV.url" | Where-Object { $_.Trim() -eq 'URL=https://wspv5qa3a5e8018.z29.web.core.windows.net/' })) { throw 'Incorrect DEV shortcut' }
           $uninstall = Get-ChildItem "$dest\unins*.exe" | Select-Object -First 1
           if (!$uninstall) { throw 'Missing uninstaller' }
           $u = Start-Process $uninstall.FullName -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART') -Wait -PassThru
@@ -63,7 +62,39 @@ jobs:
           Get-FileHash -Algorithm SHA256 $setup | Format-List
       - uses: actions/upload-artifact@v4
         with:
-          name: Luna-AI-Feature-Authorisation-DEV-preview-win-x64
-          path: ${{ runner.temp }}/luna-preview/Luna-AI-Feature-Authorisation.exe
+          name: Luna-Setup-DEV-win-x64
+          path: ${{ runner.temp }}/luna-installer/Luna-Setup-DEV.exe
           if-no-files-found: error
           retention-days: 7
+  web-preview:
+    if: github.ref == 'refs/heads/feat/dev-luna-ai-authorisation-20261224'
+    needs: windows-preview
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      VITE_SUPABASE_URL: https://juhcypzoacauzmtzqnwd.supabase.co
+      SUPABASE_PROJECT_ID: juhcypzoacauzmtzqnwd
+      VITE_SUPABASE_ANON_KEY: sb_publishable_DhG0QdJY7ffQHa8xJNia-g_0SxrFWgI
+      VITE_ENV_BADGE: 'QA / DEV'
+      VITE_SAKSH_ENABLED: 'true'
+      VITE_LUNA_AI_SETUP_PREVIEW: 'true'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/download-artifact@v4
+        with:
+          name: Luna-Setup-DEV-win-x64
+          path: public/downloads
+      - name: Build website with setup
+        run: |
+          npm ci
+          npm run build
+          test -s dist/downloads/Luna-Setup-DEV.exe
+          cmp public/downloads/Luna-Setup-DEV.exe dist/downloads/Luna-Setup-DEV.exe
+          grep -rlF 'Luna-Setup-DEV.exe' dist/assets --include='*.js' >/dev/null
+          echo 'DEV_INSTALLER_AND_WEB_BUILD_PASS' >> "$GITHUB_STEP_SUMMARY"
