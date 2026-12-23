@@ -15,7 +15,7 @@ import PurchaseAlertCenter from "./PurchaseAlertCenter";
 import ShopAlertCenter from "./ShopAlertCenter";
 import { sakshAvailable,setWorkspaceMode } from "../lib/sakshMode";
 import { lazyPage } from "../lib/lazyPage";
-import { normalActivity } from "../lib/lunaSuggestions.mjs";
+import { normalActivity,readNormalActivity,rememberNormalActivity } from "../lib/lunaSuggestions.mjs";
 import "../pages/saksh.css";
 const Saksh = lazyPage(() => import("../pages/Saksh"));
 
@@ -51,16 +51,25 @@ export default function Layout() {
   const navigate=useNavigate();
   const canSwitch=sakshAvailable&&profile?.role==="ADMIN";
   const sakshMode=canSwitch&&location.pathname==="/saksh";
-  const activityScope=(session?.user?.id||"")+":"+(profile?.shop_id||"");
+  const activityUser=session?.user?.id,activityShop=profile?.shop_id;
+  const activityScope=(activityUser||"")+":"+(activityShop||"");
   const [recentTask,setRecentTask]=useState(null);
-  useEffect(()=>{const task=normalActivity(location.pathname);if(canSwitch&&task)setRecentTask({scope:activityScope,task});},[location.pathname,activityScope,canSwitch]);
-  const activity=recentTask?.scope===activityScope?recentTask.task:null;
+  function recordActivity(path){
+    if(!canSwitch||!activityUser||!activityShop)return;
+    const task=rememberNormalActivity(window.sessionStorage,activityUser,activityShop,path);
+    if(task)setRecentTask(old=>old?.scope===activityScope&&old.task===task?old:{scope:activityScope,task});
+  }
+  useEffect(()=>{recordActivity(location.pathname);},[location.pathname,activityScope,canSwitch]);
+  const activity=canSwitch?(recentTask?.scope===activityScope?recentTask.task:readNormalActivity(window.sessionStorage,activityUser,activityShop)):null;
   const [openedSaksh,setOpenedSaksh]=useState(sakshMode);
   const [counterLocked,setCounterLocked]=useState(false);
   useEffect(()=>{if(sakshMode)setOpenedSaksh(true);},[sakshMode]);
   function switchWorkspace(){
     if(sakshMode&&counterLocked)return;
     if(!sakshMode&&location.pathname==="/pos"&&!window.confirm("Finish or clear any current normal POS bill before switching. Continue only when the counter is idle."))return;
+    // Capture the actual normal route before navigating, including when a
+    // lazy page was just opened and the passive route effect has not run.
+    if(!sakshMode&&normalActivity(location.pathname))recordActivity(location.pathname);
     setWorkspaceMode(sakshMode?"normal":"saksh");
     navigate(sakshMode?"/owner":"/saksh");
   }

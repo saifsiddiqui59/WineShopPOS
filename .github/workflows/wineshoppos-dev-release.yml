@@ -155,3 +155,5 @@ jobs:
 # DEV release: contextual Luna prompts.
 
 # DEV release: default large same-name bottles and explicit ml without unit suffix.
+
+# DEV release: preserve scoped recent normal-module activity across Luna navigation.

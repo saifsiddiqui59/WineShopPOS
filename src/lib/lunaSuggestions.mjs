@@ -3,6 +3,19 @@ export function normalActivity(path){
  const p=String(path||"").split("/").filter(Boolean);
  return ({pos:"billing",inventory:"stock",purchasing:"purchase",products:"products",reports:"reports"})[p[0]]|| (p[0]==="operations"&&p[1]==="expenses"?"expenses":null);
 }
+// Keep a bounded category only, scoped to the current authenticated user/shop.
+const activityCategories=new Set(["billing","stock","purchase","products","reports","expenses"]);
+const activityKey=(userId,shopId)=>userId&&shopId?"luna-last-task:v1:"+encodeURIComponent(userId)+":"+encodeURIComponent(shopId):null;
+export function readNormalActivity(storage,userId,shopId){
+ const key=activityKey(userId,shopId);if(!key)return null;
+ try{const value=storage.getItem(key);return activityCategories.has(value)?value:null;}catch{return null;}
+}
+export function rememberNormalActivity(storage,userId,shopId,path){
+ const key=activityKey(userId,shopId),task=normalActivity(path);
+ if(!key||!activityCategories.has(task))return null;
+ try{storage.setItem(key,task);}catch{}
+ return task;
+}
 const views={billing:"billing",inventory:"stock",countSheet:"stock","risk count":"stock",purchaseSheet:"purchase",purchaseReview:"purchase",purchasing:"purchase",productSheet:"products",products:"products",expenses:"expenses",profit:"reports"};
 const actions={billing:["Start billing","open billing"],stock:["Check inventory","show inventory"],low:["Check low stock","show low stock"],count:["Start a stock count","show risk count"],purchase:["What should I order?","what should I order"],products:["Add products","open product entry sheet"],expenses:["Review expenses","open expenses"],reports:["Today's sales","How much did I sell today?"],dashboard:["View dashboard","show dashboard"]};
 const labels={billing:"Resume bill",purchaseSheet:"Continue purchase entry",purchaseReview:"Review pending purchase",productSheet:"Continue product entry",countSheet:"Resume stock count",expenses:"Resume expense entry",payrollSheet:"Resume payroll draft",orderSheet:"Resume purchase order"};
