@@ -139,3 +139,5 @@ jobs:
 # DEV release: actionable ambiguous-bill acknowledgement and manual edit regression.
 
 # DEV release: keep the environment label in document flow and verify the mode switch at desktop and mobile widths.
+
+# DEV: compact dismissible trial strip, responsive layouts and stride-scaled runway motion.

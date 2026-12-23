@@ -1266,7 +1266,7 @@ function SakshWorkspace({active,onCounterState}){
       <div className="saksh-thread-list">{threads.map(t=><button key={t.id} type="button" className={"saksh-thread"+(t.id===thread.id?" selected":"")} aria-pressed={t.id===thread.id} onClick={()=>select(t.id)}><span>{t.title}</span>{t.pending&&<span className="saksh-working-dot" aria-label="Working"/>}</button>)}</div>
     </aside>
     <main className="saksh-main">
-      {active&&emptyHome&&inkEnabled&&<SakshInkBackground/>}
+      {active&&emptyHome&&inkEnabled&&!showConcierge&&<SakshInkBackground/>}
       <div className="saksh-toolbar no-print">
         {!sidebarOpen&&<button type="button" className="saksh-icon" title="Expand sidebar" aria-label="Expand sidebar" onClick={()=>setSidebarOpen(true)}><PanelLeftOpen size={18}/></button>}
         {!sidebarOpen&&home?<h1 className="saksh-toolbar-title">LUNA</h1>:<span className="saksh-toolbar-title">{home?"":WORKSPACES[thread.view]||"Workspace"}</span>}

@@ -484,7 +484,7 @@ export default function SaaSBanner() {
           </Link>
         ) : null}
 
-        {saas.lastCheckedAt ? (
+        {saas.lastCheckedAt && !environment.qa ? (
           <span className="wsp-access-check" style={{fontSize:11,color:"var(--ws-muted)",marginLeft:"auto"}}>
             access checked {new Date(saas.lastCheckedAt).toLocaleTimeString()}
           </span>
