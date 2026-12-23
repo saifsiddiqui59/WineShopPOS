@@ -418,7 +418,9 @@ function SakshWorkspace({active,onCounterState,activity}){
   const [requireCounterWake,setRequireCounterWake]=useState(false);
   const diagnosticsVisible=useRef(false);diagnosticsVisible.current=menu==="settings";
   const hintsRef=useRef([]);
-  hintsRef.current=useMemo(()=>catalogueSpeechHints(products,billingAliases),[products,billingAliases]);
+  const speechHintList=useMemo(()=>catalogueSpeechHints(products,billingAliases),[products,billingAliases]);
+  hintsRef.current=speechHintList;
+  const speechCatalogueRef=useRef(null);speechCatalogueRef.current={products,aliases:billingAliases,ready:!loadingData&&!dataError};
   const fragmentTimer=useRef(null);
   const deviceRequest=useRef(0);
   async function refreshMicrophones(){
@@ -1140,6 +1142,7 @@ function SakshWorkspace({active,onCounterState,activity}){
         if(!current())break;
         const view=voiceWorkspaceView(sessionState,threadsRef.current.find(t=>t.id===sessionState.id));
         const fragment=sessionState.fragment;
+        const catalogue=speechCatalogueRef.current;
         if(fragment){
           clearBillingFragment(sessionState);
           const combined=joinBillingFinal(fragment,final,Date.now());
@@ -1147,9 +1150,9 @@ function SakshWorkspace({active,onCounterState,activity}){
             // Only join an independently verified catalogue instruction. Never
             // make a product from unrecognized background speech.
             const state=liveBillsRef.current[sessionState.id]||emptyLiveBill();
-            const wake=extractWakePhrase(combined.text),command=counterBillInstruction(wake.detected?wake.command:combined.text,state,products,billingAliases,view==="billing");
-            const revised=reviseLiveBill(state,command,products,billingAliases);
-            if(revised.status==="ready"&&revised.rows.every(row=>matchingLiveProducts(row.query,products,billingAliases).length||suggestBillProducts(row.query,products,billingAliases).length)){
+            const wake=extractWakePhrase(combined.text),command=counterBillInstruction(wake.detected?wake.command:combined.text,state,catalogue.products,catalogue.aliases,view==="billing");
+            const revised=reviseLiveBill(state,command,catalogue.products,catalogue.aliases);
+            if(catalogue.ready&&!state.speechReview&&revised.status==="ready"&&revised.rows.every(row=>matchingLiveProducts(row.query,catalogue.products,catalogue.aliases).length||suggestBillProducts(row.query,catalogue.products,catalogue.aliases).length)){
               final=combined;
             }else{
               flagIncompleteWorkspace(sessionState,"Incomplete billing instruction. Repeat the full product and quantity.");
@@ -1160,7 +1163,7 @@ function SakshWorkspace({active,onCounterState,activity}){
           }
         }
         if((sessionState.requireWake||sessionState.awaitWake)&&!hasCounterWake(final.text))continue;
-        if((view==="home"||view==="billing")&&!loadingData&&!dataError&&incompleteBillingFinal(final.text,view==="billing")){
+        if((view==="home"||view==="billing")&&catalogue.ready&&!liveBillsRef.current[sessionState.id]?.speechReview&&incompleteBillingFinal(final.text,view==="billing")){
           sessionState.fragment={...final,until:Date.now()+BILLING_FRAGMENT_MS};
           clearTimeout(fragmentTimer.current);
           fragmentTimer.current=setTimeout(()=>{
@@ -1205,6 +1208,7 @@ function SakshWorkspace({active,onCounterState,activity}){
       if(!current())return;
       const wasIncomplete=Boolean(sessionState.fragment)||(!sessionState.requireWake&&liveSpeechBusy.current);
       clearBillingFragment(sessionState);
+      if(sessionState.capture&&!reusableMicrophone(sessionState.capture,sessionState.deviceId))releaseLiveCapture(sessionState);
       recognition.current=null;releaseRecognitionAudio(r);setListening(false);liveSpeechBusy.current=false;setInterim("");setLivePreview(null);
       if(wasIncomplete)flagIncompleteWorkspace(sessionState,"Incomplete speech. Repeat or verify the current draft.");
       const restart=localRecognitionRestart({elapsedMs:performance.now()-recognizerStartedAt,rapidEnds:sessionState.rapidEnds,hadFinal});

@@ -140,7 +140,7 @@ export function microphoneLevel(samples){
 // each command. It is not speaker verification or biometric identification.
 export function hasCounterWake(value){
  const text=String(value||"").trim();
- return /^(?:hey|हे|हेय)\s+/iu.test(text)&&extractWakePhrase(text).detected;
+ return /^(?:hey|हे|हेय)\s+(?:luna|loona|लूना|लुना|saksh|saaksh|साक्ष|सक्ष|साक्श)(?=$|[\s,।.!?])/iu.test(text);
 }
 // Buffer only recognizably incomplete billing finals, not valid short
 // corrections ("no three", "add two") or general conversation.

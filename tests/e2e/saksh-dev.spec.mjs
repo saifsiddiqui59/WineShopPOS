@@ -1635,3 +1635,70 @@ test('synthetic browser: brewery home backdrop, theme preference and active-work
  await page.getByRole('button',{name:'Luna settings',exact:true}).click();await page.getByLabel('Home background',{exact:true}).selectOption('none');await expect(bg).toHaveCount(0);await page.reload();await expect(bg).toHaveCount(0);
  await page.getByRole('button',{name:'Luna settings',exact:true}).click();await page.getByLabel('Home background',{exact:true}).selectOption('brewery');await page.keyboard.press('Escape');await expect(bg).toBeVisible();await send(page,'open billing');await expect(bg).toHaveCount(0);expect(mutations).toEqual([]);expect(aiRequests).toEqual([]);expect(errors).toEqual([]);
 });
+
+test('synthetic browser: local microphone hints, reuse, split speech, wake filtering and language switching',async({page})=>{
+ await page.addInitScript(()=>{
+   window.__audioFixture={acquisitions:0,stopped:0,recognizers:[],track:null};
+   class FixtureTrack extends EventTarget{
+     constructor(){super();this.readyState='live';this.kind='audio';this.enabled=true;this.muted=false;this.label='USB fixture mic';}
+     getSettings(){return {noiseSuppression:true,autoGainControl:true,echoCancellation:true};}
+     stop(){if(this.readyState==='live'){this.readyState='ended';window.__audioFixture.stopped++;}}
+     disconnect(){this.readyState='ended';this.dispatchEvent(new Event('ended'));}
+   }
+   Object.defineProperty(navigator.mediaDevices,'enumerateDevices',{configurable:true,value:async()=>[{kind:'audioinput',deviceId:'usb-fixture',label:'USB fixture mic'}]});
+   Object.defineProperty(navigator.mediaDevices,'getUserMedia',{configurable:true,value:async constraints=>{
+     if(constraints.audio.deviceId?.exact!=='usb-fixture')throw Error('Wrong microphone');
+     const track=new FixtureTrack();window.__audioFixture.track=track;window.__audioFixture.acquisitions++;
+     return {getAudioTracks:()=>[track],getTracks:()=>[track]};
+   }});
+   class Phrase{constructor(phrase,boost){this.phrase=phrase;this.boost=boost;}}
+   class RecognitionFixture{
+     constructor(){this.processLocally=false;this.phrases=[];this.results=[];window.__audioFixture.recognizers.push(this);window.__audioRecognizer=this;}
+     static async available({processLocally}){if(!processLocally)throw Error('Cloud forbidden');return 'available';}
+     start(track){if(!this.processLocally||track!==window.__audioFixture.track)throw Error('Non-local microphone');this.started=true;this.onstart?.();}
+     abort(){this.started=false;this.onend?.();}
+     finish(){this.started=false;this.onend?.();}
+     emit(text){const i=this.results.length,item=[{transcript:text}];item.isFinal=true;this.results.push(item);this.onresult?.({resultIndex:i,results:this.results});}
+   }
+   Object.defineProperty(window,'SpeechRecognition',{configurable:true,value:RecognitionFixture});
+   Object.defineProperty(window,'SpeechRecognitionPhrase',{configurable:true,value:Phrase});
+ });
+ const {mutations,errors,aiRequests}=await setup(page);
+ await page.getByRole('button',{name:'Luna settings',exact:true}).click();
+ await page.getByLabel('Enhanced microphone (experimental echo/noise suppression)',{exact:true}).check();
+ await page.getByLabel('Noisy counter: require Hey Luna before each spoken command',{exact:true}).check();
+ await page.getByText('Microphone diagnostics',{exact:true}).click();
+ await page.getByRole('button',{name:'Refresh microphone list',exact:true}).click();
+ await page.getByLabel('Microphone device',{exact:true}).selectOption('usb-fixture');
+ await page.keyboard.press('Escape');
+ await page.getByRole('button',{name:'Speak',exact:true}).click();
+ await expect.poll(()=>page.evaluate(()=>window.__audioRecognizer?.started)).toBe(true);
+ expect(await page.evaluate(()=>window.__audioRecognizer.phrases.some(p=>p.phrase==='Synthetic Bottle A'))).toBe(true);
+ await page.evaluate(()=>window.__audioRecognizer.emit('Hey Luna, start billing'));
+ await page.evaluate(()=>window.__audioRecognizer.emit('Hey Luna, bill for two'));
+ await page.evaluate(()=>window.__audioRecognizer.emit('Synthetic Bottle A'));
+ const draft=page.getByLabel('Live billing draft',{exact:true});
+ await expect(draft).toContainText('2 × Synthetic Bottle A');
+ await page.evaluate(()=>window.__audioRecognizer.emit('no nine Synthetic Bottle A'));
+ await expect(draft).toContainText('2 × Synthetic Bottle A');
+ await page.evaluate(()=>window.__audioRecognizer.emit('Hey Luna, no three Synthetic Bottle A'));
+ await expect(draft).toContainText('3 × Synthetic Bottle A');
+ await page.evaluate(()=>window.__audioRecognizer.finish());
+ await expect.poll(()=>page.evaluate(()=>window.__audioFixture.recognizers.length)).toBe(2);
+ await expect.poll(()=>page.evaluate(()=>window.__audioRecognizer.started)).toBe(true);
+ expect(await page.evaluate(()=>window.__audioFixture.acquisitions)).toBe(1);
+ await page.getByLabel('Live voice language',{exact:true}).selectOption('hi-IN');
+ await expect.poll(()=>page.evaluate(()=>window.__audioRecognizer.lang)).toBe('hi-IN');
+ await expect.poll(()=>page.evaluate(()=>window.__audioRecognizer.started)).toBe(true);
+ await expect(draft).toContainText('3 × Synthetic Bottle A');
+ expect(await page.evaluate(()=>window.__audioFixture.acquisitions)).toBe(2);
+ expect(await page.evaluate(()=>window.__audioFixture.stopped)).toBe(1);
+ await page.getByRole('button',{name:'Luna settings',exact:true}).click();
+ await page.getByText('Microphone diagnostics',{exact:true}).click();
+ await expect(page.getByLabel('Microphone health',{exact:true})).toContainText('USB fixture mic · connected');
+ await page.evaluate(()=>window.__audioFixture.track.disconnect());
+ await expect(page.getByLabel('Microphone health',{exact:true})).toContainText('disconnected');
+ await expect(draft).toContainText('3 × Synthetic Bottle A');
+ expect(aiRequests).toEqual([]);expect(errors).toEqual([]);
+ expect(mutations.filter(x=>/complete_sale|adjust_stock|record_expense/i.test(x))).toEqual([]);
+});

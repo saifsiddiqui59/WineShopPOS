@@ -144,6 +144,7 @@ test('only bounded unfinished billing finals join and noisy counter wake is anch
  assert.equal(hasCounterWake('Hey Luna, bill for two'),true);
  assert.equal(hasCounterWake('customer says Hey Luna bill for two'),false);
  assert.equal(hasCounterWake('Hey Lunatic bill for two'),false);
+ assert.equal(hasCounterWake('hey stranger hey Luna bill for two'),false);
  const fragment={text:'bill for two',until:1000+BILLING_FRAGMENT_MS,alternatives:[{transcript:'bill for two',confidence:.8},{transcript:'bill for three',confidence:.75}]};
  const final={text:'Fixture Alpha',alternatives:[{transcript:'Fixture Alpha',confidence:.9}]};
  assert.equal(joinBillingFinal(fragment,final,1200).text,'bill for two Fixture Alpha');
