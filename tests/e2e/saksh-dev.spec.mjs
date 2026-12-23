@@ -1570,3 +1570,13 @@ test('synthetic browser: fixed 500 ml bottle size cutoff and typo suggestions us
  expect(aiRequests).toHaveLength(0);expect(errors).toEqual([]);
  expect(mutations.filter(x=>/complete_sale|adjust_stock|record_expense/i.test(x))).toEqual([]);
 });
+
+
+test('synthetic browser: Luna suggestions adapt after normal stock work',async({page})=>{
+ const {mutations,errors,aiRequests}=await setup(page);
+ await page.getByRole('button',{name:'Normal app',exact:true}).click();
+ await page.getByRole('navigation',{name:'Main navigation'}).getByRole('link',{name:'Stock',exact:true}).click();
+ await page.getByRole('button',{name:'Luna AI',exact:true}).click();
+ await expect(page.locator('.saksh-suggestions').getByRole('button',{name:'Start a stock count',exact:true})).toBeVisible();
+ expect(aiRequests).toEqual([]);expect(mutations).toEqual([]);expect(errors).toEqual([]);
+});

@@ -15,6 +15,7 @@ import PurchaseAlertCenter from "./PurchaseAlertCenter";
 import ShopAlertCenter from "./ShopAlertCenter";
 import { sakshAvailable,setWorkspaceMode } from "../lib/sakshMode";
 import { lazyPage } from "../lib/lazyPage";
+import { normalActivity } from "../lib/lunaSuggestions.mjs";
 import "../pages/saksh.css";
 const Saksh = lazyPage(() => import("../pages/Saksh"));
 
@@ -45,11 +46,15 @@ function pageMeta(pathname) {
 }
 
 export default function Layout() {
-  const { profile } = useAuth();
+  const { profile,session } = useAuth();
   const location = useLocation();
   const navigate=useNavigate();
   const canSwitch=sakshAvailable&&profile?.role==="ADMIN";
   const sakshMode=canSwitch&&location.pathname==="/saksh";
+  const activityScope=(session?.user?.id||"")+":"+(profile?.shop_id||"");
+  const [recentTask,setRecentTask]=useState(null);
+  useEffect(()=>{const task=normalActivity(location.pathname);if(canSwitch&&task)setRecentTask({scope:activityScope,task});},[location.pathname,activityScope,canSwitch]);
+  const activity=recentTask?.scope===activityScope?recentTask.task:null;
   const [openedSaksh,setOpenedSaksh]=useState(sakshMode);
   const [counterLocked,setCounterLocked]=useState(false);
   useEffect(()=>{if(sakshMode)setOpenedSaksh(true);},[sakshMode]);
@@ -165,7 +170,7 @@ export default function Layout() {
           ))}
         </div> : null}
       </div>}
-      <div className="page-area">{canSwitch&&(openedSaksh||sakshMode)&&<div hidden={!sakshMode}><Saksh active={sakshMode} onCounterState={setCounterLocked}/></div>}{!sakshMode&&<Outlet/>}</div>
+      <div className="page-area">{canSwitch&&(openedSaksh||sakshMode)&&<div hidden={!sakshMode}><Saksh active={sakshMode} onCounterState={setCounterLocked} activity={activity}/></div>}{!sakshMode&&<Outlet/>}</div>
     </main>
   </div>;
 }
