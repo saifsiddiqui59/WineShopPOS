@@ -1,0 +1,39 @@
+name: DEV one real bill qualification
+on:
+  push:
+    branches: [audit/dev-billing-cost-2000-20261224]
+    paths: ['.github/workflows/dev-one-real-bill.yml']
+permissions:
+  contents: read
+concurrency:
+  group: dev-uat-billing-cost
+  cancel-in-progress: false
+jobs:
+  one-bill:
+    if: github.repository == 'saifsiddiqui59/WineShopPOS' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: node --check tests/e2e/dev-uat-one-bill-ui.mjs
+      - run: npm ci
+      - run: npx playwright install chromium --with-deps
+      - name: One normal DEV checkout
+        env:
+          DEV_UAT_EMAIL: ${{ secrets.DEV_UAT_EMAIL }}
+          DEV_UAT_PASSWORD: ${{ secrets.DEV_UAT_PASSWORD }}
+          UAT_HEADED: '1'
+        run: xvfb-run -a node tests/e2e/dev-uat-one-bill-ui.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: dev-one-bill-evidence
+          path: billing-evidence/
+          retention-days: 3
+          if-no-files-found: ignore
