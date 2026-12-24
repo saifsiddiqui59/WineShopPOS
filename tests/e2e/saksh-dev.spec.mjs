@@ -1803,6 +1803,10 @@ test('synthetic browser: named multi-item voice corrections reach reviewed cart 
  await say('set Synthetic Bottle A to four');
  await expect(draft).toContainText('4 × Synthetic Bottle A');
  await expect(draft).toContainText('3 × Synthetic Bottle B');
+ await say('Synthetic Bottle B is not available');
+ await expect(draft).toContainText('3 × Synthetic Bottle B');
+ await expect(draft.getByRole('button',{name:'Add to cart',exact:true})).toBeDisabled();
+ await expect(draft).toContainText(/remove all Synthetic Bottle B/i);
  await say('replace Synthetic Bottle B with Synthetic Bottle C');
  await expect(draft).toContainText('3 × Synthetic Bottle C');
  await expect(draft).not.toContainText('3 × Synthetic Bottle B');
