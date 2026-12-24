@@ -605,3 +605,27 @@ test('repeated standalone counter order requires clarification rather than doubl
  assert.equal(different.status,'ready');
  assert.deepEqual(different.rows,[{quantity:3,query:'Tuborg'}]);
 });
+
+test('named unavailable-product conversation holds the draft and requests an explicit removal or replacement',()=>{
+ const products=[{id:'a',active:true,name:'Fixture Alpha Can',barcode:'123',sizeMl:500},{id:'b',active:true,name:'Fixture Beta Bottle',barcode:'456',sizeMl:650},{id:'c',active:true,name:'Fixture Gamma Can',barcode:'789',sizeMl:500}];
+ const base=reviseLiveBill(emptyLiveBill(),'bill for two Fixture Alpha and one Fixture Beta',products);
+ for(const phrase of ['Fixture Alpha is out of stock','Fixture Alpha is not available','Fixture Alpha नहीं है','Fixture Alpha नाही','Fixture Alpha nahi hai']){
+   const command=counterBillInstruction(phrase,base,products,[],true);
+   assert.equal(isLiveBillInstruction(command,true),true,phrase);
+   assert.equal(isLiveBillInstruction(command,false),false,phrase);
+   const held=reviseLiveBill(base,command,products);
+   assert.equal(held.status,'clarify',phrase);
+   assert.deepEqual(held.rows,base.rows,phrase);
+   assert.match(held.notice,/remove all Fixture Alpha/i,phrase);
+   assert.match(held.notice,/replace Fixture Alpha with/i,phrase);
+   assert.equal(resolveLiveBill(held,products,held.revision).ok,false,phrase);
+   const replaced=reviseLiveBill(held,'replace Fixture Alpha with Fixture Gamma',products);
+   assert.equal(replaced.status,'ready');
+   assert.deepEqual(replaced.rows.map(row=>row.quantity),[1,2]);
+ }
+ const unknown=reviseLiveBill(base,'Fixture Unknown is out of stock',products);
+ assert.equal(unknown.status,'clarify');
+ assert.deepEqual(unknown.rows,base.rows);
+ assert.doesNotMatch(unknown.notice,/remove all Fixture Unknown/i);
+ assert.equal(isLiveBillInstruction('is Fixture Alpha available',true),false);
+});
