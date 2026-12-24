@@ -1783,6 +1783,15 @@ test('synthetic browser: named multi-item voice corrections reach reviewed cart 
  await say('bill for two Synthetic Bottle A and three Synthetic Bottle B');
  await expect(draft).toContainText('2 × Synthetic Bottle A');
  await expect(draft).toContainText('3 × Synthetic Bottle B');
+ // Exact acknowledgements and generic price questions do not change or block
+ // the reviewed bill. Orders and explicit corrections still follow the reducer.
+ await say('okay');
+ await expect(page.getByRole('status').filter({hasText:'Conversation ignored. Billing draft unchanged.'})).toBeVisible();
+ await expect(draft.getByRole('button',{name:'Add to cart',exact:true})).toBeEnabled();
+ await say('what is the price of this');
+ await expect(draft).toContainText('2 × Synthetic Bottle A');
+ await expect(draft).toContainText('3 × Synthetic Bottle B');
+ await expect(draft.getByRole('button',{name:'Add to cart',exact:true})).toBeEnabled();
  await say('set Synthetic Bottle A to four');
  await expect(draft).toContainText('4 × Synthetic Bottle A');
  await expect(draft).toContainText('3 × Synthetic Bottle B');
