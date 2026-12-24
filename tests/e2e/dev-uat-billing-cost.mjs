@@ -11,12 +11,13 @@ const password=process.env.DEV_UAT_PASSWORD;
 const count=Number(process.env.UAT_BILL_COUNT||10000);
 const run=process.env.GITHUB_RUN_ID||Date.now().toString();
 assert(Number.isInteger(count)&&count>=1&&count<=10000,"Invalid bill target");
-assert(email&&password,"Missing dedicated DEV UAT login");
+const manual=process.env.UAT_MANUAL_LOGIN==="1";
+assert(manual||(email&&password),"Missing dedicated DEV UAT login");
 fs.mkdirSync("billing-evidence",{recursive:true});
 const report={run,shop:SHOP,target:count,confirmed:0,received:0,sales:[],status:"RUNNING"};
 const save=()=>fs.writeFileSync("billing-evidence/report.json",JSON.stringify(report,null,2));
 save();
-const browser=await chromium.launch({headless:process.env.UAT_HEADED!=="1"});
+const browser=await chromium.launch({headless:!manual&&process.env.UAT_HEADED!=="1"});
 const page=await browser.newPage({viewport:{width:1440,height:900},serviceWorkers:"block"});
 page.setDefaultTimeout(30000);
 // Deny all production and third-party traffic; never replace an API response.
@@ -80,10 +81,15 @@ async function receive(p,n){
 }
 try{
   await page.goto(WEB+"/#/login");
-  await page.getByLabel("Email",{exact:true}).fill(email);
-  await page.getByLabel("Password",{exact:true}).fill(password);
-  await page.getByRole("button",{name:"Login",exact:true}).click();
-  await page.getByRole("navigation",{name:"Main navigation"}).waitFor();
+  if(manual){
+    console.log("Sign into the isolated DEV UAT shop in the visible browser. Password is not recorded.");
+    await page.getByRole("navigation",{name:"Main navigation"}).waitFor({timeout:600000});
+  }else{
+    await page.getByLabel("Email",{exact:true}).fill(email);
+    await page.getByLabel("Password",{exact:true}).fill(password);
+    await page.getByRole("button",{name:"Login",exact:true}).click();
+    await page.getByRole("navigation",{name:"Main navigation"}).waitFor();
+  }
   assert.equal(await read("rpc/current_shop_id",{}),SHOP,"Wrong shop; no business writes permitted");
   const profile=await read("rpc/my_profile",{}), user=Array.isArray(profile)?profile[0]:profile;
   assert(user?.id||user?.user_id,"Missing UAT profile");
