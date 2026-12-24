@@ -1694,3 +1694,9 @@ Use Speak for continuous local command billing, with optional enhanced microphon
 
 ### Current DEV home appearance — restored original (2026-12-24)
 Avatar and brewery experiments are suspended at owner request. The original animated ink home is restored; former brewery preferences automatically use ink. The plain background remains optional. No automatic 3D asset generation or loading. Earlier avatar/background descriptions above are historical only. Billing, voice, inventory, adaptive prompts and trial dismissal remain unchanged. Do not resume avatar work unless explicitly requested.
+
+
+### DEV conversational billing foundation — counter chatter
+While an active voice bill has items, standalone acknowledgements and generic price questions (for example, okay, yes, how much, कितना हुआ, किती झाले) leave the draft unchanged. Luna does not answer these questions aloud or charge AI tokens. Product-bearing questions, stock shortages, mixed instructions and ambiguous corrections are not treated as harmless chatter. Continue with explicit quantity/product corrections and review Add to cart manually. This is not speaker identification or full ambient conversation billing.
+
+A standalone repeat of the same uniquely matched product and quantity in the current voice bill now requires clarification rather than automatically doubling the line. Say **add two [product]** to explicitly request extra items, or choose **Keep previous draft** to ignore the repeat. Different quantities and compound instructions retain existing semantics. This protects against a common cashier echo; it does not identify the speaker or deduplicate all conversations.
