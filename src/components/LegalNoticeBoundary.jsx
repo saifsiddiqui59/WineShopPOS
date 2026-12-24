@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Outlet } from "react-router-dom";
+import LunaSetupDownload from "./LunaSetupDownload";
 import { supabase } from "../lib/supabase";
 import { useAuth } from "../context/AuthContext";
 import { getDeviceId, getSessionId } from "../lib/clientIdentity";
@@ -102,6 +103,7 @@ export default function LegalNoticeBoundary() {
         <div className="wsp-legal-content">
           {String(state.notice.content || "").split(/\n{2,}/).map((paragraph, index) => <p key={index}>{paragraph}</p>)}
         </div>
+        <LunaSetupDownload/>
         <label className="wsp-legal-check">
           <input type="checkbox" checked={checked} onChange={(event) => setChecked(event.target.checked)}/>
           <span>I have read and understood the Authorized Internal Pilot Use & Privacy Notice.</span>

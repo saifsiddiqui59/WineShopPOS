@@ -12,7 +12,13 @@ concurrency:
   group: wineshoppos-dev-static-release
   cancel-in-progress: false
 jobs:
+  luna-setup:
+    if: github.repository == 'saifsiddiqui59/WineShopPOS' && github.ref == 'refs/heads/dev'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/dev-luna-ai-authorisation.yml
   deploy:
+    needs: luna-setup
     if: github.repository == 'saifsiddiqui59/WineShopPOS' && github.ref == 'refs/heads/dev'
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -24,6 +30,7 @@ jobs:
       VITE_SUPABASE_ANON_KEY: sb_publishable_DhG0QdJY7ffQHa8xJNia-g_0SxrFWgI
       # DEV release: extend simplified purchase drafts, procurement and count issue guidance.
       VITE_ENV_BADGE: 'QA / DEV'
+      VITE_LUNA_AI_SETUP_PREVIEW: 'true'
       VITE_SAKSH_ENABLED: 'true'
       VITE_SAKSH_CONCIERGE_PREVIEW: 'false'
       VITE_AI_OWNER_ENABLED: 'false'
@@ -40,6 +47,10 @@ jobs:
         with:
           node-version: 22
           cache: npm
+      - uses: actions/download-artifact@v4
+        with:
+          name: Luna-Setup-DEV-win-x64
+          path: public/downloads
       - name: Build DEV only
         shell: bash
         run: |
@@ -52,6 +63,8 @@ jobs:
           node --check tests/e2e/saksh-dev.spec.mjs
           npm run build
           test -f dist/index.html
+          test -s dist/downloads/Luna-Setup-DEV.exe
+          cmp public/downloads/Luna-Setup-DEV.exe dist/downloads/Luna-Setup-DEV.exe
           test ! -e dist/saksh-assets/concierge-cat-v2.glb
           if grep -rFl 'uiurgplnsgmawvxhjzzp' dist/assets --include='*.js'; then
             echo 'Unexpected PROD database reference in DEV bundle'; exit 1
@@ -90,6 +103,8 @@ jobs:
           unset AZURE_STORAGE_KEY
           curl -fsSL --retry 5 --retry-delay 3 --max-time 30 "$WEB?release=$GITHUB_SHA" -o "$RUNNER_TEMP/dev-index"
           cmp dist/index.html "$RUNNER_TEMP/dev-index"
+          curl -fsSL --retry 5 --retry-delay 3 --max-time 120 "${WEB}downloads/Luna-Setup-DEV.exe" -o "$RUNNER_TEMP/luna-hosted-setup.exe"
+          cmp dist/downloads/Luna-Setup-DEV.exe "$RUNNER_TEMP/luna-hosted-setup.exe"
           echo "DEV_FRONTEND_RELEASE_VERIFIED" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Install browser for DEV design acceptance

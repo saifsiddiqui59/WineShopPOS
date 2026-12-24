@@ -7,6 +7,7 @@ const USER_MANUAL_REFERENCE = {
 };
 
 const TOPICS = [
+  {id:"dev_luna_windows_setup",title:"Luna Setup for Windows (DEV preview)",route:"/account?tab=about",area:"Account / About",roles:["ADMIN"],keywords:["luna setup","download luna","ai feature authorisation","windows installer"],summary:"A single optional Windows installer is available in qualified DEV builds from the agreement screen or Account → About.",steps:["Choose Download Luna Setup (.exe).","Run the installation wizard.","Open Luna POS using its shortcut.","Optionally open AI Feature Authorisation and approve the provider connection."],cautions:["The preview is unsigned and does not activate AI usage. Agreement acceptance is separate; normal billing is unaffected. Do not claim PROD availability. Revoke provider access separately when disconnecting."]},
   {id:"dev_environment_strip",title:"DEV indicator and mode switch",route:"/saksh",area:"Luna",roles:["ADMIN"],keywords:["qa badge","dev badge","normal app","luna switch"],summary:"The DEV indicator is a non-overlapping strip above the application. Use Normal app or Luna AI in the header to switch modes.",steps:["Use the Normal app button to exit Luna.","Use Luna AI in the normal application to return."],cautions:["DEV indicator is not rendered in PROD."]},
   {id:"dev_command_billing_recovery",title:"Luna local command billing recovery (DEV)",route:"/saksh",area:"Luna",roles:["ADMIN"],keywords:["microphone did not start","voice billing","speech review","speak","microphone recovery"],summary:"Local command billing preserves the draft if the microphone fails to start or speech is interrupted. Existing uncertain transcript choices remain available.",steps:["Press Speak and allow local microphone access.","If startup times out, check device and browser permissions and press Speak again.","Review unresolved speech choices and confirm Add to cart only when correct."],cautions:["No automatic checkout, no new paid speech API, and no ambient conversation billing. Browser local language support varies."]},
   {id:"dev_luna_auto",title:"Luna original home appearance (DEV)",route:"/saksh",area:"Luna",roles:["ADMIN","MANAGER","CASHIER"],keywords:["luna","hey luna","home background","animated ink","plain background"],summary:"Luna uses the original animated ink home. The plain background remains optional; former brewery preferences use ink.",steps:["Open Luna AI.","Open Luna settings and choose Animated ink (classic) or Plain background.","Say Hey Luna if local wake recognition is enabled."],cautions:["The old Hey Saksh wake phrase remains compatible. Avatar and brewery experiments are suspended. PROD is unchanged."]},
@@ -529,7 +530,7 @@ export function searchAppKnowledge(question) {
 
   return {
     question: cleaned,
-    knowledge_version: "2026-12-24-v20-home-command-dev",
+    knowledge_version: "2026-12-24-v21-setup-dev",
     read_only: true,
     manual_reference: USER_MANUAL_REFERENCE,
     found: selected.length > 0,
