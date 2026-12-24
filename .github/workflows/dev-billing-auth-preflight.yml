@@ -8,6 +8,7 @@ permissions:
 jobs:
   auth-preflight:
     runs-on: ubuntu-latest
+    environment: wineshoppos-deploy
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
@@ -40,6 +41,7 @@ jobs:
           EMAIL: ${{ secrets.WSP_E2E_EMAIL }}
           PASSWORD: ${{ secrets.WSP_E2E_PASSWORD }}
           SHOP: ${{ secrets.WSP_E2E_SHOP_ID }}
+          PUBLIC_KEY: ${{ secrets.WSP_SUPABASE_PUBLISHABLE_KEY }}
         run: |
           node --input-type=module <<'JS'
           import {chromium} from '@playwright/test';
@@ -65,11 +67,11 @@ jobs:
               return Boolean(a?.access_token);
             });
             await page.waitForFunction(()=>Boolean(JSON.parse(localStorage.getItem('sb-juhcypzoacauzmtzqnwd-auth-token')||'null')?.access_token),null,{timeout:30000});
-            const shop=await page.evaluate(async(db)=>{
+            const shop=await page.evaluate(async({db,key})=>{
               const a=JSON.parse(localStorage.getItem('sb-juhcypzoacauzmtzqnwd-auth-token'));
-              const response=await fetch(db+'/rest/v1/rpc/current_shop_id',{method:'POST',headers:{apikey:a.access_token,Authorization:'Bearer '+a.access_token,'Content-Type':'application/json'},body:'{}'});
+              const response=await fetch(db+'/rest/v1/rpc/current_shop_id',{method:'POST',headers:{apikey:key,Authorization:'Bearer '+a.access_token,'Content-Type':'application/json'},body:'{}'});
               return response.ok?response.json():null;
-            },db);
+            },{db,key:process.env.PUBLIC_KEY});
             if(shop!==process.env.SHOP)throw Error('Isolated DEV shop identity not verified; no business writes.');
             console.log('ISOLATED_DEV_AUTH_VERIFIED');
             await page.goto(web+'/#/pos');
