@@ -76,6 +76,22 @@ function target(rows,query,products=[],aliases=[]){
  // two existing rows or modify a row with an unresolved variant by inference.
  return matches.length===1&&matches[0].confirmed?matches[0].i:-1;
 }
+// A report of unavailability is not consent to remove or replace anything.
+function unavailableProductQuery(raw){
+ const m=clean(raw).match(/^(.+?)\s+(?:(?:is\s+)?(?:out of stock|not available|unavailable)|(?:नहीं|नही|nahi|no)\s+(?:है|hai)|नाही|नाहीये|nahiye|no)$/iu);
+ return m?m[1].trim():null;
+}
+function reviewUnavailableProduct(state,query,products,aliases){
+ const wanted=matchingLiveProducts(query,products,aliases);
+ const same=(a,b)=>a===b||Boolean(a.id&&b.id&&a.id===b.id);
+ const rows=wanted.length===1?state.rows.filter(row=>{
+   const found=matchingLiveProducts(row.query,products,aliases);
+   return found.length===1&&same(found[0],wanted[0]);
+ }):[];
+ if(rows.length!==1)return fail(state,"Product availability unclear. Name the exact draft product and explicitly remove or replace it. Draft unchanged.");
+ const name=rows[0].query;
+ return fail(state,"Product reported unavailable. Say remove all "+name+" or replace "+name+" with the exact replacement. Draft unchanged.");
+}
 function mergeAdd(rows,line,products,aliases){
  const next=rows.map(r=>({...r}));
  // New items must still resolve independently; an ambiguous brand is not
@@ -109,6 +125,8 @@ function compoundParts(raw){
 export function reviseLiveBill(previous,raw,products=[],aliases=[]){
  const state=previous||emptyLiveBill(),input=clean(raw);
  if(!input||input.length>500)return fail(state,"Speech was incomplete or too long. Repeat the instruction.");
+ const unavailable=unavailableProductQuery(input);
+ if(unavailable!==null)return reviewUnavailableProduct(state,unavailable,products,aliases);
  const counter=input.startsWith("counter sequence: ");
  const parts=compoundParts(counter?input.slice("counter sequence: ".length):input);
  if(parts.length===1&&!counter)return reviseSingleBill(state,input,products,aliases);
@@ -134,6 +152,8 @@ export function reviseLiveBill(previous,raw,products=[],aliases=[]){
 function reviseSingleBill(previous,raw,products=[],aliases=[]){
  const state=previous||emptyLiveBill(),text=normalizeLiveInstruction(raw);
  if(!text||text.length>500)return fail(state,"Speech was incomplete or too long. Repeat the instruction.");
+ const unavailable=unavailableProductQuery(raw);
+ if(unavailable!==null)return reviewUnavailableProduct(state,unavailable,products,aliases);
  if(cancel.test(text))return result(state,[],"Draft cancelled. No cart changes.");
  if(initial.test(text)){
    // A correction can occur inside the same final speech result.
@@ -229,7 +249,9 @@ export function isCounterSmallTalk(raw){
    || /^(?:how much(?: is (?:it|this|that))?|what(?: is|'s) the (?:price|total)(?: of (?:this|that|it))?|कितने का है|कितना हुआ|कितने पैसे हुए|किंमत किती|किती झाले|kitna hua|kitne ka hai|kiti zale|kiti jhale)$/u.test(text);
 }
 export function counterBillInstruction(raw,state,products,aliases=[],inBilling=false){
- const input=clean(raw),clauses=compoundParts(input);
+ const input=clean(raw);
+ if(inBilling&&state?.rows.length&&unavailableProductQuery(input)!==null)return input;
+ const clauses=compoundParts(input);
  if(clauses.length>1){
    const first=normalizeLiveInstruction(clauses[0]);
    if(isLiveBillInstruction(first,Boolean(state?.rows.length)))return input;
@@ -287,6 +309,7 @@ export function chooseLiveBillProduct(state,index,name,products,expectedRevision
 // Unknown speech must never automatically dispatch a transactional command.
 export function isLiveBillInstruction(raw,hasDraft=false){
  const input=clean(raw);
+ if(unavailableProductQuery(input)!==null)return Boolean(hasDraft);
  if(input.startsWith("counter sequence: "))return true;
  const text=normalizeLiveInstruction(compoundParts(input)[0]);
  if(initial.test(text))return true;
