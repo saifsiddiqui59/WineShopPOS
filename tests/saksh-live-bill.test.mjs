@@ -582,3 +582,26 @@ test('counter chatter is exact and never swallows an order or stock problem',()=
  for(const phrase of ['okay','Yes!','thank you','what is the price of this?','how much is it','कितना हुआ?','हो','ठीक आहे','kiti jhale'])assert.equal(isCounterSmallTalk(phrase),true,phrase);
  for(const phrase of ['okay add two Tuborg','yes two Tuborg','no stock','no three cans','okay, cancel draft','what is the price of two Tuborg','actually Kingfisher','हो दोन Tuborg','what is the price of this and add two','checkout','no',''])assert.equal(isCounterSmallTalk(phrase),false,phrase);
 });
+
+test('repeated standalone counter order requires clarification rather than doubling the existing line',()=>{
+ const products=[{id:'a',active:true,name:'Fixture Tuborg Can',barcode:'123',sizeMl:500},{id:'b',active:true,name:'Fixture Magnum Bottle',barcode:'456',sizeMl:650}];
+ const aliases=[{name:'tuborg',productId:'a'}];
+ const take=(state,raw)=>reviseLiveBill(state,counterBillInstruction(raw,state,products,aliases,true),products,aliases);
+ const initial=take(emptyLiveBill(),'two Tuborg');
+ const repeated=take(initial,'two Fixture Tuborg Can');
+ assert.equal(repeated.status,'clarify');
+ assert.deepEqual(repeated.rows,[{quantity:2,query:'Tuborg'}]);
+ assert.equal(resolveLiveBill(repeated,products,repeated.revision,aliases).ok,false);
+ const kept=keepPreviousLiveBill(repeated,repeated.revision);
+ assert.equal(kept.status,'ready');
+ assert.deepEqual(kept.rows,[{quantity:2,query:'Tuborg'}]);
+ const more=take(repeated,'add two Tuborg');
+ assert.equal(more.status,'ready');
+ assert.deepEqual(more.rows,[{quantity:4,query:'Tuborg'}]);
+ const other=take(initial,'two Fixture Magnum Bottle');
+ assert.equal(other.status,'ready');
+ assert.deepEqual(other.rows.map(row=>row.quantity),[2,2]);
+ const different=take(initial,'one Tuborg');
+ assert.equal(different.status,'ready');
+ assert.deepEqual(different.rows,[{quantity:3,query:'Tuborg'}]);
+});
