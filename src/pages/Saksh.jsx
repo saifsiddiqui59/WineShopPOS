@@ -51,7 +51,7 @@ import SakshUsage from "../components/SakshUsage";
 import {mergeGroqUsage} from "../../supabase/functions/saksh-dev/usage.mjs";
 import {quotaCacheKey,loadQuota,saveQuota} from "../lib/sakshQuotaCache.mjs";
 import {parseBillDraft,formatBillDraft} from "../lib/sakshBillDraft.mjs";
-import {emptyLiveBill,reviseLiveBill,resolveLiveBill,matchingLiveProducts,chooseLiveBillProduct,editLiveBillQuantity,keepPreviousLiveBill,isLiveBillInstruction,renewLiveVoiceDeadline,pendingVoiceCorrection,previewLiveBill,counterBillInstruction,isLiveBillUndo,isLiveBillCancel,recordLiveBillEdit,undoLiveBill,removeLiveBillRow,liveBillSummary,reviewLiveBillSpeech} from "../lib/sakshLiveBill.mjs";
+import {emptyLiveBill,reviseLiveBill,resolveLiveBill,matchingLiveProducts,chooseLiveBillProduct,editLiveBillQuantity,keepPreviousLiveBill,isLiveBillInstruction,renewLiveVoiceDeadline,pendingVoiceCorrection,previewLiveBill,counterBillInstruction,isLiveBillUndo,isLiveBillCancel,recordLiveBillEdit,undoLiveBill,removeLiveBillRow,liveBillSummary,reviewLiveBillSpeech,isCounterSmallTalk} from "../lib/sakshLiveBill.mjs";
 import {catalogueBillKey,billingAliasKey,readBillingAliases,setBillingAlias,prepareBillCatalogue,suggestBillProducts} from "../lib/sakshBillDraft.mjs";
 import {riskCountRequest,extractWakePhrase,isBillingWakeCommand,voiceFinal,canAutoSubmitVoice,joinVoiceSegments,isVoiceInterrupt,voiceHelpQuery,canMonitorInterruption,detectVoiceLanguage,isBareVoiceStop,prepareRecognitionAudio,releaseAudioStream,localRecognitionRestart,catalogueSpeechHints,configureSpeechHints,reusableMicrophone,microphoneHealth,observeMicrophone,microphoneLevel,hasCounterWake,incompleteBillingFinal,joinBillingFinal,BILLING_FRAGMENT_MS,localMicStartWatchdog} from "../lib/sakshVoice.mjs";
 import {readLines,splitSpeakable} from "../../supabase/functions/saksh-dev/voiceStream.mjs";
@@ -365,6 +365,11 @@ function SakshWorkspace({active,onCounterState,activity}){
     if(spoken&&(view==="billing"||(view==="home"&&isLiveBillInstruction(text,false)))&&!loadingData&&!dataError&&alternatives.length){
       const review=reviewLiveBillSpeech(state,alternatives,products,billingAliases,view==="billing");
       if(review){sessionState.until=renewLiveVoiceDeadline(sessionState,Date.now());retargetVoice(sessionState,"billing");saveLiveBill(id,{...state,revision:state.revision+1,status:"clarify",notice:review.notice},{keepUndo:true,speechReview:review});patch(id,{view:"billing"});setVoiceNotice(review.notice);return true;}
+    }
+    // Never turn exact acknowledgements or generic price chatter into a draft
+    // correction. Competing speech alternatives are reviewed above first.
+    if(spoken&&view==="billing"&&state.rows.length&&!state.speechReview&&!hasCounterWake(raw)&&isCounterSmallTalk(text)){
+      setVoiceNotice("Conversation ignored. Billing draft unchanged.");return true;
     }
     if(view==="billing"&&isLiveBillUndo(text)){sessionState.until=renewLiveVoiceDeadline(sessionState,Date.now());applyBillingUndo(id,state.revision);return true;}
     if(spoken&&editableWorkspaceView(view)){flagIncompleteWorkspace(sessionState,"Unclear field instruction. Repeat or verify this draft.");return true;}
