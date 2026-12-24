@@ -1,0 +1,55 @@
+name: DEV Playwright billing cost preflight
+on:
+  push:
+    branches: [audit/dev-billing-cost-2000-20261224]
+    paths: ['.github/workflows/dev-billing-cost-preflight.yml']
+permissions:
+  contents: read
+jobs:
+  browser-preflight:
+    if: github.repository == 'saifsiddiqui59/WineShopPOS' && github.ref == 'refs/heads/audit/dev-billing-cost-2000-20261224'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install chromium --with-deps
+      - name: Verify hosted DEV login in Chromium
+        run: |
+          mkdir -p evidence
+          node --input-type=module <<'JS'
+          import {chromium} from '@playwright/test';
+          import {writeFileSync} from 'node:fs';
+          const web='https://wspv5qa3a5e8018.z29.web.core.windows.net';
+          const db='https://juhcypzoacauzmtzqnwd.supabase.co';
+          const browser=await chromium.launch({headless:true});
+          try{
+            const page=await browser.newPage({viewport:{width:1440,height:900}});
+            const blocked=[];
+            await page.route('**/*',route=>{
+              const url=new URL(route.request().url());
+              if([web,db].includes(url.origin)&&['GET','HEAD','OPTIONS'].includes(route.request().method()))return route.continue();
+              blocked.push(url.origin);
+              return route.abort();
+            });
+            await page.goto(web+'/#/login');
+            await page.getByLabel('Email',{exact:true}).waitFor({timeout:30000});
+            await page.getByLabel('Password',{exact:true}).waitFor({timeout:30000});
+            await page.screenshot({path:'evidence/dev-login.png'});
+            writeFileSync('evidence/preflight.json',JSON.stringify({host:web,environment:'DEV',loginRendered:true,billsCreated:0,reason:'Dedicated isolated checkout test account and stock must be verified before business writes.'},null,2));
+            console.log('DEV_BROWSER_LOGIN_RENDERED; NO BUSINESS WRITES');
+          }finally{await browser.close()}
+          JS
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: dev-browser-preflight
+          path: evidence/
+          retention-days: 3
+          if-no-files-found: warn
