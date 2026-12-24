@@ -1792,6 +1792,14 @@ test('synthetic browser: named multi-item voice corrections reach reviewed cart 
  await expect(draft).toContainText('2 × Synthetic Bottle A');
  await expect(draft).toContainText('3 × Synthetic Bottle B');
  await expect(draft.getByRole('button',{name:'Add to cart',exact:true})).toBeEnabled();
+ await say('two Synthetic Bottle A');
+ await expect(draft).toContainText('2 × Synthetic Bottle A');
+ await expect(draft).toContainText('3 × Synthetic Bottle B');
+ await expect(draft.getByRole('button',{name:'Add to cart',exact:true})).toBeDisabled();
+ await draft.getByRole('button',{name:'Keep previous draft',exact:true}).click();
+ await expect(draft.getByRole('button',{name:'Add to cart',exact:true})).toBeEnabled();
+ await say('add two Synthetic Bottle A');
+ await expect(draft).toContainText('4 × Synthetic Bottle A');
  await say('set Synthetic Bottle A to four');
  await expect(draft).toContainText('4 × Synthetic Bottle A');
  await expect(draft).toContainText('3 × Synthetic Bottle B');
