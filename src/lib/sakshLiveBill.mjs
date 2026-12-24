@@ -210,6 +210,13 @@ function reviseSingleBill(previous,raw,products=[],aliases=[]){
 }
 // Short quantity-first phrases are accepted only after entering Billing.
 // A repeated quantity-first phrase adds a line; explicit "no/make it" changes it.
+// Exact, non-order conversation only. Do not swallow stock shortages, quantities,
+// product names, mixed utterances or explicit correction/cancellation commands.
+export function isCounterSmallTalk(raw){
+ const text=clean(raw).toLowerCase().replace(/\s+/gu," ");
+ return /^(?:ok|okay|yes|thank you|thanks|alright|ठीक है|हाँ|हां|धन्यवाद|ठीक आहे|हो|बरं|बरं आहे|haan|ha|theek hai|thik hai|thik aahe|barobar)$/u.test(text)
+   || /^(?:how much(?: is (?:it|this|that))?|what(?: is|'s) the (?:price|total)(?: of (?:this|that|it))?|कितने का है|कितना हुआ|कितने पैसे हुए|किंमत किती|किती झाले|kitna hua|kitne ka hai|kiti zale|kiti jhale)$/u.test(text);
+}
 export function counterBillInstruction(raw,state,products,aliases=[],inBilling=false){
  const input=clean(raw),clauses=compoundParts(input);
  if(clauses.length>1){
