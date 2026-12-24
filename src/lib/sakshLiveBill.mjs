@@ -149,6 +149,17 @@ function reviseSingleBill(previous,raw,products=[],aliases=[]){
  if(text.startsWith("counter add: ")&&state.rows.length){
    const lines=parseBillDraft(text.slice("counter add: ".length));
    if(!lines||lines.some(line=>!matchingLiveProducts(line.query,products,aliases).length&&!suggestBillProducts(normalized(line.query),products,aliases).length))return fail(state,"Repeat the product and quantity.");
+   // A standalone repeat may be the cashier echoing the customer, not an
+   // additional order. Require a unique catalogue identity and equal quantity.
+   // Explicit "add" instructions and compound sequences retain their meaning.
+   if(lines.length===1){
+     const line=lines[0],wanted=matchingLiveProducts(line.query,products,aliases);
+     if(wanted.length===1&&state.rows.some(row=>{
+       if(row.quantity!==line.quantity)return false;
+       const found=matchingLiveProducts(row.query,products,aliases);
+       return found.length===1&&(found[0]===wanted[0]||Boolean(found[0].id&&found[0].id===wanted[0].id));
+     }))return fail(state,"Possible repeated order. Say add "+line.quantity+" "+line.query+" for extra items, or keep the previous draft.");
+   }
    let rows=state.rows;
    for(const line of lines)rows=mergeAdd(rows,line,products,aliases);
    return result(state,rows,"Products added to draft.");
