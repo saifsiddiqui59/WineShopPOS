@@ -1,0 +1,49 @@
+name: DEV 10000 real UAT bills
+on:
+  push:
+    branches: [audit/dev-billing-cost-2000-20261224]
+    paths: ['.github/workflows/dev-uat-billing-cost.yml']
+permissions:
+  contents: read
+concurrency:
+  group: dev-uat-billing-cost
+  cancel-in-progress: false
+jobs:
+  real-billing:
+    if: github.repository == 'saifsiddiqui59/WineShopPOS' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Validate browser runner syntax
+        run: node --check tests/e2e/dev-uat-billing-cost.mjs
+      - name: Verify normal DEV UAT login configuration
+        env:
+          DEV_UAT_EMAIL: ${{ secrets.DEV_UAT_EMAIL }}
+          DEV_UAT_PASSWORD: ${{ secrets.DEV_UAT_PASSWORD }}
+        run: |
+          if [[ -z "$DEV_UAT_EMAIL" || -z "$DEV_UAT_PASSWORD" ]]; then
+            echo "::error::Dedicated DEV UAT login is not configured. No login or billing attempted."
+            exit 1
+          fi
+      - run: npm ci
+      - run: npx playwright install chromium --with-deps
+      - name: Actual DEV checkout with headed Chromium
+        env:
+          DEV_UAT_EMAIL: ${{ secrets.DEV_UAT_EMAIL }}
+          DEV_UAT_PASSWORD: ${{ secrets.DEV_UAT_PASSWORD }}
+          UAT_BILL_COUNT: '10000'
+          UAT_HEADED: '1'
+        run: xvfb-run -a node tests/e2e/dev-uat-billing-cost.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: dev-real-billing-evidence
+          path: billing-evidence/
+          retention-days: 3
+          if-no-files-found: ignore
