@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {emptyLiveBill,reviseLiveBill,resolveLiveBill,chooseLiveBillProduct,keepPreviousLiveBill,matchingLiveProducts,isLiveBillInstruction,renewLiveVoiceDeadline,pendingVoiceCorrection,previewLiveBill,counterBillInstruction,isLiveBillUndo,recordLiveBillEdit,undoLiveBill,removeLiveBillRow,liveBillSummary,reviewLiveBillSpeech} from '../src/lib/sakshLiveBill.mjs';
+import {emptyLiveBill,reviseLiveBill,resolveLiveBill,chooseLiveBillProduct,keepPreviousLiveBill,matchingLiveProducts,isLiveBillInstruction,renewLiveVoiceDeadline,pendingVoiceCorrection,previewLiveBill,counterBillInstruction,isLiveBillUndo,recordLiveBillEdit,undoLiveBill,removeLiveBillRow,liveBillSummary,reviewLiveBillSpeech,isCounterSmallTalk} from '../src/lib/sakshLiveBill.mjs';
 import {billingAliasKey,readBillingAliases,setBillingAlias,prepareBillCatalogue,matchBillProducts,suggestBillProducts} from '../src/lib/sakshBillDraft.mjs';
 test('explicit aliases cannot shadow exact catalogue products or barcodes and are scoped to user and shop',()=>{
  const p={id:'1',active:true,name:'Tuborg Classic CAN',barcode:'123',sizeMl:500},q={id:'2',active:true,name:'Tuborg Strong CAN',barcode:'456',sizeMl:500};
@@ -576,4 +576,9 @@ test('explicit named corrections support multi-product command billing without c
  }
  assert.deepEqual(reviseLiveBill(base,'change Fixture Alpha to zero',products).rows,[base.rows[1]]);
  assert.equal(reviseLiveBill(base,'set it to three',products).status,'clarify');
+});
+
+test('counter chatter is exact and never swallows an order or stock problem',()=>{
+ for(const phrase of ['okay','Yes!','thank you','what is the price of this?','how much is it','कितना हुआ?','हो','ठीक आहे','kiti jhale'])assert.equal(isCounterSmallTalk(phrase),true,phrase);
+ for(const phrase of ['okay add two Tuborg','yes two Tuborg','no stock','no three cans','okay, cancel draft','what is the price of two Tuborg','actually Kingfisher','हो दोन Tuborg','what is the price of this and add two','checkout','no',''])assert.equal(isCounterSmallTalk(phrase),false,phrase);
 });
