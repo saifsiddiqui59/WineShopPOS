@@ -90,6 +90,12 @@ history.
 <!-- WSP_DEC2026_BEGIN -->
 ## What's new — December 2026
 
+### Safer billing and simpler discounts (December 2026)
+
+- **Discounts** no longer need manager approval. Pick a reason and complete the sale. Changing an item's price still needs approval for a Cashier.
+- **Offline sales** are shown as saved only after this device has really stored them. If saving fails, the bill stays open with the message "Sale was NOT saved on this device".
+- **Retry Same Checkout** keeps the bill on hold if the internet drops again, so one payment cannot become two bills.
+
 ### New menu — where everything is (December 2026)
 
 The menu is now grouped by the job you are doing. Every page shows a one-line "what this page is for" under the tabs, and old links still open the new page. Who can open each page has not changed.
@@ -220,7 +226,7 @@ You may update display name, phone and profile image URL. Email/role/shop securi
 4. Scan the same barcode again to increase quantity.
 5. Adjust quantity if needed.
 6. Optionally select a known customer while online.
-7. Enter allowed discount if applicable.
+7. Enter a discount if applicable and pick its reason. No approval is needed.
 8. Select CASH, UPI or CARD (the bill panel keeps these and **Complete Sale** visible while the item list scrolls).
 9. For UPI/Card, record the reference if available.
 10. Select Complete Sale.
@@ -495,7 +501,7 @@ Normal POS customer capture remains optional.
 
 If internet fails after the catalog was loaded:
 - continue emergency billing,
-- the sale is encrypted/queued locally,
+- the sale is encrypted/queued locally (if you see **Sale was NOT saved on this device**, the bill is still open: try again before taking the next customer),
 - reconnect,
 - synchronize,
 - resolve any conflict instead of forcing inventory.
@@ -612,6 +618,9 @@ Refresh cloud stock and retry. Do not manually force a lower inventory number.
 
 ### Offline sale not syncing
 Reconnect internet, open Offline Queue and retry synchronization. If conflict remains, Manager should review live stock.
+
+### Previous checkout is unresolved
+Do not take payment again and do not re-enter the bill. When the internet is back, select **Retry Same Checkout**. If the internet drops during the retry, the bill stays on hold; retry again later.
 
 ### OCR product match looks wrong
 Do not confirm. Correct the product match/quantity/price first.
@@ -876,9 +885,9 @@ At POS:
 1. Add products.
 2. Enter discount/change item sale price only when required.
 3. Select a standardized reason.
-4. If policy requires it, request approval.
-5. MANAGER/ADMIN reviews in **Day & Staff → Waiting for Approval**.
-6. Complete sale after approval.
+4. For a discount only, complete the sale. No approval is needed; the reason is saved on the bill.
+5. If a Cashier changed an item's price, select Request Approval. MANAGER/ADMIN reviews it in **Day & Staff → Waiting for Approval**.
+6. Complete the price-changed sale after approval.
 
 Changing controlled pricing after approval requires a new approval.
 
@@ -1259,7 +1268,7 @@ Fast POS is optimized for counter speed:
 3. Current Sale remains visible with quantity controls and line totals.
 4. Open Customer & Offers only for loyalty, coupons, store credit or gift vouchers.
 5. Review Amount to Collect and choose CASH, UPI or CARD.
-6. Complete Sale. Existing approval rules still apply to manual discount or changed sale price.
+6. Complete Sale. A discount needs a reason but no approval; a Cashier's changed sale price still needs approval.
 
 Inventory Current Stock columns use the right-edge resize control and remember widths in the browser.
 

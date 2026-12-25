@@ -1,3 +1,5 @@
+import { txDone } from "./idbTransaction.js";
+
 const DB_NAME = "wineshoppos_offline_v1";
 const DB_VERSION = 1;
 const QUEUE_STORE = "sale_queue";
@@ -44,6 +46,7 @@ async function getCryptoKey() {
       ["encrypt", "decrypt"]
     );
     store.put({ id: KEY_ID, key });
+    await txDone(tx);
     return key;
   } finally {
     db.close();
@@ -91,7 +94,8 @@ export async function queueOfflineSale(payload) {
   const encrypted = await encryptPayload(payload);
   const db = await openDb();
   try {
-    const tx = db.transaction(QUEUE_STORE, "readwrite");
+    // This is the only copy of the sale, so ask for it to survive a power cut too.
+    const tx = db.transaction(QUEUE_STORE, "readwrite", { durability: "strict" });
     tx.objectStore(QUEUE_STORE).put({
       id: payload.clientSaleId,
       createdAt: payload.offlineCreatedAt,
@@ -100,6 +104,7 @@ export async function queueOfflineSale(payload) {
       lastError: null,
       ...encrypted,
     });
+    await txDone(tx);
   } finally {
     db.close();
   }

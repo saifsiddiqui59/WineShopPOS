@@ -331,7 +331,8 @@ export function ShopProvider({ children }) {
     couponCode="",
     loyaltyPoints=0,
     storeCreditAmount=0,
-    giftVoucherCode=""
+    giftVoucherCode="",
+    retryingUnknown=false
   }={}) {
     const clientSaleId=checkoutId||crypto.randomUUID();
     const terminalId=getTerminalId();
@@ -351,6 +352,10 @@ export function ShopProvider({ children }) {
     const connectivity=await probeBackendConnectivity().catch(()=>({reachable:false}));
 
     if(!connectivity.reachable){
+      // The first attempt may already be a sale, so never queue or release this bill.
+      if(retryingUnknown){
+        return{ok:false,unknown:true,checkoutId:clientSaleId,message:"Connection dropped during the retry. Do not repeat payment. Retry the same checkout when the connection is back."};
+      }
       if(Number(discount||0)>0||hasPriceOverride||hasCommercial){
         return{ok:false,definitive:true,message:"Discounts, price overrides, loyalty, coupons and vouchers require an online authorization check."};
       }
@@ -394,7 +399,7 @@ export function ShopProvider({ children }) {
         setSales((rows)=>[offlineSale,...rows]);
         return{ok:true,offline:true,checkoutId:clientSaleId,sale:offlineSale,message:"Sale saved securely offline with frozen price/quantity economics. Sync when the backend is reachable."};
       }catch(e){
-        return{ok:false,definitive:true,message:e.message||String(e)};
+        return{ok:false,definitive:true,message:`Sale was NOT saved on this device. The bill is still open; try again. (${e.message||String(e)})`};
       }
     }
 

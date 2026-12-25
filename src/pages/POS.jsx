@@ -656,7 +656,8 @@ export default function POS({sakshCommand=null,onSakshResult=null,onSakshCounter
     const saved=activeCheckout.payload;
     const r=await completeSale(retryCart,saved.paymentMethod,{
       ...(saved.options||{}),
-      checkoutId:activeCheckout.id
+      checkoutId:activeCheckout.id,
+      retryingUnknown:true
     });
 
     if(r.ok&&!r.offline){
@@ -839,7 +840,7 @@ export default function POS({sakshCommand=null,onSakshResult=null,onSakshCounter
         return;
       }
       if(/OVERRIDE_APPROVAL_REQUIRED/i.test(r.message||"")){
-        setMessage("This cashier discount/price change requires manager approval.");
+        setMessage("This price change requires manager approval.");
         return;
       }
       if(/OVERRIDE_NOT_APPROVED/i.test(r.message||"")){
@@ -1322,7 +1323,7 @@ export default function POS({sakshCommand=null,onSakshResult=null,onSakshCounter
 
           {paymentMethod!=="CASH"?<label>Payment Reference<input value={paymentReference} onChange={(e)=>setPaymentReference(e.target.value)} placeholder={`${paymentMethod} reference`}/></label>:null}
 
-          {needsReason&&!approvalRequestId?<button type="button" className="secondary-button pos-v5h-approval-button" disabled={!cart.length||busy||checkoutPhase!=="EDITING"||!backendReachable} onClick={requestApproval}>{busy?"Working...":"Request Approval (if required)"}</button>:null}
+          {hasPriceOverride&&!approvalRequestId?<button type="button" className="secondary-button pos-v5h-approval-button" disabled={!cart.length||busy||checkoutPhase!=="EDITING"||!backendReachable} onClick={requestApproval}>{busy?"Working...":"Request Approval (if required)"}</button>:null}
 
           <button type="button" className="primary-button pos-v5h-complete" disabled={!cart.length||busy||checkoutPhase!=="EDITING"} onClick={checkout}>
             {busy?"Processing...":backendReachable?`Complete Sale · ${money.format(finalDue)}`:"Save Offline Sale"}
