@@ -647,3 +647,21 @@ test('local price queries distinguish bill total, a unique item, and ambiguous p
  for(const phrase of ['what is the price of Fixture Alpha and add two Fixture Beta','how much is it and checkout','yes','add two Fixture Alpha','what is the price of Fixture Alpha; remove one'])assert.equal(localBillPriceReply(phrase,draft,products),null,phrase);
  assert.equal(JSON.stringify(draft),before);
 });
+
+test('local stock enquiries distinguish missing stock, zero, stale snapshot and exact products without editing a bill',()=>{
+ const products=[{id:'a',active:true,name:'Fixture Alpha Can',barcode:'123',price:100,sizeMl:500},{id:'b',active:true,name:'Fixture Beta Bottle',barcode:'456',price:200,sizeMl:650},{id:'c',active:true,name:'Fixture Gamma Bottle',barcode:'789',price:150,sizeMl:650}];
+ const draft=reviseLiveBill(emptyLiveBill(),'bill for two Fixture Alpha and one Fixture Beta',products);
+ const before=JSON.stringify(draft),stock={a:12,b:0};
+ const ask=(phrase,inventory=stock,sync='LIVE',ready=true,state=draft)=>liveBillModule.localBillStockReply?.(phrase,state,products,[],inventory,sync,ready);
+ for(const phrase of ['is Fixture Alpha available','how many Fixture Alpha are in stock','stock of Fixture Alpha','Fixture Alpha स्टॉक में है','Fixture Alpha स्टॉकमध्ये आहे'])assert.equal(ask(phrase),'Fixture Alpha Can: 12 units in the current stock snapshot.',phrase);
+ assert.equal(ask('is Fixture Beta available'),'Fixture Beta Bottle: 0 units in the current stock snapshot.');
+ assert.equal(ask('is Fixture Gamma available'),'Fixture Gamma Bottle: stock not verified.');
+ assert.equal(ask('is Fixture Alpha available',stock,'DEGRADED'),'Fixture Alpha Can: 12 units in the current stock snapshot. Live sync is not confirmed.');
+ assert.equal(ask('is Fixture Alpha available',{a:null}),'Fixture Alpha Can: stock not verified.');
+ assert.equal(ask('is Fixture Unknown available'),'Stock not verified. Say the exact product name and size.');
+ assert.equal(ask('is it available'),'Which product? Say its exact name.');
+ assert.equal(ask('is it available',stock,'LIVE',true,reviseLiveBill(emptyLiveBill(),'bill for two Fixture Alpha',products)),'Fixture Alpha Can: 12 units in the current stock snapshot.');
+ assert.equal(ask('is Fixture Alpha available',stock,'LIVE',false),'Catalogue not ready. Check stock after it loads.');
+ for(const phrase of ['Fixture Alpha is not available','is Fixture Alpha not available','is Fixture Alpha available and add two Fixture Beta','stock of Fixture Alpha; remove one','is it available and checkout','what is the price of Fixture Alpha','yes'])assert.equal(ask(phrase),null,phrase);
+ assert.equal(JSON.stringify(draft),before);
+});
