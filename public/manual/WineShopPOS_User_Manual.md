@@ -90,6 +90,13 @@ history.
 <!-- WSP_DEC2026_BEGIN -->
 ## What's new — December 2026
 
+### Safer billing and simpler discounts (December 2026)
+
+- **Discounts** no longer need manager approval. Pick a reason and complete the sale. Changing an item's price still needs approval for a Cashier.
+- **Offline sales** are shown as saved only after this device has really stored them. If saving fails, the bill stays open with the message "Sale was NOT saved on this device".
+- **Retry Same Checkout** keeps the bill on hold if the internet drops again, so one payment cannot become two bills.
+- **Close Shift** checks this device's offline bills again and stays blocked if they are waiting or cannot be read.
+
 ### New menu — where everything is (December 2026)
 
 The menu is now grouped by the job you are doing. Every page shows a one-line "what this page is for" under the tabs, and old links still open the new page. Who can open each page has not changed.
@@ -220,7 +227,7 @@ You may update display name, phone and profile image URL. Email/role/shop securi
 4. Scan the same barcode again to increase quantity.
 5. Adjust quantity if needed.
 6. Optionally select a known customer while online.
-7. Enter allowed discount if applicable.
+7. Enter a discount if applicable and pick its reason. No approval is needed.
 8. Select CASH, UPI or CARD (the bill panel keeps these and **Complete Sale** visible while the item list scrolls).
 9. For UPI/Card, record the reference if available.
 10. Select Complete Sale.
@@ -340,7 +347,7 @@ Never manually increase stock to imitate a return.
 
 When Telegram Alerts are connected, the owner gets a shift summary on Telegram when a close is requested and when it is closed. Day & Staff → Daily Closing shows the whole day.
 
-The app may block closing if this device still has unsynced/conflicting offline sales.
+Closing is blocked while this device still has unsynced/conflicting offline sales, or if its offline bills could not be read. In that case reload the page and try again.
 
 ## 7. Products
 
@@ -495,7 +502,7 @@ Normal POS customer capture remains optional.
 
 If internet fails after the catalog was loaded:
 - continue emergency billing,
-- the sale is encrypted/queued locally,
+- the sale is encrypted/queued locally (if you see **Sale was NOT saved on this device**, the bill is still open: try again before taking the next customer),
 - reconnect,
 - synchronize,
 - resolve any conflict instead of forcing inventory.
@@ -612,6 +619,9 @@ Refresh cloud stock and retry. Do not manually force a lower inventory number.
 
 ### Offline sale not syncing
 Reconnect internet, open Offline Queue and retry synchronization. If conflict remains, Manager should review live stock.
+
+### Previous checkout is unresolved
+Do not take payment again and do not re-enter the bill. When the internet is back, select **Retry Same Checkout**. If the internet drops during the retry, the bill stays on hold; retry again later.
 
 ### OCR product match looks wrong
 Do not confirm. Correct the product match/quantity/price first.
@@ -876,9 +886,9 @@ At POS:
 1. Add products.
 2. Enter discount/change item sale price only when required.
 3. Select a standardized reason.
-4. If policy requires it, request approval.
-5. MANAGER/ADMIN reviews in **Day & Staff → Waiting for Approval**.
-6. Complete sale after approval.
+4. For a discount only, complete the sale. No approval is needed; the reason is saved on the bill.
+5. If a Cashier changed an item's price, select Request Approval. MANAGER/ADMIN reviews it in **Day & Staff → Waiting for Approval**.
+6. Complete the price-changed sale after approval.
 
 Changing controlled pricing after approval requires a new approval.
 
@@ -1259,7 +1269,7 @@ Fast POS is optimized for counter speed:
 3. Current Sale remains visible with quantity controls and line totals.
 4. Open Customer & Offers only for loyalty, coupons, store credit or gift vouchers.
 5. Review Amount to Collect and choose CASH, UPI or CARD.
-6. Complete Sale. Existing approval rules still apply to manual discount or changed sale price.
+6. Complete Sale. A discount needs a reason but no approval; a Cashier's changed sale price still needs approval.
 
 Inventory Current Stock columns use the right-edge resize control and remember widths in the browser.
 
@@ -1647,3 +1657,60 @@ status. It is not a reporting/compliance function.
 Normal clean days close automatically. Use this page only if WineShopPOS shows
 an end-of-day issue that needs attention.
 <!-- /DAILY_CLOSING_OPERATIONS_20260920 -->
+
+## DEV preview — simpler forms and actionable errors
+In the DEV preview, Add/Edit Product shows essential fields before optional SKU, subcategory, alcohol percentage and image/online verification. Existing exact barcode matches show links to the existing product and (for new manual entry only) receiving more stock; no duplicate product is saved. In Stock In, compact receiving is the default. Show full spreadsheet restores the existing columns; Next Issue or Fix next required step takes you to the first outstanding header, product or financial check. Invoice charges and discounts are still editable and included in existing reconciliation. Expense reference is optional and expandable. A failed or uncertain expense or receipt must be checked in history before retrying. No automatic retry, approval, stock change or new AI service is introduced. Existing billing is unchanged. These DEV instructions do not describe a new PROD release.
+
+### DEV preview: remaining forms and count guidance
+SAKSH purchase drafts show core quantities and prices first. Show batch and expiry reveals optional fields; populated batch or expiry fields remain visible. Purchase notes and expected PO delivery date remain editable. Procurement receiving keeps invoice charges and discounts under an expandable section; their amounts still contribute to landed cost. Physical Stock Count offers Uncounted only; if any loaded count rows remain blank, Submit Count guides the operator to those rows without writing a submission. Explicit zero, final review and approval remain separate. If a count submission or approval is uncertain, refresh the session and inventory before repeating. Uncertain purchase orders are checked in order history before retrying. No additional AI or scheduled jobs.
+
+
+## Experimental DEV-only SAKSH Wine Concierge preview
+In a developer build explicitly enabling the preview, open SAKSH Settings → Wine Concierge (experimental). Choose the approved uncompressed local GLB file. It remains on this device in memory; the model is not uploaded or saved. The preview appears only on the idle empty home screen and is removed during active voice, billing, pending commands or open counter work. Choose Disable concierge preview to remove it. Browser reduced-motion settings are respected. If the preview is unavailable, continue normal billing; no business logic, AI quota or data is affected. This feature is not deployed or enabled in PROD.
+
+
+## DEV: Luna (formerly SAKSH) automatic concierge
+The assistant is now named Luna in DEV. Open the existing AI assistant route to see the built-in V4 character automatically on the idle home screen. No model upload is needed. Use Settings → Wine Concierge (experimental) → Show Wine Concierge on home page to turn it off. Optional local overrides remain available. Say Hey Luna; Hey Saksh remains a compatibility wake phrase. Animation unloads during active voice or billing. No new AI provider or database operations. PROD is unchanged.
+
+### DEV environment indicator
+The red QA / DEV · V5 · NOT PROD indicator is a narrow strip above the application rather than a floating badge. It does not cover the Normal app / Luna AI switch or other header controls. The production application does not display this DEV indicator.
+
+### DEV Luna runway choreography
+Luna approaches the center of the stage using three walk cycles, transitions into a held waist pose, turns, greets, and finishes in a stationary fashion stance. The same reduced-motion and billing/voice safeguards apply. The demo login uses the same DEV build.
+
+### DEV login identity
+The current V5 DEV host shows QA / DEV · NOT PROD on login and the application strip. The demo link additionally shows DEMO LOGIN. Demo is an account entry mode on DEV, not a separate deployment. Full DEV demo shops retain their isolated test inventory; disposable demo accounts reset their temporary data.
+
+### DEV: Luna Black Cat
+The built-in idle-home character uses an original black feline-inspired outfit with boots, gloves, dark eyewear and rig-attached pointed ears. Two walk cycles, a waist pose, turn and final held stance replace the cocktail-dress sequence. Reduced-motion, voice and billing guards remain. Local GLB overrides retain their own appearance. DEV and full demo accounts use the same build.
+
+### DEV phone layout and demo trial
+Active demo/trial access uses a compact banner with a close button, remembered for that user and expiry in the browser. Paid renewal and critical notices remain separate; the server still enforces expiry. On phones, navigation and header controls wrap, module tabs scroll, inventory is shown as stock cards, and Sell includes a View bill shortcut. Luna starts with conversations collapsed on small screens, and uses a stride-scaled entrance, frame-synchronized motion and a quieter background while the 3D character is visible.
+
+### DEV: Luna fitted fashion costume and trial dismissal
+Luna uses a fitted black athletic outfit with fashion styling, cat ears and dark accessories, approaching the camera before blending into a held waist pose. The trial strip has an explicit Dismiss button with a 44px touch target, and dismissal uses a normalized expiry key with browser storage and an in-memory fallback. No expiry or access changes. Appearance and real-phone acceptance require visual verification.
+
+### DEV full demo stock notifications
+The isolated full DEV demo shop excludes stock-adjustment entries from the high-priority notification bell. Its initial 3,000 sample bottles generated 30 manual-adjustment records; these remain visible in inventory history and owner exception review. Other alert types and all ordinary DEV/production shop alerts remain unchanged. The trial banner and Luna appearance are unchanged by this fix.
+
+### DEV adaptive Luna prompts
+Four locally ranked suggestions reflect verified stock, current-day sales/purchases, recent normal-app module use and recoverable drafts. Activity categories are transient and account/shop scoped. No new AI calls, telemetry or automatic transactions. Resume opens a saved draft for review.
+
+### Luna home background (DEV)
+The default idle home now features original local brewery and cellar artwork with copper tanks, bottles, barrels and amber light. Luna settings → Home background switches between Brewery & wine cellar, Animated ink (classic), and Plain background. Previous explicit background disablement is honored. Background uses static SVG without external calls or animation load, hides when working or listening, and never intercepts controls. Current avatar remains unchanged pending separate quality review.
+
+### DEV command billing: microphone recovery and final review
+Use Speak for continuous local command billing, with optional enhanced microphone and noisy-counter wake-prefix settings. If the microphone does not start within 15 seconds after local language readiness, listening stops, the draft remains available, and you can check permission/device and press Speak again. If an uncertain transcript is already waiting for review, stopping or interrupting later speech retains the available choices. Verify the current draft and explicitly Add to cart; checkout remains manual. This is command billing only, not automatic interpretation of cashier-customer conversations. Advanced local speech capabilities depend on the installed browser and language pack.
+
+### Current DEV home appearance — restored original (2026-12-24)
+Avatar and brewery experiments are suspended at owner request. The original animated ink home is restored; former brewery preferences automatically use ink. The plain background remains optional. No automatic 3D asset generation or loading. Earlier avatar/background descriptions above are historical only. Billing, voice, inventory, adaptive prompts and trial dismissal remain unchanged. Do not resume avatar work unless explicitly requested.
+
+
+### DEV conversational billing foundation — counter chatter
+While an active voice bill has items, standalone acknowledgements and generic price questions (for example, okay, yes, how much, कितना हुआ, किती झाले) leave the draft unchanged. Luna does not answer these questions aloud or charge AI tokens. Product-bearing questions, stock shortages, mixed instructions and ambiguous corrections are not treated as harmless chatter. Continue with explicit quantity/product corrections and review Add to cart manually. This is not speaker identification or full ambient conversation billing.
+
+A standalone repeat of the same uniquely matched product and quantity in the current voice bill now requires clarification rather than automatically doubling the line. Say **add two [product]** to explicitly request extra items, or choose **Keep previous draft** to ignore the repeat. Different quantities and compound instructions retain existing semantics. This protects against a common cashier echo; it does not identify the speaker or deduplicate all conversations.
+
+When a named item is reported unavailable during local billing (for example, "Tuborg is not available", "Tuborg नहीं है", or "Tuborg नाही"), Luna keeps the existing draft and requests clarification. If it uniquely matches a draft item, Luna suggests the existing **remove all [product]** or **replace [product] with [replacement]** commands. Review the corrected draft before transferring it to the cart. A spoken shortage does not update recorded stock or select a substitute automatically.
+
+The settings panel closes when the local Hey Luna microphone is enabled or stopped from its settings button, so the normal microphone control remains accessible. This does not change microphone permissions or recognition mode.
