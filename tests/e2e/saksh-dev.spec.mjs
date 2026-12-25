@@ -344,6 +344,7 @@ test('synthetic browser: wake word opens billing and corrections use zero AI req
  const {mutations,errors,aiRequests}=await setup(page);
  await page.getByRole('button',{name:'Luna settings',exact:true}).click();
  await page.getByRole('button',{name:'Enable Hey Luna (optional local wake word)',exact:true}).click();
+ await expect(page.getByLabel('Luna settings panel',{exact:true})).toHaveCount(0);
  await expect.poll(()=>page.evaluate(()=>!!window.__wakeRecognizer?.started)).toBe(true);
  await page.evaluate(()=>window.__wakeRecognizer.emit('ambient bill for 9 Synthetic Bottle A'));
  expect(aiRequests).toHaveLength(0);
@@ -1803,6 +1804,10 @@ test('synthetic browser: named multi-item voice corrections reach reviewed cart 
  await say('set Synthetic Bottle A to four');
  await expect(draft).toContainText('4 × Synthetic Bottle A');
  await expect(draft).toContainText('3 × Synthetic Bottle B');
+ await say('Synthetic Bottle B is not available');
+ await expect(draft).toContainText('3 × Synthetic Bottle B');
+ await expect(draft.getByRole('button',{name:'Add to cart',exact:true})).toBeDisabled();
+ await expect(draft).toContainText(/remove all Synthetic Bottle B/i);
  await say('replace Synthetic Bottle B with Synthetic Bottle C');
  await expect(draft).toContainText('3 × Synthetic Bottle C');
  await expect(draft).not.toContainText('3 × Synthetic Bottle B');
