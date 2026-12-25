@@ -1,4 +1,4 @@
-import { txDone } from "./idbTransaction.js";
+import { txPromise } from "./offlinePurchaseDraft.js";
 
 const DB_NAME = "wineshoppos_checkout_journal_v1";
 const DB_VERSION = 1;
@@ -50,7 +50,7 @@ async function getCryptoKey() {
       ["encrypt", "decrypt"],
     );
     store.put({ id: KEY_ID, key });
-    await txDone(tx);
+    await txPromise(tx);
     return key;
   } finally {
     db.close();
@@ -114,7 +114,7 @@ export async function saveCheckoutAttempt({ id, shopId, userId, payload }) {
   try {
     const tx = db.transaction(ATTEMPT_STORE, "readwrite");
     tx.objectStore(ATTEMPT_STORE).put(row);
-    await txDone(tx);
+    await txPromise(tx);
   } finally {
     db.close();
   }
@@ -155,7 +155,7 @@ export async function updateCheckoutAttempt(id, updates = {}) {
     if (!current) return null;
     const next = { ...current, ...updates, updatedAt: new Date().toISOString() };
     store.put(next);
-    await txDone(tx);
+    await txPromise(tx);
     return next;
   } finally {
     db.close();

@@ -1,4 +1,4 @@
-import { txDone } from "./idbTransaction.js";
+import { txPromise } from "./offlinePurchaseDraft.js";
 
 const DB_NAME = "wineshoppos_offline_v1";
 const DB_VERSION = 1;
@@ -46,7 +46,7 @@ async function getCryptoKey() {
       ["encrypt", "decrypt"]
     );
     store.put({ id: KEY_ID, key });
-    await txDone(tx);
+    await txPromise(tx);
     return key;
   } finally {
     db.close();
@@ -104,7 +104,7 @@ export async function queueOfflineSale(payload) {
       lastError: null,
       ...encrypted,
     });
-    await txDone(tx);
+    await txPromise(tx);
   } finally {
     db.close();
   }

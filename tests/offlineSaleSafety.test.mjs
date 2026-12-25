@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 
 import { queueOfflineSale, listOfflineSales } from "../src/lib/offlineQueue.js";
-import { saveCheckoutAttempt } from "../src/lib/checkoutJournal.js";
+import { saveCheckoutAttempt, updateCheckoutAttempt } from "../src/lib/checkoutJournal.js";
 
 // Minimal IndexedDB: writes only become visible when the transaction commits,
 // and `failWritesTo` makes a commit abort the way a full disk does.
@@ -42,6 +42,7 @@ function installFakeIndexedDb({ failWritesTo = null } = {}) {
     },
   };
   globalThis.indexedDB = { open: () => request(db) };
+  return { failWritesTo: (name) => { failWritesTo = name; } };
 }
 
 const sale = { clientSaleId: "sale-1", offlineCreatedAt: "2026-12-25T10:00:00.000Z", items: [] };
@@ -66,6 +67,18 @@ test("an offline sale is not reported saved when its encryption key could not be
 test("billing is blocked when the checkout recovery record cannot be saved", async () => {
   installFakeIndexedDb({ failWritesTo: "attempts" });
   await assert.rejects(saveCheckoutAttempt(attempt), /QuotaExceededError/);
+});
+
+test("billing is blocked when the checkout recovery key cannot be saved", async () => {
+  installFakeIndexedDb({ failWritesTo: "crypto_keys" });
+  await assert.rejects(saveCheckoutAttempt(attempt), /QuotaExceededError/);
+});
+
+test("a failed checkout status update is reported, so auto print is skipped rather than repeated", async () => {
+  const storage = installFakeIndexedDb();
+  await saveCheckoutAttempt(attempt);
+  storage.failWritesTo("attempts");
+  await assert.rejects(updateCheckoutAttempt("checkout-1", { autoPrintRequested: true }), /QuotaExceededError/);
 });
 
 // ShopContext is a React module, so run its real completeSale source with the browser parts stubbed.
