@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {emptyLiveBill,reviseLiveBill,resolveLiveBill,chooseLiveBillProduct,keepPreviousLiveBill,matchingLiveProducts,isLiveBillInstruction,renewLiveVoiceDeadline,pendingVoiceCorrection,previewLiveBill,counterBillInstruction,isLiveBillUndo,recordLiveBillEdit,undoLiveBill,removeLiveBillRow,liveBillSummary,reviewLiveBillSpeech,isCounterSmallTalk,localBillPriceReply} from '../src/lib/sakshLiveBill.mjs';
+import {emptyLiveBill,reviseLiveBill,resolveLiveBill,chooseLiveBillProduct,keepPreviousLiveBill,matchingLiveProducts,isLiveBillInstruction,renewLiveVoiceDeadline,pendingVoiceCorrection,previewLiveBill,counterBillInstruction,isLiveBillUndo,recordLiveBillEdit,undoLiveBill,removeLiveBillRow,liveBillSummary,reviewLiveBillSpeech,isCounterSmallTalk} from '../src/lib/sakshLiveBill.mjs';
+import * as liveBillModule from '../src/lib/sakshLiveBill.mjs';
+const localBillPriceReply=(...args)=>liveBillModule.localBillPriceReply?.(...args);
 import {billingAliasKey,readBillingAliases,setBillingAlias,prepareBillCatalogue,matchBillProducts,suggestBillProducts} from '../src/lib/sakshBillDraft.mjs';
 test('explicit aliases cannot shadow exact catalogue products or barcodes and are scoped to user and shop',()=>{
  const p={id:'1',active:true,name:'Tuborg Classic CAN',barcode:'123',sizeMl:500},q={id:'2',active:true,name:'Tuborg Strong CAN',barcode:'456',sizeMl:500};
