@@ -22,7 +22,7 @@ jobs:
       VITE_SUPABASE_URL: https://juhcypzoacauzmtzqnwd.supabase.co
       SUPABASE_PROJECT_ID: juhcypzoacauzmtzqnwd
       VITE_SUPABASE_ANON_KEY: sb_publishable_DhG0QdJY7ffQHa8xJNia-g_0SxrFWgI
-      # DEV release: restored home, command microphone recovery, named corrections and counter repeat protection (#129, #131).
+      # DEV release: named unavailability review and microphone settings accessibility repair (#132).
       VITE_ENV_BADGE: 'QA / DEV'
       VITE_SAKSH_ENABLED: 'true'
       VITE_SAKSH_CONCIERGE_PREVIEW: 'false'
