@@ -133,6 +133,7 @@ history.</p>
 <li><strong>Discounts</strong> no longer need manager approval. Pick a reason and complete the sale. Changing an item&#39;s price still needs approval for a Cashier.</li>
 <li><strong>Offline sales</strong> are shown as saved only after this device has really stored them. If saving fails, the bill stays open with the message &quot;Sale was NOT saved on this device&quot;.</li>
 <li><strong>Retry Same Checkout</strong> keeps the bill on hold if the internet drops again, so one payment cannot become two bills.</li>
+<li><strong>Close Shift</strong> checks this device&#39;s offline bills again and stays blocked if they are waiting or cannot be read.</li>
 </ul>
 <h3 id="new-menu-where-everything-is-december-2026">New menu — where everything is (December 2026)</h3>
 <p>The menu is now grouped by the job you are doing. Every page shows a one-line &quot;what this page is for&quot; under the tabs, and old links still open the new page. Who can open each page has not changed.</p>
@@ -380,7 +381,7 @@ receipt remain on the authenticated PC.</p>
 <li>Manager approves close where required.</li>
 </ol>
 <p>When Telegram Alerts are connected, the owner gets a shift summary on Telegram when a close is requested and when it is closed. Day &amp; Staff → Daily Closing shows the whole day.</p>
-<p>The app may block closing if this device still has unsynced/conflicting offline sales.</p>
+<p>Closing is blocked while this device still has unsynced/conflicting offline sales, or if its offline bills could not be read. In that case reload the page and try again.</p>
 <h2 id="7-products">7. Products</h2>
 <h3 id="add-edit">Add/Edit</h3>
 <p>Managers/Admins use Products → Product Master.</p>

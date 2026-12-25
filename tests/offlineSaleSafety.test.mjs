@@ -128,3 +128,61 @@ test("the Sell page marks its retry of an unresolved checkout", () => {
   const start = pos.indexOf("async function retryUnknownCheckout(");
   assert.match(pos.slice(start, pos.indexOf("async function startNewSale(")), /retryingUnknown:true/);
 });
+
+function sliceSource(file, from, to) {
+  const source = fs.readFileSync(file, "utf8");
+  const start = source.indexOf(from);
+  const end = source.indexOf(to, start);
+  assert.ok(start > 0 && end > start);
+  return source.slice(start, end);
+}
+
+async function closeShift(offlineQueueCounts) {
+  const calls = [];
+  let message = "";
+  const none = { total: 0, pending: 0, conflict: 0 };
+  const deps = {
+    offlineQueueCounts,
+    offlineCounts: none,
+    setOfflineCounts() {},
+    probeBackendConnectivity: async () => ({ reachable: true }),
+    setBackendReachable() {},
+    setMessage: (text) => { message = text; },
+    parseActualCash: Number,
+    closingCashRequired: true,
+    supabase: { rpc: async (name) => { calls.push(name); return { data: { actual_cash: 500 } }; } },
+    getTerminalId: () => "terminal",
+    nextTerminalSequence: () => 1,
+    today: "2026-12-25",
+    currentShift: { id: "shift", business_date: "2026-12-25" },
+    actual: "500",
+    setActual() {},
+    setHistoricalActuals() {},
+    load: async () => {},
+  };
+  const body = sliceSource("src/pages/Shifts.jsx", "async function requestClose(", "async function reviseActual(");
+  await new Function(...Object.keys(deps), `${body}; return requestClose;`)(...Object.values(deps))();
+  return { closed: calls.includes("request_shift_close_v4"), message };
+}
+
+test("a shift closes when no offline bills are waiting", async () => {
+  assert.equal((await closeShift(async () => ({ total: 0, pending: 0, conflict: 0 }))).closed, true);
+});
+
+test("a shift does not close when this device's offline bills cannot be read", async () => {
+  const result = await closeShift(async () => { throw new Error("storage blocked"); });
+  assert.equal(result.closed, false);
+  assert.match(result.message, /could not be read/);
+});
+
+test("a shift does not close when an offline bill was saved after the page loaded", async () => {
+  const result = await closeShift(async () => ({ total: 1, pending: 1, conflict: 0 }));
+  assert.equal(result.closed, false);
+  assert.match(result.message, /Sync offline sales first/);
+});
+
+test("Daily Closing reports offline bills it could not read instead of counting zero", () => {
+  const body = sliceSource("src/pages/BusinessDayClose.jsx", "function issuesFor(", "async function loadDay(");
+  const issuesFor = new Function("offlineCounts", `${body}; return issuesFor;`)(null);
+  assert.match(issuesFor({}).join(), /could not be read/);
+});

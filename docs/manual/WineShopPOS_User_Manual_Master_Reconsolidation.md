@@ -95,6 +95,7 @@ history.
 - **Discounts** no longer need manager approval. Pick a reason and complete the sale. Changing an item's price still needs approval for a Cashier.
 - **Offline sales** are shown as saved only after this device has really stored them. If saving fails, the bill stays open with the message "Sale was NOT saved on this device".
 - **Retry Same Checkout** keeps the bill on hold if the internet drops again, so one payment cannot become two bills.
+- **Close Shift** checks this device's offline bills again and stays blocked if they are waiting or cannot be read.
 
 ### New menu — where everything is (December 2026)
 
@@ -346,7 +347,7 @@ Never manually increase stock to imitate a return.
 
 When Telegram Alerts are connected, the owner gets a shift summary on Telegram when a close is requested and when it is closed. Day & Staff → Daily Closing shows the whole day.
 
-The app may block closing if this device still has unsynced/conflicting offline sales.
+Closing is blocked while this device still has unsynced/conflicting offline sales, or if its offline bills could not be read. In that case reload the page and try again.
 
 ## 7. Products
 

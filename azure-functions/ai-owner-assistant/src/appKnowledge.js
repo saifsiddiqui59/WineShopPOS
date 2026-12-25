@@ -246,12 +246,13 @@ const TOPICS = [
     route: "/pos",
     area: "Sell → Billing",
     roles: ["ADMIN","MANAGER","CASHIER"],
-    keywords: ["retry same checkout","unresolved checkout","previous checkout","not saved on this device","offline sale","internet dropped","double bill","billed twice"],
+    keywords: ["retry same checkout","unresolved checkout","previous checkout","not saved on this device","offline sale","internet dropped","double bill","billed twice","cannot close shift"],
     summary: "An unresolved checkout stays on hold so one payment cannot become two bills. Offline sales show as saved only after this device has stored them.",
     steps: [
       "If a previous checkout is unresolved, do not take payment again or re-enter the bill.",
       "When the internet is back, select Retry Same Checkout.",
-      "If you see 'Sale was NOT saved on this device', the bill is still open: try again before serving the next customer."
+      "If you see 'Sale was NOT saved on this device', the bill is still open: try again before serving the next customer.",
+      "If Close Shift says offline bills could not be read, reload the page and try again."
     ],
     cautions: ["Never clear browser data while offline sales are waiting in Sell → Offline Bills."]
   },
