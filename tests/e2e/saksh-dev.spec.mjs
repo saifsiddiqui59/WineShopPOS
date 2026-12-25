@@ -1790,6 +1790,11 @@ test('synthetic browser: named multi-item voice corrections reach reviewed cart 
  await expect(page.getByRole('status').filter({hasText:'Conversation ignored. Billing draft unchanged.'})).toBeVisible();
  await expect(draft.getByRole('button',{name:'Add to cart',exact:true})).toBeEnabled();
  await say('what is the price of this');
+ await expect(page.getByRole('status').filter({hasText:'Which product? Say its exact name, or ask for the bill total.'})).toBeVisible();
+ await say('what is the price of Synthetic Bottle A');
+ await expect(page.getByRole('status').filter({hasText:'Synthetic Bottle A: ₹100.00 each.'})).toBeVisible();
+ await say('what is the total');
+ await expect(page.getByRole('status').filter({hasText:'Draft total: ₹500.00.'})).toBeVisible();
  await expect(draft).toContainText('2 × Synthetic Bottle A');
  await expect(draft).toContainText('3 × Synthetic Bottle B');
  await expect(draft.getByRole('button',{name:'Add to cart',exact:true})).toBeEnabled();
