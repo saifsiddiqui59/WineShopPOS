@@ -344,6 +344,7 @@ test('synthetic browser: wake word opens billing and corrections use zero AI req
  const {mutations,errors,aiRequests}=await setup(page);
  await page.getByRole('button',{name:'Luna settings',exact:true}).click();
  await page.getByRole('button',{name:'Enable Hey Luna (optional local wake word)',exact:true}).click();
+ await expect(page.getByLabel('Luna settings panel',{exact:true})).toHaveCount(0);
  await expect.poll(()=>page.evaluate(()=>!!window.__wakeRecognizer?.started)).toBe(true);
  await page.evaluate(()=>window.__wakeRecognizer.emit('ambient bill for 9 Synthetic Bottle A'));
  expect(aiRequests).toHaveLength(0);
