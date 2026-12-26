@@ -90,6 +90,12 @@ history.
 <!-- WSP_DEC2026_BEGIN -->
 ## What's new — December 2026
 
+### Automatic nightly backup (December 2026)
+
+- The shop is copied every night, at about 1:30 AM, to private storage in India. Each copy is test-restored and compared with the shop before it counts as good.
+- **Settings → Backup & Recovery** shows the last good backup. If a night is missed, linked Telegram owners get a "Backup missed" message at about 10 AM.
+- **Change History** and the daily accounting entries now show the last 2 months. Older entries are kept in the backup storage. Bills, purchases, stock, payments and reports keep all their dates.
+
 ### Safer billing and simpler discounts (December 2026)
 
 - **Discounts** no longer need manager approval. Pick a reason and complete the sale. Changing an item's price still needs approval for a Cashier.
@@ -598,11 +604,15 @@ Admin-only cleanup for test products created by mistake. A safety check shows pu
 
 ### Backup & Recovery
 
-Admin can export an operational JSON snapshot. This is not a full PostgreSQL backup.
+The shop is backed up automatically every night. This page shows the last good backup, the last full monthly copy and a warning if the latest one failed. Nightly copies are kept for 30 days and monthly copies for 8 years. If the shop's data were ever lost, up to about one day of bills could be missing.
 
-A proper backup process also requires database backup and a successful restore drill in a separate environment. Record restore-test evidence only after it actually happened.
+**Export Operational Snapshot** downloads a JSON file for reference only. It cannot rebuild the shop.
+
+Restoring a backup is done by support, not from this page. Record restore-test evidence only after a test actually happened.
 
 ### Change History (formerly Audit Log)
+
+Shows the last 2 months. Older entries are kept in the backup storage; ask support to look one up.
 
 Admin can inspect technical audit history for changes/actions captured by the backend.
 
