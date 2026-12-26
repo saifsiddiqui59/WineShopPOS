@@ -665,3 +665,45 @@ test('local stock enquiries distinguish missing stock, zero, stale snapshot and 
  for(const phrase of ['Fixture Alpha is not available','is Fixture Alpha not available','is Fixture Alpha available and add two Fixture Beta','stock of Fixture Alpha; remove one','is it available and checkout','what is the price of Fixture Alpha','yes'])assert.equal(ask(phrase),null,phrase);
  assert.equal(JSON.stringify(draft),before);
 });
+
+const counterCatalogue=[['corona','Corona Extra Premium Beer','Corona',330],['tuborg','Tuborg Strong Premium Beer CAN','Tuborg',500],['carlsberg','Carlsberg Elephant Strong Beer','Carlsberg',650],['monk','Old Monk Rum','Old Monk',180],['challenge','Royal Challenge Whisky','Royal Challenge',750],['stag','Royal Stag Whisky','Royal Stag',750],['magic','Magic Moments Vodka','Magic Moments',180],['sula','Sula Red Wine','Sula',750],['heineken','Heineken Lager Beer','Heineken',330]]
+ .map(([id,name,brand,sizeMl])=>({id,name,brand,sizeMl,active:true,price:100,sku:'S-'+id,barcode:'B-'+id}));
+const speakOrder=(raw,state=emptyLiveBill())=>{
+ const next=reviseLiveBill(state,counterBillInstruction(raw,state,counterCatalogue,[],true),counterCatalogue);
+ return {next,lines:next.rows.map(r=>{
+   const found=matchingLiveProducts(r.query,counterCatalogue);
+   return r.quantity+' '+(found.length===1?found[0].id:'choose '+suggestBillProducts(r.query,counterCatalogue).map(p=>p.id).join('/'));
+ })};
+};
+test('Speak accepts the polite words people use around a quantity and product',()=>{
+ for(const [raw,want] of [
+   ['two Corona please',['2 corona']],['Give me two Corona.',['2 corona']],['I want two Corona',['2 corona']],['can I get two Corona please',['2 corona']],['please give me one Royal Challenge',['1 challenge']],["I'll take three Tuborg",['3 tuborg']],['I would like two bottles of Corona',['2 corona']],['give me a Corona',['1 corona']],
+   ['दो Corona देना',['2 corona']],['भैया मुझे दो Corona चाहिए',['2 corona']],['मला दोन Corona पाहिजे',['2 corona']],['दोन Corona द्या',['2 corona']],['do corona dena bhaiya',['2 corona']],['ek old monk de do',['1 monk']],['एक Corona दो',['1 corona']],
+   ['give me two Corona and three Tuborg please',['2 corona','3 tuborg']],['दो Corona देना और एक Old Monk देना',['2 corona','1 monk']],['two Corona please and one Old Monk',['2 corona','1 monk']],
+ ]){const {next,lines}=speakOrder(raw);assert.equal(next.status,'ready',raw+': '+next.notice);assert.deepEqual(lines,want,raw);}
+});
+test('Speak ignores talk that only looks like an order',()=>{
+ for(const raw of ['yesterday I had two Corona at the party','कल हमने दो Corona पी थी','put six Tuborg in the fridge','फ्रिज में दस Tuborg रख दो','we need two Corona for the fridge','मुझे दो Corona नहीं चाहिए','दो Corona मत देना','I do not want two Corona please',"I don't want two Corona",'दो Corona चाहिए क्या','can I get two Corona tomorrow','दो करोना वायरस देना','please','देना','give me two','मुझे दो सौ रुपये देना','Corona please','two hundred rupees please','मला दोन Corona नको']){
+   const {next}=speakOrder(raw);assert.equal(next.rows.length,0,raw+' '+JSON.stringify(next.rows));
+   const start=speakOrder('one Royal Stag').next,kept=speakOrder(raw,start).next;
+   assert.deepEqual(kept.rows,start.rows,raw);
+ }
+});
+test('polite words are only removed from billing instructions',()=>{
+ for(const raw of ['give me the bill','give me checkout','I need to go','मुझे बिल देना'])assert.equal(counterBillInstruction(raw,emptyLiveBill(),counterCatalogue,[],true),raw);
+ assert.equal(counterBillInstruction('two Corona please',emptyLiveBill(),counterCatalogue,[],false),'two Corona please');
+});
+test('polite words do not change what a correction means',()=>{
+ const start=speakOrder('two Corona').next;
+ for(const [raw,want] of [['add two more please',['4 corona']],['make it three please',['3 corona']],['एक और देना',['3 corona']],['तीन कर दो',['3 corona']],['5 kar do',['5 corona']],['चार Corona कर दो',['4 corona']],['दो और Corona देना',['4 corona']],['remove one Corona please',['1 corona']],['give me one Old Monk',['2 corona','1 monk']],['एक Old Monk देना',['2 corona','1 monk']]])
+   assert.deepEqual(speakOrder(raw,start).lines,want,raw);
+ const repeat=speakOrder('two Corona please',start).next;
+ assert.equal(repeat.status,'clarify');assert.deepEqual(repeat.rows,start.rows);
+});
+test('any brand spoken in Hindi script is offered by sound and never chosen automatically',()=>{
+ for(const [raw,want] of [['दो कोरोना देना',['2 choose corona']],['मला दोन करोना पाहिजे',['2 choose corona']],['एक ओल्ड मंक देना',['1 choose monk']],['एक रॉयल चैलेंज',['1 choose challenge']],['एक रॉयल स्टैग देना',['1 choose stag']],['तीन टुबोर्ग कैन देना',['3 choose tuborg']],['दो मैजिक मोमेंट्स देना',['2 choose magic']],['एक सुला वाइन देना',['1 choose sula']],['दो हेनेकेन देना',['2 choose heineken']],['एक कार्ल्सबर्ग स्ट्रॉन्ग देना',['1 choose carlsberg']],['एक रॉयल देना',['1 choose challenge/stag']]])
+   assert.deepEqual(speakOrder(raw).lines,want,raw);
+ for(const raw of ['करोना वायरस','रोज़ का','पानी','सोडा','कोरोना मैजिक'])assert.deepEqual(suggestBillProducts(raw,counterCatalogue),[],raw);
+ const draft=speakOrder('दो कोरोना देना').next,alias=setBillingAlias([],draft.rows[0].query,counterCatalogue[0],counterCatalogue);
+ assert.deepEqual(matchingLiveProducts('कोरोना',counterCatalogue,alias).map(p=>p.id),['corona']);
+});

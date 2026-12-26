@@ -155,12 +155,12 @@ function oneEdit(a,b){
 const fixedTokens=new Set(["can","bottle","pack","piece","ml","beer","wine","strong","classic","premium","light","ultra","max"]);
 // Curated Hindi/Marathi transcript spellings, for suggestions only.
 // Require every requested token (including package, size and variant).
-// No generic phonetic guessing, inferred alias, or automatic selection.
+// No inferred alias or automatic selection.
 const localBrandSpellings=new Map(Object.entries({
  "टुबॉर्ग":"tuborg","टुबोर्ग":"tuborg","ट्यूबॉर्ग":"tuborg","ट्यूबोर्ग":"tuborg","टुबर्ग":"tuborg","ट्यूबर्ग":"tuborg",
  "बडवाइजर":"budweiser","बडवाइज़र":"budweiser","बडवाईजर":"budweiser","बडवाईझर":"budweiser","बडवायझर":"budweiser",
  "किंगफिशर":"kingfisher","किंगफिशर्":"kingfisher","कार्ल्सबर्ग":"carlsberg","कार्लसबर्ग":"carlsberg","कार्ल्सबर्ग्":"carlsberg",
- "मॅग्नम":"magnum","मैग्नम":"magnum","मॅगनम":"magnum","मैगनम":"magnum"
+ "वॉकर":"walker","मॅग्नम":"magnum","मैग्नम":"magnum","मॅगनम":"magnum","मैगनम":"magnum"
 }));
 const localDescriptorSpellings=new Map(Object.entries({
  "क्लासिक":"classic","क्लॅसिक":"classic","स्ट्रॉन्ग":"strong","स्ट्रॉंग":"strong","स्ट्रांग":"strong",
@@ -169,16 +169,34 @@ const localDescriptorSpellings=new Map(Object.entries({
  "बीयर":"beer","बियर":"beer","बिअर":"beer","वाइन":"wine","वाईन":"wine","एमएल":"ml"
 }));
 const localLatinBrands=new Set(localBrandSpellings.values());
+// Compare sounds, so "मंक" finds Monk and "करोना" finds Corona without a list
+// for every brand. For suggestions only, like the lists above. Vowels become "a".
+const consonants=Object.fromEntries("कk खk गk घk चs छs जs झs शs षs सs टt ठt डt ढt तt थt दt धt नn णn ङn ञn मn ंn ँn पp फp बp भp वp रr लl ळl हh".split(" ").map(x=>[...x]));
+const localSound=word=>[...word.normalize("NFD").replace(/\u093c/gu,"")].map((c,i,all)=>c==="्"?"":consonants[c]?consonants[c]+(consonants[all[i+1]]&&!/[ंँ]/u.test(c)?"a":""):"a").join("").replace(/(.)\1+/gu,"$1");
+const latinSound=word=>word.replace(/^kn/u,"n").replace(/qu/gu,"kv").replace(/ph/gu,"p").replace(/x/gu,"ks").replace(/s?ch|sh|c(?=[eiy])|[jz]|t(?=ure)/gu,"s").replace(/(?<=..)e$/u,"").replace(/(?<=[a-z])h/gu,"").replace(/[cgq]/gu,"k").replace(/d/gu,"t").replace(/m/gu,"n").replace(/[bfvw]/gu,"p").replace(/[eiouy]/gu,"a").replace(/(.)\1+/gu,"$1");
+const onlyConsonants=sound=>sound.replace(/a/gu,"").replace(/(.)\1+/gu,"$1");
+function soundTokens(word,index){
+ if(!/^\p{Script=Devanagari}+$/u.test(word))return [];
+ const sound=localSound(word),bare=onlyConsonants(sound);
+ if(sound.length<3)return [];
+ index.sounds??=[...index.tokens.keys()].filter(t=>/^[a-z]{3,24}$/u.test(t)&&!fixedTokens.has(t))
+   .flatMap(t=>[...new Set([latinSound(t),latinSound(t.replace(/g(?=[eiy])/gu,"j"))])].map(s=>[t,s]));
+ // Short names sound like everyday words, so vowel positions must agree too.
+ return [...new Set(index.sounds.filter(([,s])=>bare.length>2?onlyConsonants(s)===bare:s===sound).map(([t])=>t))];
+}
 function localScriptSuggestions(words,index,localizedVolume=false){
  // Speech engines frequently mix English brand names with Hindi/Marathi
  // variant or volume words. Require a known brand anchor and actual local
  // script conversion; generic descriptors alone cannot select candidates.
- const translated=words.map(w=>localBrandSpellings.get(w)||localDescriptorSpellings.get(w)||normalizeBillUnitToken(w));
- const hasLocalBrand=words.some(w=>localBrandSpellings.has(w));
+ const translated=words.map(w=>{
+   const known=localBrandSpellings.get(w)||localDescriptorSpellings.get(w)||normalizeBillUnitToken(w);
+   return known===w?[w,...soundTokens(w,index)]:[known];
+ });
+ const hasLocalBrand=words.some((w,i)=>localBrandSpellings.has(w)||translated[i].length>1);
  const hasLatinBrand=words.some(w=>localLatinBrands.has(w)&&index.tokens.has(w));
- const hasLocalConversion=localizedVolume||translated.some((w,i)=>w!==words[i]);
+ const hasLocalConversion=localizedVolume||translated.some((w,i)=>w[0]!==words[i]);
  if(!hasLocalBrand&&!(hasLatinBrand&&hasLocalConversion))return null;
- const buckets=translated.map(w=>index.tokens.get(w)||[]).sort((a,b)=>a.length-b.length);
+ const buckets=translated.map(ws=>[...new Set(ws.flatMap(w=>index.tokens.get(w)||[]))]).sort((a,b)=>a.length-b.length);
  return buckets[0].filter(p=>buckets.every(b=>b.includes(p))).slice(0,12);
 }
 const emptySuggestionAliases=[];
