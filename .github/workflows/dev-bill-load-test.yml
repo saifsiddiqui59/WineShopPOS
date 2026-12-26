@@ -1,26 +1,39 @@
 name: DEV bill load test
-# Temporary, branch only. Reports which test-login secrets exist, by name, never by value.
+# Temporary, branch only. Bills on the DEV app with the DEV_UAT login. The repository is public, so
+# screenshots and the report leave the runner encrypted.
 on:
   push:
     branches: [claude/bill-load-test]
     paths: ['.github/workflows/dev-bill-load-test.yml']
 permissions:
   contents: read
+concurrency:
+  group: dev-bill-load-test
+  cancel-in-progress: false
 jobs:
-  secrets:
+  bills:
     runs-on: ubuntu-latest
-    timeout-minutes: 3
+    timeout-minutes: 10
+    env:
+      BROWSER_CHANNEL: chrome
     steps:
-      - env:
-          UAT_EMAIL: ${{ secrets.UAT_EMAIL }}
-          UAT_PASSWORD: ${{ secrets.UAT_PASSWORD }}
-          UAT_USER_EMAIL: ${{ secrets.UAT_USER_EMAIL }}
-          UAT_USER_PASSWORD: ${{ secrets.UAT_USER_PASSWORD }}
-          DEV_UAT_EMAIL: ${{ secrets.DEV_UAT_EMAIL }}
-          DEV_UAT_PASSWORD: ${{ secrets.DEV_UAT_PASSWORD }}
-          DEV_E2E_EMAIL: ${{ secrets.DEV_E2E_EMAIL }}
-          DEV_E2E_PASSWORD: ${{ secrets.DEV_E2E_PASSWORD }}
-        run: |
-          for n in UAT_EMAIL UAT_PASSWORD UAT_USER_EMAIL UAT_USER_PASSWORD DEV_UAT_EMAIL DEV_UAT_PASSWORD DEV_E2E_EMAIL DEV_E2E_PASSWORD; do
-            if [ -n "${!n}" ]; then echo "FOUND $n"; else echo "missing $n"; fi
-          done
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          mkdir -p "$RUNNER_TEMP/pw" && cd "$RUNNER_TEMP/pw" && npm init -y >/dev/null
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm i --silent playwright@1.62.1
+          echo "NODE_PATH=$RUNNER_TEMP/pw/node_modules" >> "$GITHUB_ENV"
+      - name: One bill
+        env:
+          UAT_EMAIL: ${{ secrets.DEV_UAT_EMAIL }}
+          UAT_PASSWORD: ${{ secrets.DEV_UAT_PASSWORD }}
+        run: node scripts/testing/bill-load-test.mjs 1 out 1
+      - if: always()
+        run: tar cz out | openssl cms -encrypt -binary -aes256 -outform DER -out out.cms scripts/testing/bill-load-artifact.crt
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: bills-1
+          path: out.cms
+          retention-days: 3
