@@ -41,21 +41,6 @@ jobs:
           sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y >/dev/null
           sudo apt-get install -y -qq postgresql-17 >/dev/null
           /usr/lib/postgresql/17/bin/pg_dump --version
-      # TEMPORARY-DEV-MIGRATION
-      - name: Apply the backup migration to DEV if missing
-        if: github.ref == 'refs/heads/claude/shop-backup'
-        run: |
-          python3 - <<'PY'
-          import sys; sys.path.insert(0, "scripts/ops")
-          import shop_backup as b
-          assert b.ENV == "DEV"
-          v = "20261226210000"
-          b.sql("delete from public.log_archive_days where day = date '2026-12-26' and cleared_at is null")
-          if not b.sql(f"select 1 from supabase_migrations.schema_migrations where version='{v}'"):
-              b.sql(open(f"supabase/migrations/{v}_shop_backup_and_log_archive.sql").read())
-              b.sql(f"insert into supabase_migrations.schema_migrations(version,name) values('{v}','shop_backup_and_log_archive')")
-              print("applied")
-          PY
       - uses: azure/login@v2
         with:
           client-id: ${{ secrets.AZURE_CLIENT_ID }}

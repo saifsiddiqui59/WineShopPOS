@@ -6,7 +6,7 @@ two append-only logs once. Every file is downloaded again and checked before it 
 The repository is public: never print rows, totals or restore errors for PROD.
 Restore steps: docs/shared/release/SHOP_BACKUP_RESTORE_RUNBOOK.md
 """
-import csv, gzip, io, json, os, shutil, subprocess, sys, tempfile, urllib.parse, urllib.request
+import csv, gzip, io, json, os, shutil, subprocess, sys, tempfile, urllib.error, urllib.parse, urllib.request
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 
@@ -89,6 +89,13 @@ class Store:
         if back != data:
             raise RuntimeError("Azure copy differs from the file sent")
         return back
+
+    def assert_private(self, name):
+        try:
+            urllib.request.urlopen(f"{self.c.url}/{ENV.lower()}/{name}", timeout=30).close()
+        except urllib.error.HTTPError:
+            return
+        raise RuntimeError("Backup file can be opened without a login")
 
     def list(self, prefix):
         return list(self.c.list_blobs(name_starts_with=f"{ENV.lower()}/{prefix}"))
@@ -290,6 +297,7 @@ def main():
             name = f"{kind.lower()}/{today}.dump"
             size = len(dump)
             dump = store.put(name, dump)
+            store.assert_private(name)
             store.put(name.replace(".dump", ".json"), json.dumps({"taken_at": started.isoformat(), "tables": counts,
                       "figures": figures, "cron": cron}, indent=1).encode())
             saved, cleared, latest = save_logs(cur, store, today)
