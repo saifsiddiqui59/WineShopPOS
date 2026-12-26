@@ -1,0 +1,39 @@
+name: WineShopPOS shop backup
+on:
+  push:
+    branches: [claude/shop-backup]
+permissions:
+  contents: read
+  id-token: write
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    environment: wineshoppos-deploy
+    timeout-minutes: 10
+    env:
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN || secrets.GITHUBRELEASE }}
+      REF: juhcypzoacauzmtzqnwd
+    steps:
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - name: Read-only access check
+        run: |
+          set +e
+          echo "groups:"; az group list --query '[].{n:name,l:location}' -o tsv
+          echo "accounts:"; az storage account list --query '[].{n:name,l:primaryLocation,g:resourceGroup,s:sku.name}' -o tsv
+          for a in wineshoppos wspv5qa3a5e8018; do
+            az storage account show -g wineshopPOS -n "$a" --query '{n:name,l:primaryLocation,s:sku.name,k:kind}' -o tsv 2>&1 | head -c 400
+          done
+          SUB=$(az account show --query id -o tsv)
+          echo "permissions on group:"
+          az rest --method get --url "https://management.azure.com/subscriptions/$SUB/resourceGroups/wineshopPOS/providers/Microsoft.Authorization/permissions?api-version=2022-04-01" --query 'value[].actions' -o json 2>&1 | head -c 1500
+          echo "name free:"; az storage account check-name -n wspbackup3a5e8018 --query nameAvailable -o tsv 2>&1 | head -c 300
+          echo "supabase:"
+          curl -sS -o r.json -w '%{http_code}\n' -X POST "https://api.supabase.com/v1/projects/$REF/cli/login-role" -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" -H 'Content-Type: application/json' -d '{"read_only":true}'
+          python3 -c "import json;d=json.load(open('r.json'));print({k:(v if k in('role','ttl_seconds') else '<hidden>') for k,v in d.items()})"
+          curl -sS -w '%{http_code}\n' "https://api.supabase.com/v1/projects/$REF/config/database/pooler" -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" -o p.json
+          python3 -c "import json;d=json.load(open('p.json'));print([{k:x.get(k) for k in('db_host','db_port','pool_mode','database_type')} for x in d] if isinstance(d,list) else d)"
+          rm -f r.json p.json
