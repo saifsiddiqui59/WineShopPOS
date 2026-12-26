@@ -2,6 +2,7 @@ import {providerTextDeltas,generalVoicePromptAllowed} from "./voiceStream.mjs";
 import {validateIntentReply} from "./intent.mjs";
 import {parseContextIds,responseContext,sanitizeModelHistory} from "./context.mjs";
 import {groqUsage,mergeGroqUsage} from "./usage.mjs";
+import {MAX_AUDIO,allowSpeech,transcribe,validWav} from "./transcribe.mjs";
 // DEV-only SAKSH read-only milestone. Production modules copied from main unchanged.
 // No service-role credentials, no production access, no paid fallback.
 // Live business-data chat remains opt-in until DEV schema and data review.
@@ -996,7 +997,7 @@ async function safeFetch(url,opts,ms=12000){
 async function jsonResult(r){
   try{return await r.json();}catch{throw err(503,"Invalid service response.");}
 }
-async function callerContext(config,authorization,body){
+async function callerContext(config,authorization,body,{speech=false}={}){
   const headers={apikey:config.key,Authorization:authorization,"Content-Type":"application/json"};
   const auth=await safeFetch(config.url+"/auth/v1/user",{headers});
   if(!auth.ok)throw err(401,"Sign in again.");
@@ -1013,6 +1014,8 @@ async function callerContext(config,authorization,body){
   const scope={p_anchor_shop_id:body.selectedShopId,p_scope:body.scope};
   const trusted=await rpc("ai_resolve_context",scope);
   if(!trusted?.anchor_shop_id)throw err(403,"Owner access required.");
+  // A conversation has far more utterances than questions, so speech has its own limit.
+  if(speech){if(!allowSpeech(user.id))throw err(429,"Listening limit reached.");return {rpc,trusted,userId:user.id,scope};}
   const rate=await rpc("ai_rate_limit_check",scope);
   if(!rate?.allowed)throw err(429,"AI limit reached.");
   return {rpc,trusted,userId:user.id,scope};
@@ -1245,6 +1248,16 @@ Deno.serve(async req=>{
     if(req.method!=="POST")return response(405,{error:"Method not allowed."});
     const authorization=req.headers.get("Authorization")||"";
     if(!bearerToken(authorization))throw err(401,"Sign in again.");
+    if(req.headers.get("Content-Type")==="audio/wav"){
+      if(!config.groq)throw err(503,"Speech provider is not configured.","NO_PROVIDER");
+      if(Number(req.headers.get("Content-Length")||0)>MAX_AUDIO)throw err(413,"Recording too large.");
+      const params=new URL(req.url).searchParams;
+      await callerContext(config,authorization,normalizeChatBody({message:"speech",selected_shop_id:params.get("shop"),scope:"SHOP",history:[]}),{speech:true});
+      const bytes=new Uint8Array(await req.arrayBuffer());
+      if(!validWav(bytes))throw err(400,"Invalid recording.");
+      try{return response(200,await transcribe(bytes,params.get("lang"),config.groq,safeFetch));}
+      catch(e){throw e?.status===429?err(429,"Free speech quota used up for now."):err(503,"Speech provider unavailable.","PROVIDER_UNAVAILABLE");}
+    }
     if(Number(req.headers.get("Content-Length")||0)>16000)throw err(413,"Request too large.");
     const raw=await req.text();if(raw.length>16000)throw err(413,"Request too large.");
     let input;try{input=JSON.parse(raw);}catch{throw err(400,"Invalid request.");}

@@ -316,7 +316,7 @@ export function isLiveBillInstruction(raw,hasDraft=false){
  return Boolean(hasDraft&&(isLiveBillUndo(text)||cancel.test(text)||text.startsWith("counter add: ")||/^(?:no(?:[, ]|$)|actually(?:[, ]|$)|make it\s+|change it to\s+|(?:set|change)\s+.+?\s+to\s+|add\s+|remove\s+|subtract\s+|replace\s+.+?\s+with\s+|change product to\s+)/iu.test(text)));
 }
 export function renewLiveVoiceDeadline(session,now){
- return Math.min(session.hardUntil,now+300000);
+ return session.counter?session.hardUntil:Math.min(session.hardUntil,now+300000);
 }
 
 // Only explicit correction markers supersede an in-flight request. A new ordinary

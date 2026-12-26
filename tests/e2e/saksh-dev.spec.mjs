@@ -1864,3 +1864,95 @@ test('synthetic browser: command microphone start timeout retains draft and igno
  expect(errors).toEqual([]);expect(aiRequests).toEqual([]);
  expect(mutations.filter(x=>/complete_sale|adjust_stock|record_expense/i.test(x))).toEqual([]);
 });
+test('synthetic browser: following a counter conversation drafts clear orders, asks about doubtful ones and ignores chatter',async({page})=>{
+ await page.addInitScript(()=>{
+  class RecognitionFixture{
+   constructor(){this.processLocally=false;this.results=[];window.__counter=this;}
+   static async available({langs}){return langs[0]==='hi-IN'?'available':'unavailable';}
+   start(){this.onstart?.();}
+   abort(){this.onend?.();}
+   emit(text,confidence){const index=this.results.length,item=[{transcript:text,confidence}];item.isFinal=true;this.results.push(item);this.onresult?.({resultIndex:index,results:this.results});}
+  }
+  Object.defineProperty(window,'SpeechRecognition',{configurable:true,value:RecognitionFixture});
+ });
+ const corona={...product,product_name:'Corona Extra Premium Beer',brand:'Corona',size_ml:330,sku:'COR',barcode:'8900000000011'};
+ const heineken={...product,id:'10000000-0000-4000-8000-000000000041',product_name:'HEINEKEN SILVER LAGER BEER',brand:'HEINEKEN',sku:'HEI',barcode:'8900000000028'};
+ const {mutations,errors,aiRequests}=await setup(page,{catalog:[corona,heineken]});
+ await send(page,'show billing');
+ await page.getByRole('button',{name:'Follow conversation',exact:true}).click();
+ await expect(page.getByText('Microphone on · following the conversation',{exact:true})).toBeVisible();
+ // Indian English is not available on the device, Hindi is.
+ await expect(page.getByLabel('Live voice language',{exact:true})).toHaveValue('hi-IN');
+ const say=(text,confidence)=>page.evaluate(([t,c])=>window.__counter.emit(t,c),[text,confidence]);
+ const draft=page.getByLabel('Live billing draft',{exact:true}),checks=page.getByLabel('Orders to check',{exact:true});
+ await say('आज बहुत गर्मी है यार');
+ await expect(draft).toHaveCount(0);
+ await say('भैया दो कोरोना देना');
+ await expect(draft).toContainText('2 × Corona Extra Premium Beer');
+ await say('कितने का हुआ भाई');await say('नहीं नहीं तीन कर दो');
+ await expect(draft).toContainText('3 × Corona Extra Premium Beer');
+ await say('एक हैकनी केन की बोतल देना');
+ await expect(checks).toContainText('Add 1 × HEINEKEN SILVER LAGER BEER');
+ await expect(draft).not.toContainText('HEINEKEN');
+ await page.screenshot({path:'test-results/luna-counter-mode.png'});
+ await checks.getByRole('button',{name:'Add 1 × HEINEKEN SILVER LAGER BEER',exact:true}).click();
+ await expect(draft).toContainText('1 × HEINEKEN SILVER LAGER BEER');
+ await expect(checks).toHaveCount(0);
+ // The cashier can hand over while people are still talking; listening continues with a new draft.
+ await page.evaluate(()=>window.__counter.onspeechstart?.());
+ await draft.getByRole('button',{name:'Add to cart',exact:true}).click();
+ await expect(draft).toHaveCount(0);
+ await expect(page.getByText('Microphone on · following the conversation',{exact:true})).toBeVisible();
+ await expect(page.getByText('The cart still has items. Finish that sale before the next customer.',{exact:true})).toBeVisible();
+ await say('और एक');
+ await expect(draft).toHaveCount(0);
+ await say('एक कोरोना देना');
+ await expect(draft).toContainText('1 × Corona Extra Premium Beer');
+ expect(aiRequests).toHaveLength(0);expect(errors).toEqual([]);
+ expect(mutations.filter(x=>/complete_sale|adjust_stock/i.test(x))).toEqual([]);
+});
+test('synthetic browser: online hearing needs consent, sends only speech and works without browser recognition',async({page})=>{
+ await page.addInitScript(()=>{
+  for(const name of ['SpeechRecognition','webkitSpeechRecognition'])Object.defineProperty(window,name,{configurable:true,value:undefined});
+  // A tone stands in for speech; silence otherwise.
+  navigator.mediaDevices.getUserMedia=async()=>{
+   const context=new AudioContext(),tone=context.createOscillator(),gain=context.createGain(),out=context.createMediaStreamDestination();
+   gain.gain.value=0;tone.frequency.value=300;tone.connect(gain).connect(out);tone.start();
+   window.__say=ms=>{gain.gain.value=0.3;setTimeout(()=>{gain.gain.value=0;},ms);};
+   return out.stream;
+  };
+ });
+ const {errors,aiRequests}=await setup(page);
+ const speech=[];
+ let answer={text:'दो सिंथेटिक',confidence:0.9};
+ await page.route(url=>url.pathname==='/functions/v1/saksh-dev'&&url.search!=='',async route=>{
+  if(route.request().method()==='OPTIONS')return route.fulfill({status:204,headers:cors});
+  const body=route.request().postDataBuffer(),url=new URL(route.request().url());
+  speech.push({type:route.request().headers()['content-type'],riff:body?.subarray(0,4).toString(),shop:url.searchParams.get('shop')});
+  return route.fulfill({status:answer.status||200,headers:cors,contentType:'application/json',body:JSON.stringify(answer)});
+ });
+ await send(page,'show billing');
+ await expect(page.getByRole('button',{name:'Follow conversation',exact:true})).toBeDisabled();
+ const option=page.getByLabel('Online hearing for billing (works in Edge; sends speech to Groq)',{exact:true});
+ await page.getByRole('button',{name:'Luna settings',exact:true}).click();
+ page.once('dialog',d=>d.dismiss());await option.click();await expect(option).not.toBeChecked();
+ page.once('dialog',d=>d.accept());await option.click();await expect(option).toBeChecked();
+ await page.keyboard.press('Escape');
+ await page.getByRole('button',{name:'Follow conversation',exact:true}).click();
+ await expect(page.getByText('Microphone on · following the conversation',{exact:true})).toBeVisible();
+ await page.waitForTimeout(1500);expect(speech).toHaveLength(0);
+ answer={text:'two Synthetic Bottle A please',confidence:0.9};
+ await page.evaluate(()=>window.__say(700));
+ await expect(page.getByLabel('Live billing draft',{exact:true})).toContainText('2 × Synthetic Bottle A');
+ expect(speech).toEqual([{type:'audio/wav',riff:'RIFF',shop}]);
+ answer={status:429,error:'Free speech quota used up for now.'};
+ // A busy moment is skipped; three refusals in a row stop listening and say why.
+ for(let n=2;n<=4;n++){
+  await expect(page.getByText('Microphone on · following the conversation',{exact:true})).toBeVisible();
+  await page.evaluate(()=>window.__say(700));await expect.poll(()=>speech.length).toBe(n);await page.waitForTimeout(500);
+ }
+ await expect(page.getByText('Free speech quota used up for now.')).toBeVisible();
+ await expect(page.getByLabel('Live billing draft',{exact:true})).toContainText('2 × Synthetic Bottle A');
+ await expect(page.getByRole('button',{name:'Follow conversation',exact:true})).toBeVisible();
+ expect(aiRequests).toHaveLength(0);expect(errors).toEqual([]);
+});
