@@ -709,3 +709,16 @@ test('any brand spoken in Hindi script is offered by sound and never chosen auto
  const draft=speakOrder('दो कोरोना देना').next,alias=setBillingAlias([],draft.rows[0].query,counterCatalogue[0],counterCatalogue);
  assert.deepEqual(matchingLiveProducts('कोरोना',counterCatalogue,alias).map(p=>p.id),['corona']);
 });
+// Spellings that two speech models really wrote for computer-spoken Hindi orders.
+const heardCatalogue=[...counterCatalogue,...['Kingfisher Strong Beer','Budweiser Magnum Beer','Blenders Pride Whisky',"McDowell's No.1 Whisky",'Johnnie Walker Red Label','Smirnoff Vodka','Signature Rare Whisky','Bacardi White Rum','Chivas Regal 12','Tuborg Classic Beer'].map(name=>[name,name,'',750])].map(p=>Array.isArray(p)?{id:p[0],active:true,name:p[1],brand:p[2],sizeMl:p[3]}:p);
+const heard=raw=>{const start=emptyLiveBill(),next=reviseLiveBill(start,counterBillInstruction(raw,start,heardCatalogue,[],true),heardCatalogue);return next.rows.map(r=>[r.quantity,matchingLiveProducts(r.query,heardCatalogue).length,...suggestBillProducts(r.query,heardCatalogue).map(p=>p.name.split(' ')[0])]);};
+test('brands the microphone split or misspelled are offered, never chosen',()=>{
+ for(const [raw,want] of [['दो को रोना देना',[2,0,'Corona']],['मुझे चार किंग फिशर चाहिए',[4,0,'Kingfisher']],['दो बरवाईजर दे दो',[2,0,'Budweiser']],['एक blender sprike देना',[1,0,'Blenders']],['भाईया दो रॉल्स टैक देना',[2,0,'Royal']],['दो मैकटॉवेज देना',[2,0,"McDowell's"]],['one johnny walker please',[1,0,'Johnnie']],['एक स्मिरनॉफ़ दीना',[1,0,'Smirnoff']],['दो सिगनेचर देदो',[2,0,'Signature']],['दो बका डी देना',[2,0,'Bacardi']],['एक शिवास रीगल देना',[1,0,'Chivas']],['छः काल्स बर्ग देना',[6,0,'Carlsberg']],['तीन तबोर कैन',[3,0,'Tuborg']]])
+   assert.deepEqual(heard(raw),[want],raw);
+});
+test('counter talk that is not an order offers no product',()=>{
+ for(const raw of ['दो मिनट रुको','एक मिनट','एक काम करो','दो सौ रुपये दे दो','चार बजे आना','एक ग्लास पानी देना','तीन लोग बाहर खड़े हैं','दो दिन बाद आऊंगा','एक बात बताओ','दो कुर्सी इधर लाओ','एक चाय देना','एक पेटी','दो बार फोन किया','two minutes please','two hundred rupees','three people are waiting','one glass of water','one bag please'])assert.deepEqual(heard(raw),[],raw);
+});
+test('a brand with a word that is not part of its name is not treated as an order',()=>{
+ for(const raw of ['two Blenders Pride tomorrow','two Blenders Pride now','दो Blenders Pride नहीं','दो ब्लेंडर्स प्राइड नहीं','दो किंग फिशर नहीं चाहिए','two Johnnie Walker later','two Johnnie Walker not','दो जॉनी वॉकर मत देना','one Magic Moments return','six Kingfisher in the fridge'])assert.deepEqual(heard(raw),[],raw);
+});

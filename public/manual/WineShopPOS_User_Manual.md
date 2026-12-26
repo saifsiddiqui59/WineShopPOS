@@ -1697,7 +1697,7 @@ Use Speak for continuous local command billing, with optional enhanced microphon
 ### DEV Luna: say the order naturally
 In Luna Billing, press **Speak** and say the quantity and product in an ordinary sentence. These all work: "two Corona please", "give me two Corona and one Old Monk", "दो Corona देना", "मला दोन Corona पाहिजे". Say **one more** or **एक और** to add to the only item in the draft.
 
-If the microphone writes a brand in Hindi letters, such as कोरोना or ओल्ड मंक, Luna adds the line and shows the products that sound like it. Choose the right one once. Tick **Remember** before choosing, and Luna will use that name for the whole shop from then on. Luna never picks a product by sound on its own.
+If the microphone writes a brand in Hindi letters or misspells it, such as कोरोना, किंग फिशर or "blender sprike", Luna adds the line and shows the products that sound like it. Choose the right one once. Tick **Remember** before choosing, and Luna will use that name for the whole shop from then on. Luna never picks a product by sound on its own. If you ask for something the shop does not sell, Luna may show a product that sounds similar. Remove that line. In a noisy shop Luna misses more orders, so speak close to the microphone.
 
 Always say a quantity. If a sentence has words that are not part of an order, for example "put six Tuborg in the fridge", Luna adds nothing. With a draft open, it keeps the items and asks you to repeat, or to choose **Keep previous draft**. Check the draft before **Add to cart**.
 
