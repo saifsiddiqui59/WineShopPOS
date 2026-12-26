@@ -1,9 +1,9 @@
 {
-  "release": "compact-sale-logs",
+  "release": "shop-backup",
   "migrations": [
-    "20261226140000_compact_sale_logs.sql"
+    "20261226210000_shop_backup_and_log_archive.sql"
   ],
   "functions": [],
   "post_deploy": [],
-  "verify_sql": "select count(*) = 2 as ok from pg_trigger where tgname in ('trg_financial_journal_compact','trg_audit_logs_compact') and tgenabled = 'O'"
+  "verify_sql": "select to_regclass('public.backup_runs') is not null and to_regclass('public.log_archive_days') is not null and exists (select 1 from cron.job where jobname = 'wsp-backup-watch' and active) and not has_function_privilege('service_role', 'public.archive_clear_day_v1(date,integer,numeric,integer)', 'execute') as ok"
 }
