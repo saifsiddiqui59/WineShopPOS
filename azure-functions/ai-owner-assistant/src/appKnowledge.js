@@ -322,7 +322,7 @@ const TOPICS = [
     roles: ["ADMIN"],
     keywords: ["backup","audit","activity log","who changed","security history","audit history"],
     summary: "Admin contains backup/recovery controls and audit activity views.",
-    steps: ["Use Settings → Backup & Recovery for the available backup workflow.", "Use Settings → Change History for retained audit activity."]
+    steps: ["Use Settings → Backup & Recovery for the available backup workflow.", "Use Settings → Change History for retained audit activity.", "In Change History, View JSON on an UPDATE shows only the fields that changed: old is the value before, new is the value after."]
   },
   {
     id: "ai_manager_changes",
@@ -548,7 +548,7 @@ export function searchAppKnowledge(question) {
 
   return {
     question: cleaned,
-    knowledge_version: "2026-12-26-v30-natural-speak-dev",
+    knowledge_version: "2026-12-26-v31-compact-logs-dev",
     read_only: true,
     manual_reference: USER_MANUAL_REFERENCE,
     found: selected.length > 0,
