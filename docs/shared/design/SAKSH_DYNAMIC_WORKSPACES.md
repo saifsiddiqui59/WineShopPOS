@@ -1,4 +1,71 @@
-# Dynamic workspaces (DEV phase 1)
+# Luna / SAKSH — dynamic workspaces and conversational billing (DEV)
+
+## Current development plan and progress — 2026-12-26
+
+**Scope:** WineShopPOS DEV only. This section is the current continuation plan; the historical implementation log below remains for traceability, not as a list of outstanding tasks. Read AGENTS.md, version/release governance and current source before resuming. Check overlapping PRs to avoid duplicate work.
+
+### Objective
+
+Make Luna an easy-to-use, conversation-first retail counter assistant: prepare and correct a bill while the cashier and customer speak naturally. Keep the existing POS as the transaction authority. Luna maintains an editable draft; the cashier explicitly reviews it, adds it to the cart and completes normal checkout. Never complete a sale or adjust stock automatically from conversation.
+
+Example: customer requests two Tuborg cans; cashier repeats the order; customer asks the price, changes to three, hears a product is unavailable and chooses a replacement. Luna must preserve confirmed quantities, distinguish repeats from explicit additions, use exact catalogue identity and current shop data, and ask rather than guess when intent is ambiguous. Speaker identity is not established by ordinary browser transcripts.
+
+### Architecture and scope boundaries
+
+- Reuse existing Luna workspace, shop-scoped catalogue/inventory, revisioned reducer, encrypted same-tab recovery, explicit review and normal POS cart; no second billing engine.
+- Default to bounded silent local command billing, explicit wake/start/stop and existing five-minute inactivity and hard session limits. English, Hindi, Marathi and selected romanized patterns are supported; real acoustic/mixed-language accuracy remains unverified.
+- Price, total and stock enquiries should be read-only local operations. Distinguish zero from unknown stock; flag unconfirmed live sync and ambiguous catalogue matches; never infer a price or reserve stock.
+- Preserve owner size convention: below 500 ml is small; 500 ml or above large; default unique large same-name bottle. Explicit volume/package/SKU/barcode takes precedence, including separate Magnum 500 ml can. Ambiguity requires selection.
+- No additional LLM requests for routine local billing. No uncontrolled paid fallback, additional providers, scheduled jobs, new paid services or PROD changes without explicit authorization. Existing free-provider qualification is separate.
+- #139 has merged opt-in online hearing for Speak, default off, not for wake standby. Treat source merge separately from frontend/function deployment and real provider acceptance. Do not enable online hearing automatically; cost/privacy, authorization and real speech validation remain gates.
+- #137 always-on counter listening remains explicitly PARKED. Do not merge or revive before consented real counter evidence and explicit owner authorization. Original animated ink/plain home stays; avatar, brewery and CCTV work excluded.
+
+### Verified progress and current candidates
+
+Audit baseline before documentation: DEV commit `a65e789d414946d566cf1fe10503a439f7d150af` (#139 merged during audit). Do not equate a source merge, hosted synthetic acceptance, physical shop UAT or real provider smoke.
+
+| Capability | Status / evidence |
+| --- | --- |
+| Normal/Luna switch, multiple chats, editable replies, seven editable workspaces, review and scoped recovery | Existing implementation; prior automated acceptance in historical log |
+| Wake/command billing, aliases, size rules, named and compound corrections, uncertain transcript review, microphone timeout/restart | Merged and hosted synthetic regression passed |
+| Routine chatter and exact repeated-order protection | #131 merged; hosted synthetic pass; exact repeat asks clarification, explicit add remains additive |
+| Named unavailability and explicit replacements | #132 merged; hosted synthetic pass; no silent removal/substitution |
+| Microphone Stop listening control | #132 corrected settings popover interception; hosted regression passed |
+| Local price, draft total and stock enquiries | #133 passed 75/75 targeted tests; #136 reconciled newer billing-safety code and passed 75/75, build, isolation and all three toolchain jobs. #136 still open; GitHub reported non-mergeable before #139 merged. Reconcile current DEV again, do not merge #133 separately. Not hosted yet |
+| Offline checkout / shift safety and discounts | Separate #134 merged into DEV; preserve changes; migration deployment not independently verified here |
+| Past sales loading beyond 625 bills | #138 merged; PR reports 1,000-bill DEV experiment exposed long request failure. Not proof of completed 10,000-bill experiment |
+| Always-on counter listening | #137 open draft, PARKED; author reports missed orders in synthetic noisy speech and no real microphone test |
+| Online hearing, Hindi fallback, better reply voice | #139 merged during audit; targeted PR checks and isolation passed; author reports eight baseline full-suite failures, synthetic browser tests with mocked speech/provider and corrected isolated rerun. Actual mic/provider acceptance and hosted frontend/function deployment not confirmed |
+| Windows installer / local provider authorization | #126 open draft, non-mergeable at audit; prior build/security smoke only; current integration, shop binding and credential transfer unverified |
+| Real shop acoustics, speaker differentiation and authenticated provider diagnostics | Pending or parked; synthetic browser evidence does not certify these |
+
+**Last independently verified hosted release:** [51750177672](https://github.com/saifsiddiqui59/WineShopPOS/actions/runs/51750177672), source `5f6cc564240241cc69faffd320efc4ae0cb99eab`: 128 core unit + 14 additional unit + 51 active hosted browser tests = **193 passed, zero failures, three intentionally skipped retired animation tests**. The earlier [51679511952](https://github.com/saifsiddiqui59/WineShopPOS/actions/runs/51679511952) deployed but failed one click because settings intercepted Stop listening; the later release verified the fix. The verified release predates #134, #138, #139 and #136; do not extrapolate acceptance.
+
+Candidate evidence: [#133](https://github.com/saifsiddiqui59/WineShopPOS/pull/133), [#136](https://github.com/saifsiddiqui59/WineShopPOS/pull/136), [targeted tests 51902457361](https://github.com/saifsiddiqui59/WineShopPOS/actions/runs/51902457361), [toolchain 51902457345](https://github.com/saifsiddiqui59/WineShopPOS/actions/runs/51902457345), [isolation 51902457435](https://github.com/saifsiddiqui59/WineShopPOS/actions/runs/51902457435). Parallel work: [#137 parked](https://github.com/saifsiddiqui59/WineShopPOS/pull/137), [#139 merged](https://github.com/saifsiddiqui59/WineShopPOS/pull/139), [#126 installer](https://github.com/saifsiddiqui59/WineShopPOS/pull/126), [#138 recent sales](https://github.com/saifsiddiqui59/WineShopPOS/pull/138). Other PR authors' reports are attributed, not independently verified full-suite results. Investigate eight reported baseline failures before claiming whole-project green.
+
+### Roadmap and next execution gates
+
+| Priority | Task | Completion gate |
+| --- | --- | --- |
+| P0 | Reconcile #136 with latest #139 and #138 DEV; preserve offline checkout/shift/history improvements; check overlap in imports, speech code, manual and AI help | Exact revision diff, targeted tests/build/isolation/full toolchain pass, expected-head merge; supersede #133 |
+| P0 | Check latest DEV release status before triggering another release; qualify combined changes | Exact artifact/source identity, active hosted browser suite, price/stock and prior mic/repeat/replacement tests; separate offline/history evidence and migration allowlist if required; no real business writes |
+| P1 | Improve bounded local clarification, interrupted utterances and multilingual command intent; avoid duplicate features | Test-first scenarios for repeats, explicit additions, corrections, uncertain references, missing items and read-only replies; zero extra inference on local path |
+| P1 | Physical shop command-mode acceptance | Consented real speech, English/Hindi/Marathi, background noise, variant and quantity accuracy, latency, stop/restart; review-only isolated synthetic shop. Record wrong additions, missed orders and clarification rate |
+| P1 conditional | Qualify #139 voice improvements and online-hearing proposal | Verify current hosted frontend/function separately; local fallback/permissions; keep online option off unless explicitly authorized; verify actual provider costs/privacy/tenant isolation before use |
+| P2 parked | True speaker/context differentiation and continuous counter listening #137 | Owner reauthorization, consented counter speech benchmark, compare against local command baseline; no always-on microphone until proven |
+| P2 | Reconcile #126 installer and free-provider diagnostics | Current installer/security/build evidence, explicit provider authorization, secure storage, shop binding, no uncontrolled paid inference |
+| Separate | 10,000-bill capacity/cost experiment | Actual hosted DEV Playwright billing, isolated test shop and synthetic stock, baseline/after costs; on-demand GitHub runners; no direct SQL bill inserts, PROD changes or replay of successful sales; account for #138 |
+
+No invented completion percentage: the command workflow has automated acceptance, the read-only enquiries have qualified candidate code, and real-world conversational accuracy is not proven. Do not reopen completed command-only work or expand scope merely to create tasks.
+
+### Development toolchain and handoff
+
+Use `docs/shared/governance/DEV_AGENT_TOOLCHAIN.md`. For substantive mobile work use GitHub `mobile-dev/*` PRs targeting DEV. Graphify locates existing implementations, Ponytail encourages minimal reuse, Superpowers applies RED/GREEN tests, Agent Skills complements guidance, CrewAI runs deterministic regressions, OmniRoute qualifies isolated fixtures, AutoSearch is limited to public technical research. Runner tools are ephemeral; successful qualification is not proof of a live coding-agent session or real provider call. Update source, regression, master manual and AI Manager knowledge together for user-facing changes. Record exact Git SHA, Actions run and merge/deploy/acceptance state. Before resuming, inspect current PRs and pick up the first incomplete gate. Documentation-only updates need no new deployment or repeated installations.
+
+---
+
+## Historical implementation log (DEV phase 1)
+
 Purchase receiving is the first structured workspace. Draft UUID, row UUID, revision counter, bounded undo, manual cell edits, TSV paste, barcode matching and local incremental English command parsing. 200 rows maximum. Missing fields block handoff. Exact product matching; no guessed purchase price. Voice final segments and typed commands share the reducer. Current browser speech language support still applies; broad multilingual free-form extraction is not implemented. Drafts are in memory per conversation, not copied to new chats or persisted in the unencrypted conversation archive. The existing receiving review is mounted per handed-off draft so switching conversations does not discard its edits. Stable receiveKey and existing duplicate, pack, identity, reconciliation and approval safeguards remain authoritative. A completed receipt closes its draft. No model or DB write is invoked by sheet editing. Normal purchase workflow remains unchanged except optional explicit draft props and receipt callback. Further schemas (product master, physical count, PO, payroll) are future work, not active.
 
 Phase 1 hardening: sequential reducer updates route multiple final recognition segments in a single event into the new purchase draft. Unrecognized/incomplete speech blocks the handoff until the owner explicitly acknowledges after checking or undoes the change. Limited Hindi/Marathi purchase opening and case correction patterns are supported; this is not a general multilingual model.
