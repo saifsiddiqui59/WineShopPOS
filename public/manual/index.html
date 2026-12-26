@@ -128,6 +128,12 @@ Future V2/V3 changes update this same file; Git and V2 chapter records preserve
 history.</p>
 <!-- WINEPOS_V2_CURRENT_END --><!-- WSP_DEC2026_BEGIN -->
 <h2 id="what-39-s-new-december-2026">What&#39;s new — December 2026</h2>
+<h3 id="automatic-nightly-backup-december-2026">Automatic nightly backup (December 2026)</h3>
+<ul>
+<li>The shop is copied every night, at about 1:30 AM, to private storage in India. Each copy is test-restored and compared with the shop before it counts as good.</li>
+<li><strong>Settings → Backup &amp; Recovery</strong> shows the last good backup. If a night is missed, linked Telegram owners get a &quot;Backup missed&quot; message at about 10 AM.</li>
+<li><strong>Change History</strong> and the daily accounting entries now show the last 2 months. Older entries are kept in the backup storage. Bills, purchases, stock, payments and reports keep all their dates.</li>
+</ul>
 <h3 id="safer-billing-and-simpler-discounts-december-2026">Safer billing and simpler discounts (December 2026)</h3>
 <ul>
 <li><strong>Discounts</strong> no longer need manager approval. Pick a reason and complete the sale. Changing an item&#39;s price still needs approval for a Cashier.</li>
@@ -566,9 +572,11 @@ operation finishes before Add Product returns to Invoice OCR / Products.</p>
 <h3 id="delete-test-products-formerly-product-cleanup">Delete Test Products (formerly Product Cleanup)</h3>
 <p>Admin-only cleanup for test products created by mistake. A safety check shows purchases and other references first; transaction history is protected.</p>
 <h3 id="backup-recovery">Backup &amp; Recovery</h3>
-<p>Admin can export an operational JSON snapshot. This is not a full PostgreSQL backup.</p>
-<p>A proper backup process also requires database backup and a successful restore drill in a separate environment. Record restore-test evidence only after it actually happened.</p>
+<p>The shop is backed up automatically every night. This page shows the last good backup, the last full monthly copy and a warning if the latest one failed. Nightly copies are kept for 30 days and monthly copies for 8 years. If the shop&#39;s data were ever lost, up to about one day of bills could be missing.</p>
+<p><strong>Export Operational Snapshot</strong> downloads a JSON file for reference only. It cannot rebuild the shop.</p>
+<p>Restoring a backup is done by support, not from this page. Record restore-test evidence only after a test actually happened.</p>
 <h3 id="change-history-formerly-audit-log">Change History (formerly Audit Log)</h3>
+<p>Shows the last 2 months. Older entries are kept in the backup storage; ask support to look one up.</p>
 <p>Admin can inspect technical audit history for changes/actions captured by the backend.</p>
 <p>An UPDATE entry shows only the fields that changed, with the value before (<strong>old</strong>) and after (<strong>new</strong>). CREATE and DELETE entries show the whole record; a field that is not listed was empty. Entries saved before this change still show the full record twice.</p>
 <h2 id="14-troubleshooting">14. Troubleshooting</h2>

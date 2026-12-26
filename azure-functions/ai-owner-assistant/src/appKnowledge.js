@@ -312,9 +312,9 @@ const TOPICS = [
     route: "/admin/audit",
     area: "Settings",
     roles: ["ADMIN"],
-    keywords: ["backup","audit","activity log","who changed","security history","audit history"],
-    summary: "Admin contains backup/recovery controls and audit activity views.",
-    steps: ["Use Settings → Backup & Recovery for the available backup workflow.", "Use Settings → Change History for retained audit activity.", "In Change History, View JSON on an UPDATE shows only the fields that changed: old is the value before, new is the value after."]
+    keywords: ["backup","audit","activity log","who changed","security history","audit history","restore","data lost","old logs"],
+    summary: "The shop is backed up automatically every night at about 1:30 AM to private storage in India, and each copy is test-restored. Nightly copies are kept 30 days, monthly copies 8 years. Change History and accounting entries show the last 2 months; older ones are kept in backup storage. Bills, purchases, stock and reports keep all dates.",
+    steps: ["Use Settings → Backup & Recovery to see the last good backup. A missed night also sends a Telegram message at about 10 AM.", "Restoring a backup is done by support. Export Operational Snapshot is a reference file only and cannot rebuild the shop.", "Use Settings → Change History for retained audit activity.", "In Change History, View JSON on an UPDATE shows only the fields that changed: old is the value before, new is the value after."]
   },
   {
     id: "ai_manager_changes",
@@ -540,7 +540,7 @@ export function searchAppKnowledge(question) {
 
   return {
     question: cleaned,
-    knowledge_version: "2026-12-26-v11",
+    knowledge_version: "2026-12-27-v12",
     read_only: true,
     manual_reference: USER_MANUAL_REFERENCE,
     found: selected.length > 0,
