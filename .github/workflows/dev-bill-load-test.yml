@@ -20,7 +20,7 @@ jobs:
       fail-fast: true
       matrix:
         include:
-          - { first: 1002, bills: 1 }
+          - { first: 1003, bills: 100 }
     env:
       BROWSER_CHANNEL: chrome
       CONTINUE_OPEN_SHIFT: '1'
