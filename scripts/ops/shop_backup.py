@@ -100,9 +100,9 @@ def _retention():
 
 
 def connect():
-    """Temporary read-only login, so this job cannot change shop data through this connection."""
+    """Temporary login. Supabase's read-only role cannot read staff logins (auth), so main() makes the session read-only."""
     import psycopg
-    role = api("cli/login-role", {"read_only": True})
+    role = api("cli/login-role", {"read_only": False})
     print(f"::add-mask::{role['password']}")
     host = next(p["db_host"] for p in api("config/database/pooler") if p["database_type"] == "PRIMARY")
     params = dict(host=host, port=5432, user=f"{role['role']}.{REF}", password=role["password"],
@@ -261,6 +261,7 @@ def main():
         import psycopg
         conn.isolation_level = psycopg.IsolationLevel.REPEATABLE_READ
         with conn, conn.cursor() as cur:
+            cur.execute("set role postgres")
             cur.execute("set statement_timeout = '15min'")
             cur.execute("select pg_export_snapshot()")
             snapshot = cur.fetchone()[0]
@@ -275,7 +276,7 @@ def main():
             with tempfile.TemporaryDirectory() as tmp:
                 args = ["docker", "run", "--rm", "--network", "host", "-e", "PGPASSWORD", "-e", "PGSSLMODE=require",
                         "-v", f"{tmp}:/out", "--entrypoint", "pg_dump", PG_IMAGE, "-h", params["host"], "-p", "5432",
-                        "-U", params["user"], "-d", "postgres", "-Fc", "-Z", "9", f"--snapshot={snapshot}", "-f", "/out/shop.dump"]
+                        "-U", params["user"], "-d", "postgres", "--role=postgres", "-Fc", "-Z", "9", f"--snapshot={snapshot}", "-f", "/out/shop.dump"]
                 args += [f"--exclude-schema={s}" for s in SKIP_SCHEMAS]
                 if kind == "NIGHTLY":
                     args += [f"--exclude-table-data=public.{t}" for t in LOGS]
