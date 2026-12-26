@@ -13,9 +13,23 @@ concurrency:
 jobs:
   bills:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 25
+    strategy:
+      # One cashier, one counter: blocks run one after another, and a failure stops the rest.
+      max-parallel: 1
+      fail-fast: true
+      matrix:
+        include:
+          - { first: 2, bills: 99 }
+          - { first: 101, bills: 150 }
+          - { first: 251, bills: 150 }
+          - { first: 401, bills: 150 }
+          - { first: 551, bills: 150 }
+          - { first: 701, bills: 150 }
+          - { first: 851, bills: 150 }
     env:
       BROWSER_CHANNEL: chrome
+      CONTINUE_OPEN_SHIFT: '1'
     steps:
       - uses: actions/checkout@v4
         with:
@@ -24,11 +38,11 @@ jobs:
           mkdir -p "$RUNNER_TEMP/pw" && cd "$RUNNER_TEMP/pw" && npm init -y >/dev/null
           PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm i --silent playwright@1.62.1
           echo "NODE_PATH=$RUNNER_TEMP/pw/node_modules" >> "$GITHUB_ENV"
-      - name: One bill
+      - name: Bills
         env:
           UAT_EMAIL: ${{ secrets.DEV_UAT_EMAIL }}
           UAT_PASSWORD: ${{ secrets.DEV_UAT_PASSWORD }}
-        run: node scripts/testing/bill-load-test.mjs 1 out 1
+        run: node scripts/testing/bill-load-test.mjs ${{ matrix.bills }} out ${{ matrix.first }}
       - if: always()
         run: |
           echo BEGIN-OUT; tar cz out | openssl cms -encrypt -binary -aes256 -outform DER scripts/testing/bill-load-artifact.crt | base64 -w 4000; echo END-OUT
