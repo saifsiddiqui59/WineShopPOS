@@ -1,39 +1,67 @@
 name: WineShopPOS shop backup
+
+# Every night: copies the live shop to a private Azure container in Central India, restores the copy
+# into a throwaway database, then clears log rows older than 2 months. main = PROD, any other branch = DEV.
+# The repository is public: no artifacts, no rows and no totals in the log.
+# A missed or failed night is reported on Telegram by the database job wsp-backup-watch at 10:00 IST.
 on:
+  schedule:
+    - cron: "7 20 * * *" # 01:37 IST
+  workflow_dispatch: {}
   push:
     branches: [claude/shop-backup]
+
 permissions:
   contents: read
   id-token: write
+
+concurrency:
+  group: wineshoppos-shop-backup-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
-  probe:
+  backup:
+    if: github.repository == 'saifsiddiqui59/WineShopPOS'
     runs-on: ubuntu-latest
     environment: wineshoppos-deploy
-    timeout-minutes: 10
+    timeout-minutes: 45
     env:
+      BACKUP_ENV: ${{ github.ref == 'refs/heads/main' && 'PROD' || 'DEV' }}
+      AZURE_ACCOUNT: ${{ github.ref == 'refs/heads/main' && 'wineshoppos' || 'wspv5qa3a5e8018' }}
+      CLEAR_LOGS: "true"
       SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN || secrets.GITHUBRELEASE }}
-      REF: juhcypzoacauzmtzqnwd
     steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install and self-test
+        run: |
+          pip install -q "psycopg[binary]==3.2.*" "azure-storage-blob==12.*"
+          python3 tests/shopBackup.test.py
+          docker pull -q public.ecr.aws/supabase/postgres:17.6.1.063
+      # TEMPORARY-DEV-MIGRATION
+      - name: Apply the backup migration to DEV if missing
+        if: github.ref == 'refs/heads/claude/shop-backup'
+        run: |
+          python3 - <<'PY'
+          import sys; sys.path.insert(0, "scripts/ops")
+          import shop_backup as b
+          assert b.ENV == "DEV"
+          v = "20261226210000"
+          if not b.sql(f"select 1 from supabase_migrations.schema_migrations where version='{v}'"):
+              b.sql(open(f"supabase/migrations/{v}_shop_backup_and_log_archive.sql").read())
+              b.sql(f"insert into supabase_migrations.schema_migrations(version,name) values('{v}','shop_backup_and_log_archive')")
+              print("applied")
+          PY
       - uses: azure/login@v2
         with:
           client-id: ${{ secrets.AZURE_CLIENT_ID }}
           tenant-id: ${{ secrets.AZURE_TENANT_ID }}
           subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
-      - name: Read-only access check
+      - name: Back up, restore and compare
         run: |
-          set +e
-          echo "groups:"; az group list --query '[].{n:name,l:location}' -o tsv
-          echo "accounts:"; az storage account list --query '[].{n:name,l:primaryLocation,g:resourceGroup,s:sku.name}' -o tsv
-          for a in wineshoppos wspv5qa3a5e8018; do
-            az storage account show -g wineshopPOS -n "$a" --query '{n:name,l:primaryLocation,s:sku.name,k:kind}' -o tsv 2>&1 | head -c 400
-          done
-          SUB=$(az account show --query id -o tsv)
-          echo "permissions on group:"
-          az rest --method get --url "https://management.azure.com/subscriptions/$SUB/resourceGroups/wineshopPOS/providers/Microsoft.Authorization/permissions?api-version=2022-04-01" --query 'value[].actions' -o json 2>&1 | head -c 1500
-          echo "name free:"; az storage account check-name -n wspbackup3a5e8018 --query nameAvailable -o tsv 2>&1 | head -c 300
-          echo "supabase:"
-          curl -sS -o r.json -w '%{http_code}\n' -X POST "https://api.supabase.com/v1/projects/$REF/cli/login-role" -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" -H 'Content-Type: application/json' -d '{"read_only":true}'
-          python3 -c "import json;d=json.load(open('r.json'));print({k:(v if k in('role','ttl_seconds') else '<hidden>') for k,v in d.items()})"
-          curl -sS -w '%{http_code}\n' "https://api.supabase.com/v1/projects/$REF/config/database/pooler" -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" -o p.json
-          python3 -c "import json;d=json.load(open('p.json'));print([{k:x.get(k) for k in('db_host','db_port','pool_mode','database_type')} for x in d] if isinstance(d,list) else d)"
-          rm -f r.json p.json
+          set -euo pipefail
+          AZURE_STORAGE_KEY=$(az storage account keys list -g wineshopPOS -n "$AZURE_ACCOUNT" --query '[0].value' -o tsv)
+          echo "::add-mask::$AZURE_STORAGE_KEY"
+          export AZURE_STORAGE_KEY
+          python3 scripts/ops/shop_backup.py
