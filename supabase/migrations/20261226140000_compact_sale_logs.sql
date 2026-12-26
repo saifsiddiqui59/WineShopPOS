@@ -47,12 +47,10 @@ revoke all on function public.wsp_changed_fields(jsonb, jsonb) from public;
 revoke all on function public.compact_financial_journal_event_v1() from public;
 revoke all on function public.compact_audit_log_v1() from public;
 
-drop trigger if exists trg_financial_journal_compact on public.financial_journal_events;
 create trigger trg_financial_journal_compact before insert on public.financial_journal_events
   for each row execute function public.compact_financial_journal_event_v1();
 
 -- Only whole-row copies written by table triggers; entries the app writes itself stay as sent.
-drop trigger if exists trg_audit_logs_compact on public.audit_logs;
 create trigger trg_audit_logs_compact before insert on public.audit_logs
   for each row when (new.metadata->>'trigger' = 'true')
   execute function public.compact_audit_log_v1();
