@@ -69,6 +69,7 @@ const VisionCameras = lazyPage(() => import("./pages/VisionCameras"));
 const VisionCameraWall = lazyPage(() => import("./pages/VisionCameraWall"));
 const VisionCounterRecordings = lazyPage(() => import("./pages/VisionCounterRecordings"));
 const VisionProductPhotos = lazyPage(() => import("./pages/VisionProductPhotos"));
+const CounterMicTest = lazyPage(() => import("./pages/CounterMicTest"));
 const PrinterSettings = lazyPage(() => import("./pages/PrinterSettings"));
 const BackupRecovery = lazyPage(() => import("./pages/BackupRecovery"));
 const Settings = lazyPage(() => import("./pages/Settings"));
@@ -202,6 +203,7 @@ export default function App() {
             <Route path="hardware/camera-wall" element={<VisionCameraWall/>}/>
             <Route path="hardware/counter-recordings" element={<VisionCounterRecordings/>}/>
             <Route path="hardware/product-photos" element={<VisionProductPhotos/>}/>
+            {sakshEnabled&&<Route path="hardware/counter-mic" element={<CounterMicTest/>}/>}
             <Route path="backup" element={<BackupRecovery/>}/>
             <Route path="audit" element={<Audit/>}/>
             <Route path="settings" element={<Settings/>}/>

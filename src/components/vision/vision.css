@@ -142,3 +142,14 @@
 .vision-teach-photos img,.vision-teach-nophoto{width:100%;aspect-ratio:1;object-fit:cover;display:grid;place-items:center;background:var(--ws-surface-muted,#f4ebdd);color:var(--ws-muted,#68575b);font-size:12px}
 .vision-teach-photos figcaption{display:flex;justify-content:space-between;align-items:center;padding:3px 6px;font-size:11px}
 .vision-accuracy{margin-top:10px;font-size:14px}
+
+/* Counter mic test */
+.counter-mic-lines{list-style:none;margin:0 0 14px;padding:0;display:grid;gap:8px;font-size:17px}
+.counter-mic-lines li{padding:10px 12px;border-radius:10px;border:1px solid var(--ws-border,#d8cbbb)}
+.counter-mic-lines li.unsure{border-style:dashed;background:var(--ws-surface-muted,#f4ebdd)}
+.counter-mic-lines em{display:block;font-size:13px}
+.counter-mic-note{display:grid;gap:5px;margin-bottom:12px;font-size:13px;font-weight:700}
+.counter-mic-note input{min-height:38px;padding:7px 10px;border:1px solid var(--ws-border,#d8cbbb);border-radius:8px;background:var(--ws-surface-raised,#fff);color:inherit}
+.counter-mic-level{display:flex;align-items:center;gap:8px;margin:12px 0;font-size:13px;font-weight:700}
+.counter-mic-level meter{width:180px}
+.vision-page .primary-button:disabled{opacity:.55;cursor:default}
