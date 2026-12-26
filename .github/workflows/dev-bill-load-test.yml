@@ -1,0 +1,26 @@
+name: DEV bill load test
+# Temporary, branch only. Reports which test-login secrets exist, by name, never by value.
+on:
+  push:
+    branches: [claude/bill-load-test]
+    paths: ['.github/workflows/dev-bill-load-test.yml']
+permissions:
+  contents: read
+jobs:
+  secrets:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - env:
+          UAT_EMAIL: ${{ secrets.UAT_EMAIL }}
+          UAT_PASSWORD: ${{ secrets.UAT_PASSWORD }}
+          UAT_USER_EMAIL: ${{ secrets.UAT_USER_EMAIL }}
+          UAT_USER_PASSWORD: ${{ secrets.UAT_USER_PASSWORD }}
+          DEV_UAT_EMAIL: ${{ secrets.DEV_UAT_EMAIL }}
+          DEV_UAT_PASSWORD: ${{ secrets.DEV_UAT_PASSWORD }}
+          DEV_E2E_EMAIL: ${{ secrets.DEV_E2E_EMAIL }}
+          DEV_E2E_PASSWORD: ${{ secrets.DEV_E2E_PASSWORD }}
+        run: |
+          for n in UAT_EMAIL UAT_PASSWORD UAT_USER_EMAIL UAT_USER_PASSWORD DEV_UAT_EMAIL DEV_UAT_PASSWORD DEV_E2E_EMAIL DEV_E2E_PASSWORD; do
+            if [ -n "${!n}" ]; then echo "FOUND $n"; else echo "missing $n"; fi
+          done
