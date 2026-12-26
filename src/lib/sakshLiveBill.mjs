@@ -39,7 +39,7 @@ export function normalizeLiveInstruction(raw){
  if(extra)return "add "+extra[1]+" "+(extra[2]||"more");
  const explicitSet=s.match(new RegExp("^("+NUM+")(?:\\s+(.+?))?\\s+(?:कर दो|करो|करा|करून द्या|ठेवा|रखो|kar do|karo|kara)$","iu"));
  if(explicitSet)return "make it "+explicitSet[1]+(explicitSet[2]?" "+explicitSet[2]:"");
- const englishMore=s.match(new RegExp("^("+NUM+")\\s+more(?:\\s+(.+))?$","iu"));
+ const englishMore=s.match(new RegExp("^("+NUM+")\\s+(?:more|और|aur)(?:\\s+(.+))?$","iu"));
  if(englishMore)return "add "+englishMore[1]+" "+(englishMore[2]||"more");
  const nounFirst=s.match(new RegExp("^(.+?)\\s+("+NUM+")\\s+(?:कर दो|करो|करा|करून द्या|ठेवा|रखो|kar do|karo|kara)$","iu"));
  if(nounFirst&&!new RegExp("^"+NUM+"(?:\\s|$)","iu").test(nounFirst[1]))return "make it "+nounFirst[2]+" "+nounFirst[1];
@@ -296,7 +296,30 @@ export function localBillStockReply(raw,state,products,aliases=[],inventory={},s
  if(!Number.isSafeInteger(stock)||stock<0)return p.name+": stock not verified.";
  return p.name+": "+stock+" units in the current stock snapshot."+(syncStatus==="LIVE"?"":" Live sync is not confirmed.");
 }
+// Polite words around an order. Only these are removed: anything else left over
+// ("tomorrow", "in the fridge") still fails the product match below.
+const CALL="(?:भैया|भाई|भाऊ|दादा|bhaiya|bhai|bhau|boss|please|प्लीज)";
+const ASK="(?:(?:can|could|may) (?:i|we|you)(?: please)? (?:get|have|give (?:me|us))|(?:i|we)(?: want|(?: would|[’']d) like| need|(?: will|[’']ll) (?:take|have))|(?:give|get) (?:me|us)|मुझे|मुझको|हमें|हमको|मला|आम्हाला|mujhe|hume|mala|amhala)";
+const GIVE="(?:दे दो|दे दीजिए|दे दीजिये|दे देना|देना|दीजिए|दीजिये|चाहिए|चाहिये|दे द्या|द्या|पाहिजे|पाहिजेत|हवी|हवे|de do|dedo|de dena|dena|dijiye|chahiye|dya|pahije|pahijet)";
+const politeStart=new RegExp("^(?:"+CALL+"[\\s,]+)*(?:"+ASK+"\\s+)?(?:"+CALL+"[\\s,]+)*","iu");
+const politeEnd=new RegExp("(?:[\\s,]+"+CALL+")*(?:\\s+"+GIVE+")?(?:[\\s,]+"+CALL+")*$","iu");
+// "एक Corona दो" is "give", but "तीन कर दो" is the existing "make it three".
+const giveOne=new RegExp("^("+NUM+"\\s+.+?)(?<!\\s(?:कर|kar))\\s+(?:दो|do)$","iu");
+function withoutPoliteWords(input){
+ if(input.length>500)return input;
+ const start=input.replace(politeStart,"").replace(/^an?\s+/iu,"one "),parts=compoundParts(start);
+ const plain=parts.map(part=>part.replace(politeEnd,"").replace(giveOne,"$1").replace(/\b(bottles?|cans?) of\s+/iu,"$1 "));
+ return start===input&&plain.every((part,i)=>part===parts[i])?input:plain.join(", ")||input;
+}
 export function counterBillInstruction(raw,state,products,aliases=[],inBilling=false){
+ const input=clean(raw),plain=inBilling?withoutPoliteWords(input):input;
+ if(plain!==input){
+   const command=counterInstruction(plain,state,products,aliases,inBilling);
+   if(isLiveBillInstruction(command,Boolean(state?.rows.length)))return command;
+ }
+ return counterInstruction(raw,state,products,aliases,inBilling);
+}
+function counterInstruction(raw,state,products,aliases,inBilling){
  const input=clean(raw);
  if(inBilling&&state?.rows.length&&unavailableProductQuery(input)!==null)return input;
  const clauses=compoundParts(input);

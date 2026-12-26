@@ -1781,7 +1781,9 @@ test('synthetic browser: named multi-item voice corrections reach reviewed cart 
  await expect.poll(()=>page.evaluate(()=>!!window.__namedBillRecognizer?.started)).toBe(true);
  const say=text=>page.evaluate(t=>window.__namedBillRecognizer.emit(t),text);
  const draft=page.getByLabel('Live billing draft',{exact:true});
- await say('bill for two Synthetic Bottle A and three Synthetic Bottle B');
+ // Everyday polite wording, with a sentence that must not add anything.
+ await say('put six Synthetic Bottle A in the fridge');
+ await say('Please give me two Synthetic Bottle A and three Synthetic Bottle B.');
  await expect(draft).toContainText('2 × Synthetic Bottle A');
  await expect(draft).toContainText('3 × Synthetic Bottle B');
  // Exact acknowledgements and generic price questions do not change or block

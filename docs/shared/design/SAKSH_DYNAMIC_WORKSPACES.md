@@ -32,6 +32,7 @@ Audit baseline before documentation: DEV commit `a65e789d414946d566cf1fe10503a43
 | Named unavailability and explicit replacements | #132 merged; hosted synthetic pass; no silent removal/substitution |
 | Microphone Stop listening control | #132 corrected settings popover interception; hosted regression passed |
 | Local price, draft total and stock enquiries | #136 reconciled with DEV `3dfccdc` (keeps #134, #138 and #139); replaces #133. Not hosted until merged and released |
+| Everyday order sentences in Speak, brand names in Hindi script | Built on top of #136 on `mobile-dev/luna-natural-speak-20261226`. Polite words in English, Hindi and Marathi are removed only when the rest is a full billing instruction. Hindi-script brands are matched by sound for suggestions only; the cashier chooses once and can save the name for the shop. Unit and synthetic browser tests only, no real speech |
 | Offline checkout / shift safety and discounts | #134 merged and released to DEV; migration `20261225200748` is applied on the DEV database |
 | Past sales loading beyond 625 bills | #138 merged; PR reports 1,000-bill DEV experiment exposed long request failure. Not proof of completed 10,000-bill experiment |
 | Always-on counter listening | #137 open draft, PARKED; author reports missed orders in synthetic noisy speech and no real microphone test |
@@ -48,7 +49,7 @@ Candidate evidence: [#133](https://github.com/saifsiddiqui59/WineShopPOS/pull/13
 | Priority | Task | Completion gate |
 | --- | --- | --- |
 | P0 | Merge and release the reconciled #136; close #133 as replaced | Owner approval, checks pass on the exact revision, hosted browser suite |
-| P0 | Let Speak understand normal sentences and brand names written in Hindi script | Found 2026-12-26: "two Corona" works but "two Corona please" and "दो कोरोना देना" were refused, so do this before the shop test. Test-first; sentences that are not orders must not add anything; no AI |
+| P0 | Merge and release everyday order sentences in Speak | Do this before the shop test. Next words to teach: quarter, half, full, half dozen, case, and short names such as RC |
 | P1 | Improve bounded local clarification, interrupted utterances and multilingual command intent; avoid duplicate features | Test-first scenarios for repeats, explicit additions, corrections, uncertain references, missing items and read-only replies; zero extra inference on local path |
 | P1 | Physical shop command-mode acceptance | Consented real speech, English/Hindi/Marathi, background noise, variant and quantity accuracy, latency, stop/restart; review-only isolated synthetic shop. Record wrong additions, missed orders and clarification rate |
 | P1 conditional | Decide on online hearing | Compare providers on the same consented recordings. A 2026 benchmark (arXiv 2606.21408) put Whisper large-v3 last of 10 systems on natural Hindi. Any new provider needs owner approval of its cost. Keep the option off unless authorised |

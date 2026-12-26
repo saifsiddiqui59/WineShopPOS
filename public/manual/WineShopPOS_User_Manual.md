@@ -1692,6 +1692,13 @@ Luna settings → **Home background** offers **Animated ink (classic)** and **Pl
 ### DEV command billing: microphone recovery and final review
 Use Speak for continuous local command billing, with optional enhanced microphone and noisy-counter wake-prefix settings. If the microphone does not start within 15 seconds after local language readiness, listening stops, the draft remains available, and you can check permission/device and press Speak again. If an uncertain transcript is already waiting for review, stopping or interrupting later speech retains the available choices. Verify the current draft and explicitly Add to cart; checkout remains manual. This is command billing only, not automatic interpretation of cashier-customer conversations. Advanced local speech capabilities depend on the installed browser and language pack.
 
+### DEV Luna: say the order naturally
+In Luna Billing, press **Speak** and say the quantity and product in an ordinary sentence. These all work: "two Corona please", "give me two Corona and one Old Monk", "दो Corona देना", "मला दोन Corona पाहिजे". Say **one more** or **एक और** to add to the only item in the draft.
+
+If the microphone writes a brand in Hindi letters, such as कोरोना or ओल्ड मंक, Luna adds the line and shows the products that sound like it. Choose the right one once. Tick **Remember** before choosing, and Luna will use that name for the whole shop from then on. Luna never picks a product by sound on its own.
+
+Always say a quantity. If a sentence has words that are not part of an order, for example "put six Tuborg in the fridge", Luna adds nothing. With a draft open, it keeps the items and asks you to repeat, or to choose **Keep previous draft**. Check the draft before **Add to cart**.
+
 ### DEV conversational billing foundation — counter chatter
 While an active voice bill has items, standalone acknowledgements and generic price questions (for example, okay, yes, how much, कितना हुआ, किती झाले) leave the draft unchanged. Luna shows the answer to price, total and stock questions on screen (see below). It does not speak the answer or use AI. Product-bearing questions, stock shortages, mixed instructions and ambiguous corrections are not treated as harmless chatter. Continue with explicit quantity/product corrections and review Add to cart manually. This is not speaker identification or full ambient conversation billing.
 
