@@ -46,8 +46,9 @@ export default function BusinessDayClose() {
     add(c.open_inventory_exception_count, "A stock issue needs review");
     add(c.late_after_terminal_close_count, "A late sale needs review");
 
-    if (Number(queue.pending || 0) > 0) issues.push("An offline sale is waiting to sync");
-    if (Number(queue.conflict || 0) > 0) issues.push("An offline sale conflict needs review");
+    if (!queue) issues.push("Offline bills on this device could not be read");
+    if (Number(queue?.pending || 0) > 0) issues.push("An offline sale is waiting to sync");
+    if (Number(queue?.conflict || 0) > 0) issues.push("An offline sale conflict needs review");
 
     const paymentGap = Math.abs(Number(m.payment_gap || 0));
     if (paymentGap > 0.01) {
@@ -71,12 +72,7 @@ export default function BusinessDayClose() {
       return;
     }
 
-    const counts = await offlineQueueCounts().catch(() => ({
-      total: 0,
-      pending: 0,
-      conflict: 0,
-    }));
-    setOfflineCounts(counts);
+    setOfflineCounts(await offlineQueueCounts().catch(() => null));
 
     const { data, error } = await supabase.rpc("financial_day_snapshot_read_v1", {
       p_business_date: dayDate,
@@ -182,7 +178,7 @@ export default function BusinessDayClose() {
               <p>Open shifts: {Number(completeness.active_shift_count || 0)}</p>
               <p>Unresolved payments: {Number(completeness.unresolved_checkout_count || 0)}</p>
               <p>Pending returns: {Number(completeness.pending_return_count || 0)}</p>
-              <p>Offline sales: {offlineCounts.pending + offlineCounts.conflict}</p>
+              <p>Offline sales: {offlineCounts ? offlineCounts.pending + offlineCounts.conflict : "Could not be read"}</p>
               <p>Stock issues: {Number(completeness.open_inventory_exception_count || 0)}</p>
             </div>
           </div>
