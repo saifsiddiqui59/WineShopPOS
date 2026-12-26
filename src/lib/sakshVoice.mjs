@@ -183,3 +183,12 @@ export function localMicStartWatchdog(valid,onTimeout,{schedule=setTimeout,cance
  const timer=schedule(()=>{if(!armed)return;armed=false;if(valid())onTimeout();},LOCAL_MIC_START_TIMEOUT_MS);
  return ()=>{if(armed){armed=false;cancel(timer);}};
 }
+
+// Prefer the natural voices Edge and Chrome already include over the first,
+// usually robotic, match. A Hindi voice reads Marathi script when none exists.
+export function pickReplyVoice(voices,lang,localOnly=false){
+ const code=v=>String(v.lang||"").toLowerCase().replace("_","-"),want=lang.toLowerCase(),usable=voices.filter(v=>!localOnly||v.localService);
+ const quality=v=>/natural|neural/iu.test(v.name)?2:/google|online/iu.test(v.name)?1:0;
+ const best=list=>list.sort((a,b)=>quality(b)-quality(a))[0];
+ return best(usable.filter(v=>code(v)===want))||best(usable.filter(v=>code(v).slice(0,2)===want.slice(0,2)))||(want==="mr-in"?best(usable.filter(v=>code(v)==="hi-in")):undefined);
+}
