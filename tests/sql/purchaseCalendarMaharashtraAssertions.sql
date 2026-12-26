@@ -33,7 +33,8 @@ begin
   select * into r from public.shop_demand_events where shop_id=shop_m and event_key='diwali' and start_date>=t;
   assert r.start_date=date '2027-10-28' and r.end_date=date '2027-10-31', 'diwali 4 days';
   select count(*) into n from public.shop_demand_events where shop_id=shop_k and event_key in ('christmas_eve','good_friday_easter','janmashtami','raksha_bandhan','mahashivratri','new_years_day');
-  assert n=7, 'all-India festivals for KA (Christmas Eve 2026 and 2027) '||n;
+  -- Only upcoming dates are seeded: four after this test's cut-off, plus the earlier ones not yet passed.
+  assert n=4+(t<=date '2026-12-24')::int+(t<=date '2027-01-01')::int+(t<=date '2027-03-06')::int, 'all-India festivals for KA '||n;
   assert (public.seed_demand_calendar_v1()->>'added')::integer=0, 'idempotent';
 
   -- The fixture shop seeded under the old list was corrected in place (untouched rows only).
