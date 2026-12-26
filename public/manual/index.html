@@ -1463,6 +1463,19 @@ an end-of-day issue that needs attention.</p>
 <p>A standalone repeat of the same uniquely matched product and quantity in the current voice bill now requires clarification rather than automatically doubling the line. Say <strong>add two [product]</strong> to explicitly request extra items, or choose <strong>Keep previous draft</strong> to ignore the repeat. Different quantities and compound instructions retain existing semantics. This protects against a common cashier echo; it does not identify the speaker or deduplicate all conversations.</p>
 <p>When a named item is reported unavailable during local billing (for example, &quot;Tuborg is not available&quot;, &quot;Tuborg नहीं है&quot;, or &quot;Tuborg नाही&quot;), Luna keeps the existing draft and requests clarification. If it uniquely matches a draft item, Luna suggests the existing <strong>remove all [product]</strong> or <strong>replace [product] with [replacement]</strong> commands. Review the corrected draft before transferring it to the cart. A spoken shortage does not update recorded stock or select a substitute automatically.</p>
 <p>The settings panel closes when the local Hey Luna microphone is enabled or stopped from its settings button, so the normal microphone control remains accessible. This does not change microphone permissions or recognition mode.</p>
+<h3 id="dev-luna-follow-the-counter-conversation">DEV Luna: follow the counter conversation</h3>
+<p>In Luna Billing, press <strong>Follow conversation</strong>. The microphone stays on and Luna drafts the bill from what is said at the counter in Hindi, Marathi, English or a mix.</p>
+<ul>
+<li>Clear orders go into the draft: &quot;भैया दो कोरोना देना&quot; adds 2. Corrections also work: &quot;नहीं, तीन कर दो&quot; changes it to 3.</li>
+<li>Doubtful orders appear under <strong>Did the customer ask for this?</strong> Tap the order to accept it or <strong>No</strong> to ignore it. Badly heard brands, removals and repeats with a different quantity always ask first.</li>
+<li>Ordinary talk, prices, cash and questions are ignored. If you repeat an order back within 15 seconds, it is not added twice.</li>
+<li><strong>Heard at the counter</strong> shows the last five lines so you can see what Luna understood. They are not saved.</li>
+<li>Always check the draft, then press <strong>Add to cart</strong>. Listening continues for the next customer. Finish the sale in the cart first. Luna never takes payment or completes a sale.</li>
+<li>Following stops when you press <strong>Stop listening</strong>, leave or hide Luna, or after 12 hours.</li>
+</ul>
+<p>Luna cannot tell who is speaking and will sometimes miss or mishear an order, especially when it is noisy.</p>
+<p><strong>Online hearing (needed for Microsoft Edge).</strong> Edge cannot turn speech into text on the PC, and Chrome may offer Hindi only. In Luna settings, tick <strong>Online hearing for billing</strong> while the microphone is off and accept the message. Speech is then sent to an online service (Groq) to become text; silence is not sent and Luna does not store recordings. It is off until you turn it on, on each PC, and stops after 3,000 spoken lines in a day. Customers near the counter may be heard, so put up a notice that the microphone is on. Untick the setting to stop sending speech.</p>
+<p>If Indian English or Marathi is not available on the PC, Luna listens in Hindi and says so. Spoken replies use the most natural voice installed.</p>
 </article>
     </div>
   </main>

@@ -1714,3 +1714,19 @@ A standalone repeat of the same uniquely matched product and quantity in the cur
 When a named item is reported unavailable during local billing (for example, "Tuborg is not available", "Tuborg नहीं है", or "Tuborg नाही"), Luna keeps the existing draft and requests clarification. If it uniquely matches a draft item, Luna suggests the existing **remove all [product]** or **replace [product] with [replacement]** commands. Review the corrected draft before transferring it to the cart. A spoken shortage does not update recorded stock or select a substitute automatically.
 
 The settings panel closes when the local Hey Luna microphone is enabled or stopped from its settings button, so the normal microphone control remains accessible. This does not change microphone permissions or recognition mode.
+
+### DEV Luna: follow the counter conversation
+In Luna Billing, press **Follow conversation**. The microphone stays on and Luna drafts the bill from what is said at the counter in Hindi, Marathi, English or a mix.
+
+- Clear orders go into the draft: "भैया दो कोरोना देना" adds 2. Corrections also work: "नहीं, तीन कर दो" changes it to 3.
+- Doubtful orders appear under **Did the customer ask for this?** Tap the order to accept it or **No** to ignore it. Badly heard brands, removals and repeats with a different quantity always ask first.
+- Ordinary talk, prices, cash and questions are ignored. If you repeat an order back within 15 seconds, it is not added twice.
+- **Heard at the counter** shows the last five lines so you can see what Luna understood. They are not saved.
+- Always check the draft, then press **Add to cart**. Listening continues for the next customer. Finish the sale in the cart first. Luna never takes payment or completes a sale.
+- Following stops when you press **Stop listening**, leave or hide Luna, or after 12 hours.
+
+Luna cannot tell who is speaking and will sometimes miss or mishear an order, especially when it is noisy.
+
+**Online hearing (needed for Microsoft Edge).** Edge cannot turn speech into text on the PC, and Chrome may offer Hindi only. In Luna settings, tick **Online hearing for billing** while the microphone is off and accept the message. Speech is then sent to an online service (Groq) to become text; silence is not sent and Luna does not store recordings. It is off until you turn it on, on each PC, and stops after 3,000 spoken lines in a day. Customers near the counter may be heard, so put up a notice that the microphone is on. Untick the setting to stop sending speech.
+
+If Indian English or Marathi is not available on the PC, Luna listens in Hindi and says so. Spoken replies use the most natural voice installed.

@@ -53,7 +53,7 @@ function spokenBottleFamily(candidates){
  const namedPack=p=>catalogueTokens(p.name).map(normalizeBillUnitToken).some(w=>packWords.has(w));
  const bottles=candidates.filter(p=>!namedPack(p));
  if(!sameBottleFamily(bottles))return [];
- const style=p=>relativeFamilyKey(p).split(" ").filter(w=>w!=="bottle"&&w!=="can").join(" ");
+ const style=p=>relativeFamilyKey(p).split(" ").filter(w=>w!=="bottle"&&w!=="can"&&w!=="beer").join(" ");
  const key=style(bottles[0]);
  const siblings=candidates.filter(namedPack);
  if(siblings.some(p=>!catalogueTokens(p.name).map(normalizeBillUnitToken).includes("can")||style(p)!==key))return [];
