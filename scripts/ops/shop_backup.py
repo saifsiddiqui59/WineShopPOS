@@ -6,7 +6,7 @@ two append-only logs once. Every file is downloaded again and checked before it 
 The repository is public: never print rows, totals or restore errors for PROD.
 Restore steps: docs/shared/release/SHOP_BACKUP_RESTORE_RUNBOOK.md
 """
-import csv, gzip, io, json, os, subprocess, sys, tempfile, time, urllib.parse, urllib.request
+import csv, gzip, io, json, os, shutil, subprocess, sys, tempfile, urllib.parse, urllib.request
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 
@@ -14,7 +14,7 @@ IST = timezone(timedelta(hours=5, minutes=30))
 ENV = os.environ["BACKUP_ENV"]
 REF = {"PROD": "uiurgplnsgmawvxhjzzp", "DEV": "juhcypzoacauzmtzqnwd"}[ENV]
 TOKEN = os.environ["SUPABASE_ACCESS_TOKEN"]
-PG_IMAGE = os.environ.get("PG_IMAGE", "public.ecr.aws/supabase/postgres:17.6.1.063")
+PG_BIN = "/usr/lib/postgresql/17/bin"
 CONTAINER = "shop-backups"
 KEEP_DAYS, KEEP_MIN = 30, 7
 LOGS = {"financial_journal_events": "recorded_at", "audit_logs": "created_at"}
@@ -200,31 +200,25 @@ def run(cmd, **kw):
     return subprocess.run(cmd, check=True, **kw)
 
 
-def restore_test(dump, counts, figures, logs_in_dump, latest):
+def restore_test(dump, counts, figures, roles, logs_in_dump, latest):
     """Loads the file into a throwaway Postgres and compares every table with the live shop."""
-    import psycopg
-    pw = os.urandom(12).hex()
-    run(["docker", "run", "-d", "--name", "wsp-restore", "-e", f"POSTGRES_PASSWORD={pw}", "-p", "127.0.0.1:54399:5432", PG_IMAGE],
-        stdout=subprocess.DEVNULL)
+    import psycopg, psycopg.sql
+    tmp = tempfile.mkdtemp()
+    run([f"{PG_BIN}/initdb", "-D", f"{tmp}/db", "-U", "supabase_admin", "-A", "trust", "-E", "UTF8"], stdout=subprocess.DEVNULL)
+    run([f"{PG_BIN}/pg_ctl", "-D", f"{tmp}/db", "-w", "-l", f"{tmp}/log", "-o", f"-k {tmp} -h '' -p 54399", "start"], stdout=subprocess.DEVNULL)
     try:
-        admin = dict(host="127.0.0.1", port=54399, user="supabase_admin", password=pw)
-        for _ in range(60):
-            try:
-                psycopg.connect(**admin, dbname="postgres", connect_timeout=2).close()
-                time.sleep(3)  # the image restarts once after its first start
-                psycopg.connect(**admin, dbname="postgres", connect_timeout=2).close()
-                break
-            except psycopg.OperationalError:
-                time.sleep(1)
+        admin = dict(host=tmp, port=54399, user="supabase_admin")
         with psycopg.connect(**admin, dbname="postgres", autocommit=True) as c:
+            for role in roles:
+                c.execute(psycopg.sql.SQL("create role {}").format(psycopg.sql.Identifier(role)))
             c.execute("create database restore_test template template0")
         with psycopg.connect(**admin, dbname="restore_test", autocommit=True) as c:
             c.execute("create schema extensions")
             for e, schema in (("pgcrypto", "extensions"), ("uuid-ossp", "extensions"), ("pg_trgm", "public")):
                 c.execute(f'create extension "{e}" schema {schema}')
             c.execute("alter database restore_test set search_path = \"$user\", public, extensions")
-        r = subprocess.run(["docker", "exec", "-i", "-e", f"PGPASSWORD={pw}", "wsp-restore", "pg_restore", "-h", "127.0.0.1",
-                            "-U", "supabase_admin", "-d", "restore_test"], input=dump, capture_output=True)
+        r = subprocess.run([f"{PG_BIN}/pg_restore", "-h", tmp, "-p", "54399", "-U", "supabase_admin", "-d", "restore_test"],
+                           input=dump, capture_output=True)
         errors = [l for l in r.stderr.decode().splitlines() if "error:" in l]
         print(f"Restore finished, {len(errors)} notices")
         if ENV == "DEV":
@@ -250,7 +244,8 @@ def restore_test(dump, counts, figures, logs_in_dump, latest):
                         raise RuntimeError(f"Saved log file for {table} did not load")
         return len(want)
     finally:
-        subprocess.run(["docker", "rm", "-f", "wsp-restore"], stdout=subprocess.DEVNULL)
+        subprocess.run([f"{PG_BIN}/pg_ctl", "-D", f"{tmp}/db", "-m", "immediate", "stop"], stdout=subprocess.DEVNULL)
+        shutil.rmtree(tmp, ignore_errors=True)
 
 
 def main():
@@ -276,15 +271,16 @@ def main():
             figures = json.loads(cur.fetchone()[0])
             cur.execute("select coalesce(json_agg(json_build_object('name', jobname, 'schedule', schedule, 'command', command)), '[]')::text from cron.job")
             cron = json.loads(cur.fetchone()[0])
+            cur.execute("select rolname from pg_roles where rolname !~ '^pg_' and rolname <> 'supabase_admin'")
+            roles = [r[0] for r in cur.fetchall()]
 
             with tempfile.TemporaryDirectory() as tmp:
-                args = ["docker", "run", "--rm", "--network", "host", "-e", "PGPASSWORD", "-e", "PGSSLMODE=require",
-                        "-v", f"{tmp}:/out", "--entrypoint", "pg_dump", PG_IMAGE, "-h", params["host"], "-p", "5432",
-                        "-U", params["user"], "-d", "postgres", "--role=postgres", "-Fc", "-Z", "9", f"--snapshot={snapshot}", "-f", "/out/shop.dump"]
+                args = [f"{PG_BIN}/pg_dump", "-h", params["host"], "-p", "5432", "-U", params["user"], "-d", "postgres",
+                        "--role=postgres", "-Fc", "-Z", "9", f"--snapshot={snapshot}", "-f", f"{tmp}/shop.dump"]
                 args += [f"--exclude-schema={s}" for s in SKIP_SCHEMAS]
                 if kind == "NIGHTLY":
                     args += [f"--exclude-table-data=public.{t}" for t in LOGS]
-                r = subprocess.run(args, env={**os.environ, "PGPASSWORD": params["password"]}, capture_output=True)
+                r = subprocess.run(args, env={**os.environ, "PGPASSWORD": params["password"], "PGSSLMODE": "require"}, capture_output=True)
                 if r.returncode:
                     if ENV == "DEV":
                         print(r.stderr.decode()[:2000])
@@ -298,7 +294,7 @@ def main():
                       "figures": figures, "cron": cron}, indent=1).encode())
             saved, cleared, latest = save_logs(cur, store, today)
             photos = copy_photos(cur, store)
-        tables = restore_test(dump, counts, figures, kind == "MONTHLY", latest)
+        tables = restore_test(dump, counts, figures, roles, kind == "MONTHLY", latest)
         old = nightly_to_delete([b.name for b in store.list("nightly/") if b.name.endswith(".dump")], today)
         for n in old:
             store.c.delete_blob(n)

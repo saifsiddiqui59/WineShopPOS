@@ -38,7 +38,9 @@ jobs:
         run: |
           pip install -q "psycopg[binary]==3.2.*" "azure-storage-blob==12.*"
           python3 tests/shopBackup.test.py
-          docker pull -q public.ecr.aws/supabase/postgres:17.6.1.063
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y >/dev/null
+          sudo apt-get install -y -qq postgresql-17 >/dev/null
+          /usr/lib/postgresql/17/bin/pg_dump --version
       # TEMPORARY-DEV-MIGRATION
       - name: Apply the backup migration to DEV if missing
         if: github.ref == 'refs/heads/claude/shop-backup'
