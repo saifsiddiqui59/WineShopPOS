@@ -186,9 +186,17 @@ export default function Shifts() {
       return false;
     }
 
-    if (offlineCounts.pending || offlineCounts.conflict) {
+    // Read again now: the count from page load can be old, and a failed read is not zero.
+    const counts = await offlineQueueCounts().catch(() => null);
+    if (!counts) {
+      setMessage("Offline bills on this device could not be read, so the shift was not closed. Reload the page and try again.");
+      return false;
+    }
+    setOfflineCounts(counts);
+
+    if (counts.pending || counts.conflict) {
       setMessage(
-        `Sync offline sales first. Pending ${offlineCounts.pending}, conflicts ${offlineCounts.conflict}.`,
+        `Sync offline sales first. Pending ${counts.pending}, conflicts ${counts.conflict}.`,
       );
       return false;
     }

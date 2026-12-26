@@ -212,7 +212,7 @@ const TOPICS = [
     route: "/operations/approvals",
     area: "Day & Staff → Waiting for Approval",
     roles: ["ADMIN","MANAGER"],
-    keywords: ["approval","approve","reject","discount approval","price override","purchase order approval","return approval"],
+    keywords: ["approval","approve","reject","price override","purchase order approval","return approval"],
     summary: "Approval Center centralizes sensitive operational requests.",
     steps: ["Open Day & Staff → Waiting for Approval.", "Review request detail/reason.", "Approve or reject using the available action."]
   },
@@ -223,16 +223,32 @@ const TOPICS = [
     area: "Sell → Billing",
     roles: ["ADMIN","MANAGER","CASHIER"],
     keywords: ["discount","price override","change price","manager approval","override reason"],
-    summary: "Manual discounts and item-price changes are controlled and backend-authorized.",
+    summary: "A discount needs a reason but no manager approval. A cashier's item-price change needs approval.",
     steps: [
       "Build the bill in POS.",
       "Enter the required discount or item price.",
       "Select a standardized reason.",
-      "If cashier policy requires approval, request it.",
-      "Manager/Admin reviews in Day & Staff → Waiting for Approval.",
-      "Complete sale after approval."
+      "For a discount only, complete the sale. No approval is needed.",
+      "If a cashier changed an item price, request approval; Manager/Admin reviews it in Day & Staff → Waiting for Approval.",
+      "Complete the price-changed sale after approval."
     ],
     cautions: ["Changing controlled pricing after approval requires a new approval."]
+  },
+  {
+    id: "unresolved_or_unsaved_bill",
+    title: "Unresolved checkout or offline sale not saved",
+    route: "/pos",
+    area: "Sell → Billing",
+    roles: ["ADMIN","MANAGER","CASHIER"],
+    keywords: ["retry same checkout","unresolved checkout","previous checkout","not saved on this device","offline sale","internet dropped","double bill","billed twice","cannot close shift"],
+    summary: "An unresolved checkout stays on hold so one payment cannot become two bills. Offline sales show as saved only after this device has stored them.",
+    steps: [
+      "If a previous checkout is unresolved, do not take payment again or re-enter the bill.",
+      "When the internet is back, select Retry Same Checkout.",
+      "If you see 'Sale was NOT saved on this device', the bill is still open: try again before serving the next customer.",
+      "If Close Shift says offline bills could not be read, reload the page and try again."
+    ],
+    cautions: ["Never clear browser data while offline sales are waiting in Sell → Offline Bills."]
   },
   {
     id: "customer_rewards",
@@ -524,7 +540,7 @@ export function searchAppKnowledge(question) {
 
   return {
     question: cleaned,
-    knowledge_version: "2026-12-20-v9",
+    knowledge_version: "2026-12-26-v10",
     read_only: true,
     manual_reference: USER_MANUAL_REFERENCE,
     found: selected.length > 0,

@@ -128,6 +128,13 @@ Future V2/V3 changes update this same file; Git and V2 chapter records preserve
 history.</p>
 <!-- WINEPOS_V2_CURRENT_END --><!-- WSP_DEC2026_BEGIN -->
 <h2 id="what-39-s-new-december-2026">What&#39;s new — December 2026</h2>
+<h3 id="safer-billing-and-simpler-discounts-december-2026">Safer billing and simpler discounts (December 2026)</h3>
+<ul>
+<li><strong>Discounts</strong> no longer need manager approval. Pick a reason and complete the sale. Changing an item&#39;s price still needs approval for a Cashier.</li>
+<li><strong>Offline sales</strong> are shown as saved only after this device has really stored them. If saving fails, the bill stays open with the message &quot;Sale was NOT saved on this device&quot;.</li>
+<li><strong>Retry Same Checkout</strong> keeps the bill on hold if the internet drops again, so one payment cannot become two bills.</li>
+<li><strong>Close Shift</strong> checks this device&#39;s offline bills again and stays blocked if they are waiting or cannot be read.</li>
+</ul>
 <h3 id="new-menu-where-everything-is-december-2026">New menu — where everything is (December 2026)</h3>
 <p>The menu is now grouped by the job you are doing. Every page shows a one-line &quot;what this page is for&quot; under the tabs, and old links still open the new page. Who can open each page has not changed.</p>
 <table>
@@ -273,7 +280,7 @@ history.</p>
 <li>Scan the same barcode again to increase quantity.</li>
 <li>Adjust quantity if needed.</li>
 <li>Optionally select a known customer while online.</li>
-<li>Enter allowed discount if applicable.</li>
+<li>Enter a discount if applicable and pick its reason. No approval is needed.</li>
 <li>Select CASH, UPI or CARD (the bill panel keeps these and <strong>Complete Sale</strong> visible while the item list scrolls).</li>
 <li>For UPI/Card, record the reference if available.</li>
 <li>Select Complete Sale.</li>
@@ -374,7 +381,7 @@ receipt remain on the authenticated PC.</p>
 <li>Manager approves close where required.</li>
 </ol>
 <p>When Telegram Alerts are connected, the owner gets a shift summary on Telegram when a close is requested and when it is closed. Day &amp; Staff → Daily Closing shows the whole day.</p>
-<p>The app may block closing if this device still has unsynced/conflicting offline sales.</p>
+<p>Closing is blocked while this device still has unsynced/conflicting offline sales, or if its offline bills could not be read. In that case reload the page and try again.</p>
 <h2 id="7-products">7. Products</h2>
 <h3 id="add-edit">Add/Edit</h3>
 <p>Managers/Admins use Products → Product Master.</p>
@@ -497,7 +504,7 @@ operation finishes before Add Product returns to Invoice OCR / Products.</p>
 <p>If internet fails after the catalog was loaded:</p>
 <ul>
 <li>continue emergency billing,</li>
-<li>the sale is encrypted/queued locally,</li>
+<li>the sale is encrypted/queued locally (if you see <strong>Sale was NOT saved on this device</strong>, the bill is still open: try again before taking the next customer),</li>
 <li>reconnect,</li>
 <li>synchronize,</li>
 <li>resolve any conflict instead of forcing inventory.</li>
@@ -575,6 +582,8 @@ operation finishes before Add Product returns to Invoice OCR / Products.</p>
 <p>Refresh cloud stock and retry. Do not manually force a lower inventory number.</p>
 <h3 id="offline-sale-not-syncing">Offline sale not syncing</h3>
 <p>Reconnect internet, open Offline Queue and retry synchronization. If conflict remains, Manager should review live stock.</p>
+<h3 id="previous-checkout-is-unresolved">Previous checkout is unresolved</h3>
+<p>Do not take payment again and do not re-enter the bill. When the internet is back, select <strong>Retry Same Checkout</strong>. If the internet drops during the retry, the bill stays on hold; retry again later.</p>
 <h3 id="ocr-product-match-looks-wrong">OCR product match looks wrong</h3>
 <p>Do not confirm. Correct the product match/quantity/price first.</p>
 <h3 id="printer-layout-wrong">Printer layout wrong</h3>
@@ -807,9 +816,9 @@ normal application navigation and uses receipt-focused print styling.</p>
 <li>Add products.</li>
 <li>Enter discount/change item sale price only when required.</li>
 <li>Select a standardized reason.</li>
-<li>If policy requires it, request approval.</li>
-<li>MANAGER/ADMIN reviews in <strong>Day &amp; Staff → Waiting for Approval</strong>.</li>
-<li>Complete sale after approval.</li>
+<li>For a discount only, complete the sale. No approval is needed; the reason is saved on the bill.</li>
+<li>If a Cashier changed an item&#39;s price, select Request Approval. MANAGER/ADMIN reviews it in <strong>Day &amp; Staff → Waiting for Approval</strong>.</li>
+<li>Complete the price-changed sale after approval.</li>
 </ol>
 <p>Changing controlled pricing after approval requires a new approval.</p>
 <h3 id="customer-loyalty">Customer loyalty</h3>
@@ -1119,7 +1128,7 @@ Choose <strong>Without Barcode</strong>, open <strong>Edit</strong>, scan/enter 
 <li>Current Sale remains visible with quantity controls and line totals.</li>
 <li>Open Customer &amp; Offers only for loyalty, coupons, store credit or gift vouchers.</li>
 <li>Review Amount to Collect and choose CASH, UPI or CARD.</li>
-<li>Complete Sale. Existing approval rules still apply to manual discount or changed sale price.</li>
+<li>Complete Sale. A discount needs a reason but no approval; a Cashier&#39;s changed sale price still needs approval.</li>
 </ol>
 <p>Inventory Current Stock columns use the right-edge resize control and remember widths in the browser.</p>
 <h2 id="ocr-product-matching-and-catalogue-lookup">OCR product matching and catalogue lookup</h2>
