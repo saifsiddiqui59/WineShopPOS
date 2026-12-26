@@ -1,7 +1,9 @@
 {
-  "release": "discount-without-approval",
-  "migrations": ["20261225200748_discount_without_approval.sql"],
+  "release": "compact-sale-logs",
+  "migrations": [
+    "20261226140000_compact_sale_logs.sql"
+  ],
   "functions": [],
   "post_deploy": [],
-  "verify_sql": "select position('v_amt_limit' in prosrc) = 0 and position('has_price_override' in prosrc) > 0 as ok from pg_proc where proname = 'sale_override_requirement'"
+  "verify_sql": "select count(*) = 2 as ok from pg_trigger where tgname in ('trg_financial_journal_compact','trg_audit_logs_compact') and tgenabled = 'O'"
 }

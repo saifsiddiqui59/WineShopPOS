@@ -606,6 +606,8 @@ A proper backup process also requires database backup and a successful restore d
 
 Admin can inspect technical audit history for changes/actions captured by the backend.
 
+An UPDATE entry shows only the fields that changed, with the value before (**old**) and after (**new**). CREATE and DELETE entries show the whole record; a field that is not listed was empty. Entries saved before this change still show the full record twice.
+
 ## 14. Troubleshooting
 
 ### Product does not scan
