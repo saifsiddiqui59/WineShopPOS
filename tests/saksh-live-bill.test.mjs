@@ -683,10 +683,12 @@ test('Speak accepts the polite words people use around a quantity and product',(
  ]){const {next,lines}=speakOrder(raw);assert.equal(next.status,'ready',raw+': '+next.notice);assert.deepEqual(lines,want,raw);}
 });
 test('Speak ignores talk that only looks like an order',()=>{
- for(const raw of ['yesterday I had two Corona at the party','कल हमने दो Corona पी थी','put six Tuborg in the fridge','फ्रिज में दस Tuborg रख दो','we need two Corona for the fridge','मुझे दो Corona नहीं चाहिए','दो Corona मत देना','I do not want two Corona please',"I don't want two Corona",'दो Corona चाहिए क्या','can I get two Corona tomorrow','दो करोना वायरस देना','please','देना','give me two','मुझे दो सौ रुपये देना','Corona please','two hundred rupees please','मला दोन Corona नको']){
+ for(const raw of ['yesterday I had two Corona at the party','कल हमने दो Corona पी थी','put six Tuborg in the fridge','फ्रिज में दस Tuborg रख दो','we need two Corona for the fridge','मुझे दो Corona नहीं चाहिए','दो Corona मत देना','I do not want two Corona please',"I don't want two Corona",'दो Corona चाहिए क्या','can I get two Corona tomorrow','दो करोना वायरस देना','please','देना','give me two','मुझे दो सौ रुपये देना','Corona please','two hundred rupees please','मला दोन Corona नको','mujhe do corona nahi chahiye','do corona mat dena','दो नहीं चाहिए','नहीं चाहिए','I want no Corona please','please do not give me two Corona']){
    const {next}=speakOrder(raw);assert.equal(next.rows.length,0,raw+' '+JSON.stringify(next.rows));
-   const start=speakOrder('one Royal Stag').next,kept=speakOrder(raw,start).next;
-   assert.deepEqual(kept.rows,start.rows,raw);
+   for(const first of ['one Royal Stag','two Corona','one Corona and one Old Monk']){
+     const start=speakOrder(first).next,kept=speakOrder(raw,start).next;
+     assert.deepEqual(kept.rows,start.rows,first+' / '+raw);
+   }
  }
 });
 test('polite words are only removed from billing instructions',()=>{
@@ -695,7 +697,7 @@ test('polite words are only removed from billing instructions',()=>{
 });
 test('polite words do not change what a correction means',()=>{
  const start=speakOrder('two Corona').next;
- for(const [raw,want] of [['add two more please',['4 corona']],['make it three please',['3 corona']],['एक और देना',['3 corona']],['तीन कर दो',['3 corona']],['5 kar do',['5 corona']],['चार Corona कर दो',['4 corona']],['दो और Corona देना',['4 corona']],['remove one Corona please',['1 corona']],['give me one Old Monk',['2 corona','1 monk']],['एक Old Monk देना',['2 corona','1 monk']]])
+ for(const [raw,want] of [['add two more please',['4 corona']],['make it three please',['3 corona']],['no, three please',['3 corona']],['नहीं तीन देना',['3 corona']],['एक और देना',['3 corona']],['तीन कर दो',['3 corona']],['5 kar do',['5 corona']],['चार Corona कर दो',['4 corona']],['दो और Corona देना',['4 corona']],['remove one Corona please',['1 corona']],['give me one Old Monk',['2 corona','1 monk']],['एक Old Monk देना',['2 corona','1 monk']]])
    assert.deepEqual(speakOrder(raw,start).lines,want,raw);
  const repeat=speakOrder('two Corona please',start).next;
  assert.equal(repeat.status,'clarify');assert.deepEqual(repeat.rows,start.rows);

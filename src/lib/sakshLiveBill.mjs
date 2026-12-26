@@ -305,10 +305,8 @@ const politeStart=new RegExp("^(?:"+CALL+"[\\s,]+)*(?:"+ASK+"\\s+)?(?:"+CALL+"[\
 const politeEnd=new RegExp("(?:[\\s,]+"+CALL+")*(?:\\s+"+GIVE+")?(?:[\\s,]+"+CALL+")*$","iu");
 // "एक Corona दो" is "give", but "तीन कर दो" is the existing "make it three".
 const giveOne=new RegExp("^("+NUM+"\\s+.+?)(?<!\\s(?:कर|kar))\\s+(?:दो|do)$","iu");
-// "I do not want two" must never become an order for two.
-const REFUSAL=/(?:^|\s)(?:not|no|don[’']?t|never|without|नहीं|नही|नाही|नको|मत|nahi|nako|mat)(?=\s|$)/iu;
 function withoutPoliteWords(input){
- if(input.length>500||REFUSAL.test(input))return input;
+ if(input.length>500)return input;
  const start=input.replace(politeStart,"").replace(/^an?\s+/iu,"one "),parts=compoundParts(start);
  const plain=parts.map(part=>part.replace(politeEnd,"").replace(giveOne,"$1").replace(/\b(bottles?|cans?) of\s+/iu,"$1 "));
  return start===input&&plain.every((part,i)=>part===parts[i])?input:plain.join(", ")||input;
