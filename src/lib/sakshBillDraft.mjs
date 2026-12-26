@@ -169,35 +169,64 @@ const localDescriptorSpellings=new Map(Object.entries({
  "बीयर":"beer","बियर":"beer","बिअर":"beer","वाइन":"wine","वाईन":"wine","एमएल":"ml"
 }));
 const localLatinBrands=new Set(localBrandSpellings.values());
-// Compare sounds, so "मंक" finds Monk and "करोना" finds Corona without a list
-// for every brand. For suggestions only, like the lists above. Vowels become "a".
-const consonants=Object.fromEntries("कk खk गk घk चs छs जs झs शs षs सs टt ठt डt ढt तt थt दt धt नn णn ङn ञn मn ंn ँn पp फp बp भp वp रr लl ळl हh".split(" ").map(x=>[...x]));
-const localSound=word=>[...word.normalize("NFD").replace(/\u093c/gu,"")].map((c,i,all)=>c==="्"?"":consonants[c]?consonants[c]+(consonants[all[i+1]]&&!/[ंँ]/u.test(c)?"a":""):"a").join("").replace(/(.)\1+/gu,"$1");
-const latinSound=word=>word.replace(/^kn/u,"n").replace(/qu/gu,"kv").replace(/ph/gu,"p").replace(/x/gu,"ks").replace(/s?ch|sh|c(?=[eiy])|[jz]|t(?=ure)/gu,"s").replace(/(?<=..)e$/u,"").replace(/(?<=[a-z])h/gu,"").replace(/[cgq]/gu,"k").replace(/d/gu,"t").replace(/m/gu,"n").replace(/[bfvw]/gu,"p").replace(/[eiouy]/gu,"a").replace(/(.)\1+/gu,"$1");
-const onlyConsonants=sound=>sound.replace(/a/gu,"").replace(/(.)\1+/gu,"$1");
-function soundTokens(word,index){
- if(!/^\p{Script=Devanagari}+$/u.test(word))return [];
- const sound=localSound(word),bare=onlyConsonants(sound);
- if(sound.length<3)return [];
- index.sounds??=[...index.tokens.keys()].filter(t=>/^[a-z]{3,24}$/u.test(t)&&!fixedTokens.has(t))
-   .flatMap(t=>[...new Set([latinSound(t),latinSound(t.replace(/g(?=[eiy])/gu,"j"))])].map(s=>[t,s]));
- // Short names sound like everyday words, so vowel positions must agree too.
- return [...new Set(index.sounds.filter(([,s])=>bare.length>2?onlyConsonants(s)===bare:s===sound).map(([t])=>t))];
-}
 function localScriptSuggestions(words,index,localizedVolume=false){
  // Speech engines frequently mix English brand names with Hindi/Marathi
  // variant or volume words. Require a known brand anchor and actual local
  // script conversion; generic descriptors alone cannot select candidates.
- const translated=words.map(w=>{
-   const known=localBrandSpellings.get(w)||localDescriptorSpellings.get(w)||normalizeBillUnitToken(w);
-   return known===w?[w,...soundTokens(w,index)]:[known];
- });
- const hasLocalBrand=words.some((w,i)=>localBrandSpellings.has(w)||translated[i].length>1);
+ const translated=words.map(w=>localBrandSpellings.get(w)||localDescriptorSpellings.get(w)||normalizeBillUnitToken(w));
+ const hasLocalBrand=words.some(w=>localBrandSpellings.has(w));
  const hasLatinBrand=words.some(w=>localLatinBrands.has(w)&&index.tokens.has(w));
- const hasLocalConversion=localizedVolume||translated.some((w,i)=>w[0]!==words[i]);
+ const hasLocalConversion=localizedVolume||translated.some((w,i)=>w!==words[i]);
  if(!hasLocalBrand&&!(hasLatinBrand&&hasLocalConversion))return null;
- const buckets=translated.map(ws=>[...new Set(ws.flatMap(w=>index.tokens.get(w)||[]))]).sort((a,b)=>a.length-b.length);
+ const buckets=translated.map(w=>index.tokens.get(w)||[]).sort((a,b)=>a.length-b.length);
  return buckets[0].filter(p=>buckets.every(b=>b.includes(p))).slice(0,12);
+}
+// Microphones split and misspell brands ("किंग फिशर", "मैकटॉवेज"), so compare how
+// the whole spoken name sounds with how each catalogue name starts. The cashier
+// still chooses; nothing found this way is ever picked automatically. A letter
+// heard as a close one (k/g, t/d, ड/र) costs less than a missing or different one.
+const letterSounds=Object.fromEntries("कk खk गg घg चc छc जj झj शs षs सs टt ठt डd ढd तt थt दd धd नn णn ञn ङn ंn ँn मm पp फf बb भb वv यy रr लl ळl हh िiीiेiैiॅiएiऐiइiईiऍiृi ुuूuोuौuॉuओuऔuउuऊuऑu".split(" ").flatMap(x=>x.match(/[^a-z][a-z]/gu)).map(x=>[...x]));
+const spokenSound=text=>[...text.normalize("NFD").replace(/\u093c/gu,"")].map((c,i,all)=>c==="्"?"":/[a-z]/u.test(c)?c:/[कखगघचछजझशषसटठडढतथदधनणमपफबभवयरलळह]/u.test(c)&&!/[\u093e-\u094d]/u.test(all[i+1]||"्")?letterSounds[c]+"a":letterSounds[c]||"a").join("");
+const spelledSound=text=>text.replace(/^kn/u,"n").replace(/^mc/u,"mak").replace(/ph/gu,"f").replace(/[cg]h$|gh/gu,"k").replace(/tch|ch/gu,"C").replace(/sh/gu,"s").replace(/(?<=[a-z])h/gu,"").replace(/qu/gu,"kv").replace(/x/gu,"ks").replace(/c(?=[eiy])/gu,"s").replace(/[cq]/gu,"k").replace(/C/gu,"c").replace(/w/gu,"v").replace(/z/gu,"j").replace(/(?<=..)e$/u,"").replace(/[ey]/gu,"i").replace(/o/gu,"u");
+const soundGroup=Object.fromEntries(["kg","td","nm","pfbv","scj","rl"].flatMap((g,i)=>[...g].map(c=>[c,i])));
+const joinSounds=words=>spokenSound(words.map(w=>/^[a-z]+$/u.test(w)?spelledSound(w):w).join("")).replace(/(.)\1+/gu,"$1");
+const isVowel=c=>/[aiu]/u.test(c),countConsonants=sound=>[...sound].filter(c=>!isVowel(c)).length,dropCost=c=>isVowel(c)?.15:/[hy]/u.test(c)?.25:1;
+const changeCost=(a,b)=>a===b?0:isVowel(a)&&isVowel(b)?.15:(soundGroup[a]!==undefined&&soundGroup[a]===soundGroup[b])||a+b==="rd"?.4:1;
+function soundDistance(a,b){
+ let row=[0];for(const c of b)row.push(row.at(-1)+dropCost(c));
+ for(const x of a){const next=[row[0]+dropCost(x)];[...b].forEach((y,j)=>next.push(Math.min(row[j+1]+dropCost(x),next[j]+dropCost(y),row[j]+changeCost(x,y))));row=next;}
+ return row.at(-1)/Math.max(countConsonants(a),countConsonants(b));
+}
+function catalogueSounds(index){
+ if(index.sounds)return index.sounds;
+ index.sounds=new Map();
+ for(const p of index.byId.values())for(const text of [p.brand,p.name]){
+   const names=catalogueTokens(text).filter(w=>/^[a-z]+$/u.test(w)&&!fixedTokens.has(w));
+   // "start": how a name may begin. "whole": the full brand, or two words of the name.
+   [...names.map(w=>[w]),names.slice(0,2),names.slice(0,3)].forEach((part,i)=>{
+     const key=joinSounds(part);if(!key)return;
+     const entry=index.sounds.get(key)||{key,items:new Set(),start:false,whole:false};
+     entry.items.add(p);entry.start||=i===0||i>=names.length;entry.whole||=part.length===(text===p.brand?names.length:2);
+     index.sounds.set(key,entry);
+   });
+ }
+ return index.sounds;
+}
+function soundAlikeSuggestions(words,index){
+ const plain=words.map(w=>localDescriptorSpellings.get(w)||normalizeBillUnitToken(w)),isDetail=w=>fixedTokens.has(w)||/^\d+$/u.test(w);
+ const details=plain.filter(isDetail),spoken=plain.filter(w=>!isDetail(w)),sound=joinSounds(spoken),size=countConsonants(sound);
+ if(size<2)return [];
+ const sounds=[...catalogueSounds(index).values()];
+ // Short words and words from the middle of a name ("Moments") sound like
+ // everyday talk ("two minutes"), so those must agree almost exactly.
+ const near=sounds.map(x=>({score:soundDistance(sound,x.key),limit:x.start&&size>2?.35:.15,items:[...x.items].filter(p=>details.every(d=>index.tokens.get(d)?.includes(p)))}))
+   .filter(x=>x.score<x.limit&&x.items.length).sort((a,b)=>a.score-b.score);
+ // "Blenders Pride tomorrow" is a brand plus a word that is not part of it, so
+ // it is not a plain order. Offer nothing when leaving a word out fits better.
+ const extraWord=near.length&&[spoken.slice(0,-1),spoken.slice(0,-2),spoken.slice(1)].map(joinSounds)
+   .some(rest=>countConsonants(rest)>=size*.6&&rest!==sound&&sounds.some(x=>x.whole&&soundDistance(rest,x.key)<near[0].score));
+ if(!near.length||extraWord)return [];
+ return [...new Set(near.filter(x=>x.score<=near[0].score+.08).flatMap(x=>x.items))].slice(0,12);
 }
 const emptySuggestionAliases=[];
 const suggestionCaches=new WeakMap();
@@ -225,7 +254,7 @@ function computeBillSuggestions(query,products,aliases){
  }
  const words=catalogueTokens(query);
  if(!words.length||words.length>10)return [];
- const index=prepareBillCatalogue(products),matched=new Map();
+ const index=prepareBillCatalogue(products);
  // Normalize only explicit volume tokens for local-script suggestions.
  // Keep identifiers, product names and remembered aliases untouched.
  const localWords=words.flatMap(word=>{
@@ -233,6 +262,11 @@ function computeBillSuggestions(query,products,aliases){
    if(volume)return [volume[1].replace(/[०-९]/gu,d=>String(d.charCodeAt(0)-0x966)),"ml"];
    return [word.replace(/^[०-९]{1,5}$/u,d=>d.replace(/[०-९]/gu,c=>String(c.charCodeAt(0)-0x966)))];
  }).map(word=>/^(?:मिलीलीटर|मिलीलिटर|मिलीलीटर्)$/u.test(word)?"एमएल":word);
+ const close=closeSpellingSuggestions(words,localWords,index);
+ return close.length?close:soundAlikeSuggestions(localWords,index);
+}
+function closeSpellingSuggestions(words,localWords,index){
+ const matched=new Map();
  const local=localScriptSuggestions(localWords,index,localWords.join(' ')!==words.join(' '));
  if(local!==null)return local;
  for(const word of words){
