@@ -254,7 +254,7 @@ function computeBillSuggestions(query,products,aliases){
  }
  const words=catalogueTokens(query);
  if(!words.length||words.length>10)return [];
- const index=prepareBillCatalogue(products),matched=new Map();
+ const index=prepareBillCatalogue(products);
  // Normalize only explicit volume tokens for local-script suggestions.
  // Keep identifiers, product names and remembered aliases untouched.
  const localWords=words.flatMap(word=>{
@@ -262,10 +262,11 @@ function computeBillSuggestions(query,products,aliases){
    if(volume)return [volume[1].replace(/[०-९]/gu,d=>String(d.charCodeAt(0)-0x966)),"ml"];
    return [word.replace(/^[०-९]{1,5}$/u,d=>d.replace(/[०-९]/gu,c=>String(c.charCodeAt(0)-0x966)))];
  }).map(word=>/^(?:मिलीलीटर|मिलीलिटर|मिलीलीटर्)$/u.test(word)?"एमएल":word);
- const close=closeSpellingSuggestions(words,localWords,index,matched);
+ const close=closeSpellingSuggestions(words,localWords,index);
  return close.length?close:soundAlikeSuggestions(localWords,index);
 }
-function closeSpellingSuggestions(words,localWords,index,matched){
+function closeSpellingSuggestions(words,localWords,index){
+ const matched=new Map();
  const local=localScriptSuggestions(localWords,index,localWords.join(' ')!==words.join(' '));
  if(local!==null)return local;
  for(const word of words){
