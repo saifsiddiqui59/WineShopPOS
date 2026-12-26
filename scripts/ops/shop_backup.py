@@ -128,7 +128,8 @@ FIGURES = """select json_build_object(
   'stock', (select json_build_array(count(*), sum(quantity)) from public.inventory),
   'moves', (select count(*) from public.stock_movements),
   'users', (select count(*) from auth.users),
-  'functions', (select count(*) from pg_proc where pronamespace = 'public'::regnamespace and prokind = 'f'),
+  'functions', (select count(*) from pg_proc p where pronamespace = 'public'::regnamespace and prokind = 'f'
+     and not exists (select 1 from pg_depend d where d.objid = p.oid and d.deptype = 'e')),
   'policies', (select count(*) from pg_policies where schemaname in ('public','storage')),
   'triggers', (select count(*) from pg_trigger t join pg_class c on c.oid = t.tgrelid
      where not tgisinternal and c.relnamespace in ('public'::regnamespace,'auth'::regnamespace)))::text"""
@@ -219,15 +220,15 @@ def restore_test(dump, counts, figures, logs_in_dump, latest):
             c.execute("create database restore_test template template0")
         with psycopg.connect(**admin, dbname="restore_test", autocommit=True) as c:
             c.execute("create schema extensions")
-            for e in ("pgcrypto", "uuid-ossp", "pg_trgm"):
-                c.execute(f'create extension "{e}" schema extensions')
+            for e, schema in (("pgcrypto", "extensions"), ("uuid-ossp", "extensions"), ("pg_trgm", "public")):
+                c.execute(f'create extension "{e}" schema {schema}')
             c.execute("alter database restore_test set search_path = \"$user\", public, extensions")
         r = subprocess.run(["docker", "exec", "-i", "-e", f"PGPASSWORD={pw}", "wsp-restore", "pg_restore", "-h", "127.0.0.1",
                             "-U", "supabase_admin", "-d", "restore_test"], input=dump, capture_output=True)
         errors = [l for l in r.stderr.decode().splitlines() if "error:" in l]
         print(f"Restore finished, {len(errors)} notices")
         if ENV == "DEV":
-            print("\n".join(l[:300] for l in errors[:25]))
+            print("\n".join(l[:300] for l in errors if "cron" not in l))
         with psycopg.connect(**admin, dbname="restore_test") as c, c.cursor() as cur:
             got = table_counts(cur)
             want = {t: 0 if (not logs_in_dump and t.split(".")[1] in LOGS) else n for t, n in counts.items()}
@@ -235,8 +236,10 @@ def restore_test(dump, counts, figures, logs_in_dump, latest):
             if bad:
                 raise RuntimeError(f"Restored copy differs in {len(bad)} tables: {', '.join(bad[:10])}")
             cur.execute(FIGURES)
-            if json.loads(cur.fetchone()[0]) != figures:
-                raise RuntimeError("Restored totals differ from the live shop")
+            back = json.loads(cur.fetchone()[0])
+            bad = [k for k in figures if back[k] != figures[k]]
+            if bad:
+                raise RuntimeError(f"Restored copy differs from the live shop in: {', '.join(bad)}")
             if not logs_in_dump:
                 cur.execute("set session_replication_role = replica")
                 for table, (n, gz) in latest.items():
@@ -265,7 +268,8 @@ def main():
             cur.execute("set statement_timeout = '15min'")
             cur.execute("select pg_export_snapshot()")
             snapshot = cur.fetchone()[0]
-            if not store.list(f"monthly/{today:%Y-%m}"):
+            if not sql(f"""select 1 from public.backup_runs where environment = {lit(ENV)} and kind = 'MONTHLY' and status = 'OK'
+                           and to_char(started_at at time zone 'Asia/Kolkata', 'YYYY-MM') = {lit(f"{today:%Y-%m}")} limit 1"""):
                 kind = "MONTHLY"
             counts = table_counts(cur)
             cur.execute(FIGURES)
