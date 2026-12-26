@@ -28,6 +28,11 @@ Production Supabase: `uiurgplnsgmawvxhjzzp`
 | `docs/shared/release/LIVE_PROD_STATE_AND_SECURITY_HARDENING_20261218.md` | VERIFIED LIVE PROD STATE 2026-12-18 + LEDGER/REPO DRIFT + SECURITY HARDENING RECORD |
 | `docs/versions/v4/` | PREVIOUS GENERATION / HISTORICAL BASELINE |
 
+## Active DEV workstreams (not PROD release authority)
+
+- `docs/shared/design/SAKSH_DYNAMIC_WORKSPACES.md` — Luna conversational billing objective, architecture, current progress, verified CI/hosted evidence, parked scope and prioritized continuation plan (2026-12-26).
+- `docs/shared/governance/DEV_AGENT_TOOLCHAIN.md` — reusable GitHub-run development tooling and qualification contract.
+
 ## Required read order
 
 1. `AGENTS.md`
