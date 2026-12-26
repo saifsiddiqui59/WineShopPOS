@@ -80,7 +80,7 @@ export const MODULE_TABS = {
     { path: "/admin/access", label: "Role Permissions", roles: ["ADMIN"], group: "People & access", hint: "What a cashier, manager and owner are each allowed to do." },
     { path: "/admin/audit", label: "Change History", roles: ["ADMIN"], group: "People & access", hint: "Who changed what and when." },
     { path: "/admin/hardware", label: "Printers, Scanners & Cameras", roles: ["ADMIN"], group: "Devices & data", hint: "Set up the bill printer, barcode scanner and shop cameras." },
-    { path: "/admin/backup", label: "Backup & Recovery", roles: ["ADMIN"], group: "Devices & data", hint: "Download a backup of your shop data or restore it." },
+    { path: "/admin/backup", label: "Backup & Recovery", roles: ["ADMIN"], group: "Devices & data", hint: "See when the shop was last backed up." },
     { path: "/admin/product-cleanup", label: "Delete Test Products", roles: ["ADMIN"], group: "Devices & data", hint: "Remove products created by mistake. Products with sales or purchases are protected." },
   ],
 };
