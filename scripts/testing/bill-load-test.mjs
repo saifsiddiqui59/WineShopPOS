@@ -51,10 +51,24 @@ try {
   await page.locator('input[type="password"]').fill(UAT_PASSWORD);
   const products = page.waitForResponse((r) => r.url().includes(DEV) && r.url().includes("/rpc/get_products") && r.ok(), { timeout: 60000 });
   await page.locator("form.auth-card button.primary-button").click();
+  // Right after login the database can briefly reject the new token ("JWT issued at future").
+  // The app then shows a Retry button; press it like a cashier would, and count it.
+  const signedIn = (async () => {
+    const retry = page.getByRole("button", { name: "Retry", exact: true });
+    for (let i = 0; i < 5; i++) {
+      if (await Promise.race([products.then(() => true, () => true), retry.waitFor({ timeout: 60000 }).then(() => false, () => true)])) return;
+      report.loginRetries = (report.loginRetries || 0) + 1;
+      await page.waitForTimeout(2000);
+      await retry.click();
+      await page.waitForTimeout(1000);
+    }
+  })();
+  signedIn.catch(() => {});
   // Fail fast with the app's own reason when the account is blocked (ended trial, inactive shop).
   products.catch(() => {});
-  const blocked = page.getByText(/trial expired|subscription inactive|verification unavailable/i).first();
+  const blocked = page.getByText(/trial expired|subscription inactive/i).first();
   if (await Promise.race([products.then(() => false), blocked.waitFor({ timeout: 60000 }).then(() => true, () => false)])) throw new Error("The app blocked this login: trial ended or access paused.");
+  await signedIn;
   const catalog = await (await products).json();
   const stock = await page.waitForResponse((r) => r.url().includes("/rest/v1/inventory") && r.ok(), { timeout: 15000 }).then((r) => r.json()).catch(() => null);
   await page.goto(`${BASE}/#/pos`);

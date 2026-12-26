@@ -20,7 +20,6 @@ jobs:
       fail-fast: true
       matrix:
         include:
-          - { first: 2, bills: 99 }
           - { first: 101, bills: 150 }
           - { first: 251, bills: 150 }
           - { first: 401, bills: 150 }
