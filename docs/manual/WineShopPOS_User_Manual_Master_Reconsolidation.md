@@ -1714,3 +1714,10 @@ A standalone repeat of the same uniquely matched product and quantity in the cur
 When a named item is reported unavailable during local billing (for example, "Tuborg is not available", "Tuborg नहीं है", or "Tuborg नाही"), Luna keeps the existing draft and requests clarification. If it uniquely matches a draft item, Luna suggests the existing **remove all [product]** or **replace [product] with [replacement]** commands. Review the corrected draft before transferring it to the cart. A spoken shortage does not update recorded stock or select a substitute automatically.
 
 The settings panel closes when the local Hey Luna microphone is enabled or stopped from its settings button, so the normal microphone control remains accessible. This does not change microphone permissions or recognition mode.
+
+### DEV Luna: hearing in Microsoft Edge, and reply voice
+Edge cannot turn speech into text on the PC, and Chrome may offer Hindi only. If Luna cannot hear, open Luna settings while the microphone is off, tick **Online hearing for billing** and accept the message. Then press **Speak** as usual.
+
+While you use Speak, what you say is sent to an online service (Groq) to become text. Silence is not sent and Luna does not store recordings, but anyone near the microphone may be heard. The setting is off until you turn it on, on each PC, and stops after 3,000 spoken lines in a day. Untick it to stop sending speech. The microphone still stops by itself as before: Luna does not listen all the time, and waiting for Hey Luna never uses online hearing.
+
+If Indian English or Marathi is not available on the PC, Luna listens in Hindi and says so. Spoken replies use the most natural voice installed.

@@ -1864,3 +1864,50 @@ test('synthetic browser: command microphone start timeout retains draft and igno
  expect(errors).toEqual([]);expect(aiRequests).toEqual([]);
  expect(mutations.filter(x=>/complete_sale|adjust_stock|record_expense/i.test(x))).toEqual([]);
 });
+test('synthetic browser: online hearing needs consent, sends only speech and works without browser recognition',async({page})=>{
+ await page.addInitScript(()=>{
+  for(const name of ['SpeechRecognition','webkitSpeechRecognition'])Object.defineProperty(window,name,{configurable:true,value:undefined});
+  // A tone stands in for speech; silence otherwise.
+  navigator.mediaDevices.getUserMedia=async()=>{
+   const context=new AudioContext(),tone=context.createOscillator(),gain=context.createGain(),out=context.createMediaStreamDestination();
+   gain.gain.value=0;tone.frequency.value=300;tone.connect(gain).connect(out);tone.start();
+   window.__say=ms=>{gain.gain.value=0.3;setTimeout(()=>{gain.gain.value=0;},ms);};
+   return out.stream;
+  };
+ });
+ const {errors,aiRequests}=await setup(page);
+ const speech=[];
+ let answer={text:'दो सिंथेटिक',confidence:0.9};
+ await page.route(url=>url.pathname==='/functions/v1/saksh-dev'&&url.search!=='',async route=>{
+  if(route.request().method()==='OPTIONS')return route.fulfill({status:204,headers:cors});
+  const body=route.request().postDataBuffer(),url=new URL(route.request().url());
+  speech.push({type:route.request().headers()['content-type'],riff:body?.subarray(0,4).toString(),shop:url.searchParams.get('shop')});
+  return route.fulfill({status:answer.status||200,headers:cors,contentType:'application/json',body:JSON.stringify(answer)});
+ });
+ await send(page,'show billing');
+ await expect(page.getByRole('button',{name:'Speak',exact:true})).toBeDisabled();
+ const option=page.getByLabel('Online hearing for billing (works in Edge; sends speech to Groq)',{exact:true});
+ await page.getByRole('button',{name:'Luna settings',exact:true}).click();
+ page.once('dialog',d=>d.dismiss());await option.click();await expect(option).not.toBeChecked();
+ page.once('dialog',d=>d.accept());await option.click();await expect(option).toBeChecked();
+ // Waiting for Hey Luna must never send speech online.
+ await expect(page.getByRole('button',{name:'Enable Hey Luna (optional local wake word)',exact:true})).toBeDisabled();
+ await page.keyboard.press('Escape');
+ await page.getByRole('button',{name:'Speak',exact:true}).click();
+ await expect(page.getByText('Listening · live corrections enabled',{exact:true})).toBeVisible();
+ await page.waitForTimeout(1500);expect(speech).toHaveLength(0);
+ answer={text:'Two Synthetic Bottle A.',confidence:0.9};
+ await page.evaluate(()=>window.__say(700));
+ await expect(page.getByLabel('Live billing draft',{exact:true})).toContainText('2 × Synthetic Bottle A');
+ expect(speech).toEqual([{type:'audio/wav',riff:'RIFF',shop}]);
+ answer={status:429,error:'Free speech quota used up for now.'};
+ // A busy moment is skipped; three refusals in a row stop listening and say why.
+ for(let n=2;n<=4;n++){
+  await expect(page.getByText('Listening · live corrections enabled',{exact:true})).toBeVisible();
+  await page.evaluate(()=>window.__say(700));await expect.poll(()=>speech.length).toBe(n);await page.waitForTimeout(500);
+ }
+ await expect(page.getByText('Free speech quota used up for now.')).toBeVisible();
+ await expect(page.getByLabel('Live billing draft',{exact:true})).toContainText('2 × Synthetic Bottle A');
+ await expect(page.getByRole('button',{name:'Speak',exact:true})).toBeVisible();
+ expect(aiRequests).toHaveLength(0);expect(errors).toEqual([]);
+});

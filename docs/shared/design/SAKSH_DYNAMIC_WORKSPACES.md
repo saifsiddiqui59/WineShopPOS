@@ -97,3 +97,12 @@ No new infrastructure, scheduled jobs, production changes or live inference are 
 ## Consolidated command-billing regression candidate
 
 Reconciles the existing microphone recovery work (#124) and named correction hosted test (#127) onto the restored-home DEV revision from #128. Existing named commands from #125 are reused. Original home preference and AI help remain restored. Synthetic browser coverage is not physical microphone acceptance; no provider, infrastructure, checkout, stock or PROD changes. This candidate requires its own unit/build and hosted regression evidence before release claims.
+
+## Online hearing (DEV)
+
+Always-on counter listening (phase 2) is deliberately not part of Luna. The owner asked to keep it separate until it is proven with real counter speech.
+
+- Edge stable has no on-device recognition, and Chrome's documented on-device languages do not include Indian English or Marathi. `src/lib/lunaOnlineSpeech.mjs` offers opt-in online hearing with the same interface as the browser recogniser. A loudness gate runs on the PC and only speech segments go to the `saksh-dev` function. Existing Speak time limits are unchanged.
+- `supabase/functions/saksh-dev/transcribe.mjs` passes audio to Groq `whisper-large-v3-turbo` using the existing DEV key. Audio is neither stored nor logged. Limits: owner sign-in, 400 KB per clip, 30 clips a minute per server instance, 3,000 a day per PC.
+- No product-name hint is sent: in tests with synthetic voices, a hint made the recogniser write brands into unrelated speech.
+- Not yet tested with a real microphone, real voices or the shop PC. Requires the `saksh-dev` function to be deployed separately from the frontend.
