@@ -146,7 +146,7 @@ jobs:
           for file in tests/sql/staffPerformanceFixture.sql supabase/migrations/20261219070000_owner_staff_performance_v1.sql tests/sql/staffPerformanceAssertions.sql; do
             docker exec -i wsp-staff-test-db psql -X -U postgres -v ON_ERROR_STOP=1 < "$file"
           done
-      - name: Test excise register in disposable PostgreSQL
+      - name: Test excise register and compact sale logs in disposable PostgreSQL
         shell: bash
         run: |
           set -euo pipefail
@@ -162,6 +162,10 @@ jobs:
           docker exec wsp-excise-test-db pg_isready -U postgres
           for file in tests/sql/exciseRegisterFixture.sql supabase/migrations/20261219080000_excise_stock_register_v1.sql tests/sql/exciseRegisterAssertions.sql; do
             docker exec -i wsp-excise-test-db psql -X -U postgres -v ON_ERROR_STOP=1 < "$file"
+          done
+          docker exec wsp-excise-test-db psql -X -U postgres -v ON_ERROR_STOP=1 -c 'create database logs'
+          for file in tests/sql/compactSaleLogsFixture.sql supabase/migrations/20261226140000_compact_sale_logs.sql tests/sql/compactSaleLogsAssertions.sql; do
+            docker exec -i wsp-excise-test-db psql -X -U postgres -d logs -v ON_ERROR_STOP=1 < "$file"
           done
       - name: Test vision counter events in disposable PostgreSQL
         shell: bash
