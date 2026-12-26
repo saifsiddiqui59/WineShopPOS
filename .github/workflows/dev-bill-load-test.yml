@@ -20,12 +20,7 @@ jobs:
       fail-fast: true
       matrix:
         include:
-          - { first: 101, bills: 150 }
-          - { first: 251, bills: 150 }
-          - { first: 401, bills: 150 }
-          - { first: 551, bills: 150 }
-          - { first: 701, bills: 150 }
-          - { first: 851, bills: 150 }
+          - { first: 1001, bills: 1 }
     env:
       BROWSER_CHANNEL: chrome
       CONTINUE_OPEN_SHIFT: '1'

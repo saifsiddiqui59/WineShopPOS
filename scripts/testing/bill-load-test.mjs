@@ -124,6 +124,18 @@ try {
     if (n === START || n % 25 === 0) { save(); console.log(`bill ${n} (${report.done}/${BILLS}) total ${report.total} last ${Date.now() - t0}ms`); }
   }
   await page.waitForTimeout(5000);
+  // Past bills as the app holds them: read them from the backup file an owner downloads in Settings.
+  phase = "backup";
+  await page.goto(`${BASE}/#/admin/settings`);
+  await page.reload();
+  const button = page.getByRole("button", { name: "Export JSON Snapshot" });
+  await button.waitFor({ timeout: 30000 });
+  await page.waitForTimeout(8000);
+  const download = page.waitForEvent("download");
+  await button.click();
+  const { data } = JSON.parse(fs.readFileSync(await (await download).path(), "utf8"));
+  report.backup = { bills: data.sales.length, withItems: data.sales.filter((r) => r.items.length).length, withPayment: data.sales.filter((r) => r.paymentMethod).length };
+  console.log(`backup: ${JSON.stringify(report.backup)}`);
   if (report.prodRequests) throw new Error(`${report.prodRequests} request(s) to PROD were attempted and blocked.`);
 } catch (error) {
   report.error = String(error?.message || error).replaceAll(UAT_EMAIL, "[email]").replaceAll(UAT_PASSWORD, "[password]");
