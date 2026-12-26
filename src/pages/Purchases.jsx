@@ -407,7 +407,7 @@ export default function Purchases(){
 
  function confirmPack(i){
    const row=items[i];
-   if(!row||Number(row.unitsPerCase)<=0||Number(row.quantity)<=0){setMessage("Enter a valid pack first.");return;}
+   if(!row||Number(row.unitsPerCase)<=0||Number(row.quantity)<=0){setMessage("Stock not received: enter at least one case or loose bottle and a valid bottles-per-case value before confirming the pack. For barcode-only registration, return to Products.");return;}
    if(!row.productId&&!row.pendingProduct&&!stagePendingProduct(i,String(row.scannedBarcode||""),false))return;
 
    const baseline=row.packBaseline||createPackBaseline(row,"FIRST_CONFIRM_CURRENT",true);
@@ -435,6 +435,7 @@ export default function Purchases(){
        at
      }]
    }:r));
+   setMessage("Pack confirmed. Review any remaining checks, then select Approve & Receive Stock to post inventory.");
  }
  function confirmSeparateDuplicate(i){const row=items[i];const signature=duplicateLineSignature(row);if(!signature)return;const indexes=items.map((candidate,index)=>duplicateLineSignature(candidate)===signature?index:-1).filter((index)=>index>=0);if(indexes.length<2)return;const reason=window.prompt(`These ${indexes.length} rows have the same Product Master and the same commercial values. Confirm they are separate physical invoice rows. Why keep them separate?`,"Both rows are present separately on the physical invoice.");if(reason===null||reason.trim().length<4)return;const at=new Date().toISOString();setItems(cur=>cur.map((candidate,index)=>indexes.includes(index)?{...candidate,duplicateResolution:"KEEP_SEPARATE",duplicateReason:reason.trim(),duplicateResolvedAt:at}:candidate));setMessage(`Confirmed ${indexes.length} identical-looking invoice rows as intentional separate lines.`);}
  function applyBarcode(i,code,source="SCANNER"){

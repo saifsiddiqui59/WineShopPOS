@@ -1,6 +1,6 @@
 import SortableTable from "../components/ui/SortableTable";
-import { useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Link, useLocation } from "react-router-dom";
 import { useShop } from "../context/ShopContext";
 import { useAuth } from "../context/AuthContext";
 import ProductThumb from "../components/ui/ProductThumb";
@@ -22,6 +22,16 @@ export default function Products() {
     refreshAll,
   } = useShop();
   const { profile } = useAuth();
+  const location = useLocation();
+  const createdProduct = location.state?.createdProduct;
+  const retriedProduct = useRef(null);
+  const [dismissedProduct, setDismissedProduct] = useState(null);
+  const createdVisible = products.some(p => p.id === createdProduct?.id);
+  useEffect(() => {
+    if (!createdProduct?.id || createdVisible || loadingData || retriedProduct.current === createdProduct.id) return;
+    retriedProduct.current = createdProduct.id;
+    void refreshAll();
+  }, [createdProduct?.id, createdVisible, loadingData, refreshAll]);
 
   const [search, setSearch] = useState("");
   const [barcodeFilter, setBarcodeFilter] = useState("ALL");
@@ -118,6 +128,17 @@ export default function Products() {
         </div>
       </div>
 
+      {createdProduct?.id && dismissedProduct !== createdProduct.id ? (
+        <div className="purchase-message success" role="status">
+          <strong>{createdProduct.name} saved successfully.</strong> Product registered with zero opening stock. Add quantity later via Receive Stock.
+          {!createdVisible ? <p>{loadingData ? "Refreshing product list…" : "Product saved, but the catalogue has not refreshed yet."}</p> : null}
+          <div className="button-row">
+            <Link className="secondary-button" to="/products/new">Add another product</Link>
+            {createdVisible ? <Link className="secondary-button" to={`/purchasing/receive?newProduct=${encodeURIComponent(createdProduct.id)}`}>Receive stock later</Link> : <button type="button" className="secondary-button" disabled={loadingData} onClick={()=>void refreshAll()}>Refresh list</button>}
+            <button type="button" className="secondary-button" onClick={()=>setDismissedProduct(createdProduct.id)}>Dismiss</button>
+          </div>
+        </div>
+      ) : null}
       {message ? <div className={`purchase-message ${messageKind}`}>{message}</div> : null}
 
       <div className="panel">
