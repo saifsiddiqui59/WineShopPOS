@@ -248,6 +248,54 @@ export function isCounterSmallTalk(raw){
  return /^(?:ok|okay|yes|thank you|thanks|alright|ठीक है|हाँ|हां|धन्यवाद|ठीक आहे|हो|बरं|बरं आहे|haan|ha|theek hai|thik hai|thik aahe|barobar)$/u.test(text)
    || /^(?:how much(?: is (?:it|this|that))?|what(?: is|'s) the (?:price|total)(?: of (?:this|that|it))?|कितने का है|कितना हुआ|कितने पैसे हुए|किंमत किती|किती झाले|kitna hua|kitne ka hai|kiti zale|kiti jhale)$/u.test(text);
 }
+// Read-only counter price replies. Never infer a missing price or mutate a draft.
+export function localBillPriceReply(raw,state,products,aliases=[],catalogueReady=true){
+ const text=clean(raw).replace(/\s+/gu," ");
+ if(!text||text.length>500||/[;\n]/u.test(String(raw))||compoundParts(text).length!==1)return null;
+ const total=/^(?:what(?: is|'s) the (?:bill )?total|bill total|total price|कितना हुआ|कितने पैसे हुए|किती झाले|kitna hua|kiti zale|kiti jhale)$/iu.test(text);
+ const generic=/^(?:how much(?: is (?:it|this|that))?|what(?: is|'s) the price(?: of (?:this|that|it))?|कितने का है|किंमत किती|kitne ka hai)$/iu.test(text);
+ const named=text.match(/^(?:what(?: is|'s) the price of|price of|how much is)\s+(.+)$/iu)||text.match(/^(.+?)\s+(?:कितने का है|किंमत किती|kitne ka hai)$/iu);
+ if(!total&&!generic&&!named)return null;
+ if(named&&!generic&&/\b(?:checkout|payment|confirm|cancel|discard|add|remove|subtract|replace|undo|delete|send|refund)\b/iu.test(named[1]))return null;
+ if(!catalogueReady)return "Catalogue not ready. Check prices after it loads.";
+ if(total){
+   if(state?.status!=="ready"||!state.rows.length)return "Review the draft before requesting its total.";
+   const summary=liveBillSummary(state,products,aliases);
+   return summary.totalPaise===null?"Total not verified. Check all draft products and prices.":"Draft total: ₹"+(summary.totalPaise/100).toFixed(2)+".";
+ }
+ let query=named?.[1];
+ if(generic){
+   if(state?.rows?.length!==1)return "Which product? Say its exact name, or ask for the bill total.";
+   query=state.rows[0].query;
+ }
+ const matches=matchingLiveProducts(query,products,aliases);
+ const p=matches.length===1?matches[0]:null;
+ const price=p?.price==null?NaN:Number(p.price),paise=Math.round(price*100);
+ if(!p?.id||!Number.isFinite(price)||price<=0||!Number.isSafeInteger(paise)||paise<=0)return "Price not verified. Say the exact product name and size.";
+ return p.name+": ₹"+(paise/100).toFixed(2)+" each.";
+}
+// Shop-scoped snapshot only. Missing stock is not a confirmed zero.
+export function localBillStockReply(raw,state,products,aliases=[],inventory={},syncStatus="IDLE",catalogueReady=true){
+ const text=clean(raw).replace(/\s+/gu," ");
+ if(!text||text.length>500||/[;\n]/u.test(String(raw))||compoundParts(text).length!==1||unavailableProductQuery(text)!==null)return null;
+ const generic=/^(?:is (?:it|this|that) (?:available|in stock)|(?:it|this|that) in stock)$/iu.test(text);
+ const named=text.match(/^is\s+(.+?)\s+(?:available|in stock)$/iu)||text.match(/^how many\s+(.+?)\s+(?:are|is) in stock$/iu)||text.match(/^stock of\s+(.+)$/iu)||text.match(/^(.+?)\s+(?:स्टॉक में है|स्टॉकमध्ये आहे)$/iu);
+ if(!generic&&!named)return null;
+ if(named&&!generic&&/\b(?:not|no|checkout|payment|confirm|cancel|discard|add|remove|subtract|replace|undo|delete|send|refund)\b/iu.test(named[1]))return null;
+ if(!catalogueReady)return "Catalogue not ready. Check stock after it loads.";
+ let query=named?.[1];
+ if(generic){
+   if(state?.rows?.length!==1)return "Which product? Say its exact name.";
+   query=state.rows[0].query;
+ }
+ const matches=matchingLiveProducts(query,products,aliases);
+ const p=matches.length===1?matches[0]:null;
+ if(!p?.id)return "Stock not verified. Say the exact product name and size.";
+ const known=inventory!=null&&Object.hasOwn(inventory,p.id),rawStock=known?inventory[p.id]:null;
+ const stock=rawStock==null||rawStock===""?NaN:Number(rawStock);
+ if(!Number.isSafeInteger(stock)||stock<0)return p.name+": stock not verified.";
+ return p.name+": "+stock+" units in the current stock snapshot."+(syncStatus==="LIVE"?"":" Live sync is not confirmed.");
+}
 export function counterBillInstruction(raw,state,products,aliases=[],inBilling=false){
  const input=clean(raw);
  if(inBilling&&state?.rows.length&&unavailableProductQuery(input)!==null)return input;

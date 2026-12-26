@@ -51,7 +51,7 @@ import SakshUsage from "../components/SakshUsage";
 import {mergeGroqUsage} from "../../supabase/functions/saksh-dev/usage.mjs";
 import {quotaCacheKey,loadQuota,saveQuota} from "../lib/sakshQuotaCache.mjs";
 import {parseBillDraft,formatBillDraft} from "../lib/sakshBillDraft.mjs";
-import {emptyLiveBill,reviseLiveBill,resolveLiveBill,matchingLiveProducts,chooseLiveBillProduct,editLiveBillQuantity,keepPreviousLiveBill,isLiveBillInstruction,renewLiveVoiceDeadline,pendingVoiceCorrection,previewLiveBill,counterBillInstruction,isLiveBillUndo,isLiveBillCancel,recordLiveBillEdit,undoLiveBill,removeLiveBillRow,liveBillSummary,reviewLiveBillSpeech,isCounterSmallTalk} from "../lib/sakshLiveBill.mjs";
+import {emptyLiveBill,reviseLiveBill,resolveLiveBill,matchingLiveProducts,chooseLiveBillProduct,editLiveBillQuantity,keepPreviousLiveBill,isLiveBillInstruction,renewLiveVoiceDeadline,pendingVoiceCorrection,previewLiveBill,counterBillInstruction,isLiveBillUndo,isLiveBillCancel,recordLiveBillEdit,undoLiveBill,removeLiveBillRow,liveBillSummary,reviewLiveBillSpeech,isCounterSmallTalk,localBillPriceReply,localBillStockReply} from "../lib/sakshLiveBill.mjs";
 import {catalogueBillKey,billingAliasKey,readBillingAliases,setBillingAlias,prepareBillCatalogue,suggestBillProducts} from "../lib/sakshBillDraft.mjs";
 import {riskCountRequest,extractWakePhrase,isBillingWakeCommand,voiceFinal,canAutoSubmitVoice,joinVoiceSegments,isVoiceInterrupt,voiceHelpQuery,canMonitorInterruption,detectVoiceLanguage,isBareVoiceStop,prepareRecognitionAudio,releaseAudioStream,localRecognitionRestart,catalogueSpeechHints,configureSpeechHints,reusableMicrophone,microphoneHealth,observeMicrophone,microphoneLevel,hasCounterWake,incompleteBillingFinal,joinBillingFinal,BILLING_FRAGMENT_MS,localMicStartWatchdog,pickReplyVoice} from "../lib/sakshVoice.mjs";
 import {countToday,onlineRecognition} from "../lib/lunaOnlineSpeech.mjs";
@@ -381,8 +381,15 @@ function SakshWorkspace({active,onCounterState,activity}){
       const review=reviewLiveBillSpeech(state,alternatives,products,billingAliases,view==="billing");
       if(review){sessionState.until=renewLiveVoiceDeadline(sessionState,Date.now());retargetVoice(sessionState,"billing");saveLiveBill(id,{...state,revision:state.revision+1,status:"clarify",notice:review.notice},{keepUndo:true,speechReview:review});patch(id,{view:"billing"});setVoiceNotice(review.notice);return true;}
     }
-    // Never turn exact acknowledgements or generic price chatter into a draft
-    // correction. Competing speech alternatives are reviewed above first.
+    // Price questions are local, read-only and silent; ambiguous speech is
+    // reviewed above before any reply. No cart mutation or AI request.
+    if(view==="billing"){
+      const priceReply=localBillPriceReply(text,state,products,billingAliases,!loadingData&&!dataError);
+      if(priceReply!==null){setVoiceNotice(priceReply);return true;}
+      const stockReply=localBillStockReply(text,state,products,billingAliases,inventory,stockSyncStatus,!loadingData&&!dataError);
+      if(stockReply!==null){setVoiceNotice(stockReply);return true;}
+    }
+    // Never turn exact acknowledgements into a draft correction.
     if(spoken&&view==="billing"&&state.rows.length&&!state.speechReview&&!hasCounterWake(raw)&&isCounterSmallTalk(text)){
       setVoiceNotice("Conversation ignored. Billing draft unchanged.");return true;
     }

@@ -1,6 +1,6 @@
 # WineShopPOS Documentation Register — V5 PROD
 
-Status: **V5 DEPLOYED TO PROD — CURRENT APPLICATION RUNTIME `483ad7fedfa99ed6e033c9967a60f91319e37919`**
+Status: **V5 DEPLOYED TO PROD — CURRENT APPLICATION RUNTIME `a412edfe1d1ea9224fc5c065d8a3e8fbd9740210`**
 
 Production frontend: `https://wineshoppos.z29.web.core.windows.net/`
 Production Supabase: `uiurgplnsgmawvxhjzzp`
@@ -50,7 +50,7 @@ Production Supabase: `uiurgplnsgmawvxhjzzp`
 
 The deployed WineShopPOS application runtime is commit:
 
-`483ad7fedfa99ed6e033c9967a60f91319e37919`
+`a412edfe1d1ea9224fc5c065d8a3e8fbd9740210` (billing safety, PR #135, released 2026-12-26, [release run](https://github.com/saifsiddiqui59/WineShopPOS/actions/runs/51902435750))
 
 Financial SSoT all-10 release status:
 - backend financial consistency: **PASS**

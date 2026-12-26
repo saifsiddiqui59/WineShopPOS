@@ -4,7 +4,7 @@ Status: **DEPLOYED TO PROD**
 
 Current deployed application runtime:
 
-`483ad7fedfa99ed6e033c9967a60f91319e37919`
+`a412edfe1d1ea9224fc5c065d8a3e8fbd9740210`
 
 Production frontend:
 
@@ -33,7 +33,7 @@ For a new chat or coding session, read in this order:
 ### PROD
 
 - source branch: `main`
-- deployed application SHA: `483ad7fedfa99ed6e033c9967a60f91319e37919`
+- deployed application SHA: `a412edfe1d1ea9224fc5c065d8a3e8fbd9740210`
 - frontend: `https://wineshoppos.z29.web.core.windows.net/`
 - Supabase ref: `uiurgplnsgmawvxhjzzp`
 
