@@ -17,7 +17,7 @@ must be `v5` for the V5 production-promotion line.
 - `versions/v5/releases/`
 
 V5 is **DEPLOYED TO PROD**. The current verified production runtime is
-`483ad7fedfa99ed6e033c9967a60f91319e37919`. Historical candidate and qualification SHAs remain under
+`a412edfe1d1ea9224fc5c065d8a3e8fbd9740210`. Historical candidate and qualification SHAs remain under
 `versions/v5/releases/` and testing evidence.
 
 ## Previous deployed generations

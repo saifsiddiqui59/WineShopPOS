@@ -870,7 +870,7 @@ IDs. 19-Sep is FINAL with zero open shifts and zero open terminal blockers.
 <!-- V13_OCR_FINANCE_CURRENT_CHECKPOINT_20260921 -->
 ## 2026-09-21 — Current PROD OCR / purchase-review checkpoint
 
-Current deployed application/source runtime: `483ad7fedfa99ed6e033c9967a60f91319e37919`.
+Deployed application/source runtime at this checkpoint: `483ad7fedfa99ed6e033c9967a60f91319e37919`. For the current runtime see `docs/DOCUMENTATION_REGISTER.md`.
 
 Recent PROD sequence:
 - V12R1 `833201f`: adaptive OCR introduced;

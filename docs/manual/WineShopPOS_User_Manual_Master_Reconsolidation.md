@@ -1665,55 +1665,45 @@ In the DEV preview, Add/Edit Product shows essential fields before optional SKU,
 SAKSH purchase drafts show core quantities and prices first. Show batch and expiry reveals optional fields; populated batch or expiry fields remain visible. Purchase notes and expected PO delivery date remain editable. Procurement receiving keeps invoice charges and discounts under an expandable section; their amounts still contribute to landed cost. Physical Stock Count offers Uncounted only; if any loaded count rows remain blank, Submit Count guides the operator to those rows without writing a submission. Explicit zero, final review and approval remain separate. If a count submission or approval is uncertain, refresh the session and inventory before repeating. Uncertain purchase orders are checked in order history before retrying. No additional AI or scheduled jobs.
 
 
-## Experimental DEV-only SAKSH Wine Concierge preview
-In a developer build explicitly enabling the preview, open SAKSH Settings → Wine Concierge (experimental). Choose the approved uncompressed local GLB file. It remains on this device in memory; the model is not uploaded or saved. The preview appears only on the idle empty home screen and is removed during active voice, billing, pending commands or open counter work. Choose Disable concierge preview to remove it. Browser reduced-motion settings are respected. If the preview is unavailable, continue normal billing; no business logic, AI quota or data is affected. This feature is not deployed or enabled in PROD.
-
-
-## DEV: Luna (formerly SAKSH) automatic concierge
-The assistant is now named Luna in DEV. Open the existing AI assistant route to see the built-in V4 character automatically on the idle home screen. No model upload is needed. Use Settings → Wine Concierge (experimental) → Show Wine Concierge on home page to turn it off. Optional local overrides remain available. Say Hey Luna; Hey Saksh remains a compatibility wake phrase. Animation unloads during active voice or billing. No new AI provider or database operations. PROD is unchanged.
+## DEV: Luna (formerly SAKSH)
+The assistant is named Luna in DEV. Say **Hey Luna** to wake it; **Hey Saksh** still works. PROD is unchanged.
 
 ### DEV environment indicator
 The red QA / DEV · V5 · NOT PROD indicator is a narrow strip above the application rather than a floating badge. It does not cover the Normal app / Luna AI switch or other header controls. The production application does not display this DEV indicator.
 
-### DEV Luna runway choreography
-Luna approaches the center of the stage using three walk cycles, transitions into a held waist pose, turns, greets, and finishes in a stationary fashion stance. The same reduced-motion and billing/voice safeguards apply. The demo login uses the same DEV build.
-
 ### DEV login identity
 The current V5 DEV host shows QA / DEV · NOT PROD on login and the application strip. The demo link additionally shows DEMO LOGIN. Demo is an account entry mode on DEV, not a separate deployment. Full DEV demo shops retain their isolated test inventory; disposable demo accounts reset their temporary data.
 
-### DEV: Luna Black Cat
-The built-in idle-home character uses an original black feline-inspired outfit with boots, gloves, dark eyewear and rig-attached pointed ears. Two walk cycles, a waist pose, turn and final held stance replace the cocktail-dress sequence. Reduced-motion, voice and billing guards remain. Local GLB overrides retain their own appearance. DEV and full demo accounts use the same build.
-
 ### DEV phone layout and demo trial
-Active demo/trial access uses a compact banner with a close button, remembered for that user and expiry in the browser. Paid renewal and critical notices remain separate; the server still enforces expiry. On phones, navigation and header controls wrap, module tabs scroll, inventory is shown as stock cards, and Sell includes a View bill shortcut. Luna starts with conversations collapsed on small screens, and uses a stride-scaled entrance, frame-synchronized motion and a quieter background while the 3D character is visible.
+Active demo/trial access uses a compact banner with a close button, remembered for that user and expiry in the browser. Paid renewal and critical notices remain separate; the server still enforces expiry. On phones, navigation and header controls wrap, module tabs scroll, inventory is shown as stock cards, and Sell includes a View bill shortcut. Luna starts with conversations collapsed on small screens.
 
-### DEV: Luna fitted fashion costume and trial dismissal
-Luna uses a fitted black athletic outfit with fashion styling, cat ears and dark accessories, approaching the camera before blending into a held waist pose. The trial strip has an explicit Dismiss button with a 44px touch target, and dismissal uses a normalized expiry key with browser storage and an in-memory fallback. No expiry or access changes. Appearance and real-phone acceptance require visual verification.
+### DEV trial strip
+The trial strip has a **Dismiss** button. It stays hidden on this browser until the expiry date changes. Dismissing it does not change the expiry or access.
 
 ### DEV full demo stock notifications
-The isolated full DEV demo shop excludes stock-adjustment entries from the high-priority notification bell. Its initial 3,000 sample bottles generated 30 manual-adjustment records; these remain visible in inventory history and owner exception review. Other alert types and all ordinary DEV/production shop alerts remain unchanged. The trial banner and Luna appearance are unchanged by this fix.
+The isolated full DEV demo shop excludes stock-adjustment entries from the high-priority notification bell. Its initial 3,000 sample bottles generated 30 manual-adjustment records; these remain visible in inventory history and owner exception review. Other alert types and all ordinary DEV/production shop alerts remain unchanged.
 
 ### DEV adaptive Luna prompts
 Four locally ranked suggestions reflect verified stock, current-day sales/purchases, recent normal-app module use and recoverable drafts. Activity categories are transient and account/shop scoped. No new AI calls, telemetry or automatic transactions. Resume opens a saved draft for review.
 
 ### Luna home background (DEV)
-The default idle home now features original local brewery and cellar artwork with copper tanks, bottles, barrels and amber light. Luna settings → Home background switches between Brewery & wine cellar, Animated ink (classic), and Plain background. Previous explicit background disablement is honored. Background uses static SVG without external calls or animation load, hides when working or listening, and never intercepts controls. Current avatar remains unchanged pending separate quality review.
+Luna settings → **Home background** offers **Animated ink (classic)** and **Plain background**. The background hides while Luna is working or listening.
 
 ### DEV command billing: microphone recovery and final review
 Use Speak for continuous local command billing, with optional enhanced microphone and noisy-counter wake-prefix settings. If the microphone does not start within 15 seconds after local language readiness, listening stops, the draft remains available, and you can check permission/device and press Speak again. If an uncertain transcript is already waiting for review, stopping or interrupting later speech retains the available choices. Verify the current draft and explicitly Add to cart; checkout remains manual. This is command billing only, not automatic interpretation of cashier-customer conversations. Advanced local speech capabilities depend on the installed browser and language pack.
 
-### Current DEV home appearance — restored original (2026-12-24)
-Avatar and brewery experiments are suspended at owner request. The original animated ink home is restored; former brewery preferences automatically use ink. The plain background remains optional. No automatic 3D asset generation or loading. Earlier avatar/background descriptions above are historical only. Billing, voice, inventory, adaptive prompts and trial dismissal remain unchanged. Do not resume avatar work unless explicitly requested.
-
-
 ### DEV conversational billing foundation — counter chatter
-While an active voice bill has items, standalone acknowledgements and generic price questions (for example, okay, yes, how much, कितना हुआ, किती झाले) leave the draft unchanged. Luna does not answer these questions aloud or charge AI tokens. Product-bearing questions, stock shortages, mixed instructions and ambiguous corrections are not treated as harmless chatter. Continue with explicit quantity/product corrections and review Add to cart manually. This is not speaker identification or full ambient conversation billing.
+While an active voice bill has items, standalone acknowledgements and generic price questions (for example, okay, yes, how much, कितना हुआ, किती झाले) leave the draft unchanged. Luna shows the answer to price, total and stock questions on screen (see below). It does not speak the answer or use AI. Product-bearing questions, stock shortages, mixed instructions and ambiguous corrections are not treated as harmless chatter. Continue with explicit quantity/product corrections and review Add to cart manually. This is not speaker identification or full ambient conversation billing.
 
 A standalone repeat of the same uniquely matched product and quantity in the current voice bill now requires clarification rather than automatically doubling the line. Say **add two [product]** to explicitly request extra items, or choose **Keep previous draft** to ignore the repeat. Different quantities and compound instructions retain existing semantics. This protects against a common cashier echo; it does not identify the speaker or deduplicate all conversations.
 
 When a named item is reported unavailable during local billing (for example, "Tuborg is not available", "Tuborg नहीं है", or "Tuborg नाही"), Luna keeps the existing draft and requests clarification. If it uniquely matches a draft item, Luna suggests the existing **remove all [product]** or **replace [product] with [replacement]** commands. Review the corrected draft before transferring it to the cart. A spoken shortage does not update recorded stock or select a substitute automatically.
 
 The settings panel closes when the local Hey Luna microphone is enabled or stopped from its settings button, so the normal microphone control remains accessible. This does not change microphone permissions or recognition mode.
+
+During active Luna billing, ask **what is the price of [product]** for a uniquely matched current catalogue price, or **what is the total** for the verified draft total. Hindi and Marathi price and total patterns are also supported. A generic item-price question needs a single draft row or an explicit product name. Replies appear as text, never change quantities or stock, and make no model calls. Mixed commands are not treated as price-only questions.
+
+During active billing, ask **is [product] available**, **stock of [product]**, or supported Hindi/Marathi stock questions for the current shop inventory snapshot. An absent inventory record is reported as unverified rather than zero. Luna identifies unconfirmed live synchronization; a snapshot is not a reservation or guarantee of availability. Stock enquiries do not modify the bill, inventory, cart or order, and make no model calls. A statement that a product is unavailable still requires explicit draft correction.
 
 ### DEV Luna: hearing in Microsoft Edge, and reply voice
 Edge cannot turn speech into text on the PC, and Chrome may offer Hindi only. If Luna cannot hear, open Luna settings while the microphone is off, tick **Online hearing for billing** and accept the message. Then press **Speak** as usual.
