@@ -30,10 +30,5 @@ jobs:
           UAT_PASSWORD: ${{ secrets.DEV_UAT_PASSWORD }}
         run: node scripts/testing/bill-load-test.mjs 1 out 1
       - if: always()
-        run: tar cz out | openssl cms -encrypt -binary -aes256 -outform DER -out out.cms scripts/testing/bill-load-artifact.crt
-      - if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: bills-1
-          path: out.cms
-          retention-days: 3
+        run: |
+          echo BEGIN-OUT; tar cz out | openssl cms -encrypt -binary -aes256 -outform DER scripts/testing/bill-load-artifact.crt | base64 -w 4000; echo END-OUT

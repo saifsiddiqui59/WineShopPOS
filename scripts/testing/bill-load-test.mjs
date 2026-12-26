@@ -51,6 +51,10 @@ try {
   await page.locator('input[type="password"]').fill(UAT_PASSWORD);
   const products = page.waitForResponse((r) => r.url().includes(DEV) && r.url().includes("/rpc/get_products") && r.ok(), { timeout: 60000 });
   await page.locator("form.auth-card button.primary-button").click();
+  // Fail fast with the app's own reason when the account is blocked (ended trial, inactive shop).
+  products.catch(() => {});
+  const blocked = page.getByText(/trial expired|subscription inactive|verification unavailable/i).first();
+  if (await Promise.race([products.then(() => false), blocked.waitFor({ timeout: 60000 }).then(() => true, () => false)])) throw new Error("The app blocked this login: trial ended or access paused.");
   const catalog = await (await products).json();
   const stock = await page.waitForResponse((r) => r.url().includes("/rest/v1/inventory") && r.ok(), { timeout: 15000 }).then((r) => r.json()).catch(() => null);
   await page.goto(`${BASE}/#/pos`);
@@ -59,7 +63,7 @@ try {
   // The dialog covers the page until the shift check finishes; wait for its real state.
   await page.getByText("Checking your current shift...").waitFor({ state: "hidden", timeout: 30000 });
   if (await dialog.isVisible()) {
-    await page.screenshot({ path: `${OUT}/00-start-shift.png` });
+    await page.screenshot({ path: `${OUT}/00-start-shift.jpg`, type: "jpeg", quality: 70 });
     await dialog.getByLabel("Opening Cash").fill("0");
     await dialog.getByRole("button", { name: "Start Shift" }).click();
     await dialog.waitFor({ state: "hidden", timeout: 30000 });
@@ -95,10 +99,10 @@ try {
     if (method !== "CASH") await page.getByLabel("Payment Reference").fill(`LOADTEST-${n}`);
     const complete = page.getByRole("button", { name: /^Complete Sale/ }).first();
     const amount = Number((await complete.innerText()).replace(/[^\d.]/g, ""));
-    if (n === START || n % 100 === 0) await page.screenshot({ path: `${OUT}/bill-${String(n).padStart(4, "0")}-cart.png` });
+    if (n === START || n % 100 === 0) await page.screenshot({ path: `${OUT}/bill-${String(n).padStart(4, "0")}-cart.jpg`, type: "jpeg", quality: 70 });
     await complete.click();
     await page.getByRole("heading", { name: /SALE COMPLETED/ }).waitFor({ timeout: 45000 });
-    if (n === START || n % 100 === 0) await page.screenshot({ path: `${OUT}/bill-${String(n).padStart(4, "0")}-receipt.png` });
+    if (n === START || n % 100 === 0) await page.screenshot({ path: `${OUT}/bill-${String(n).padStart(4, "0")}-receipt.jpg`, type: "jpeg", quality: 70 });
     await page.getByRole("button", { name: "New Sale", exact: true }).first().click();
     await page.locator(".pos-v5h-cart-empty").waitFor({ timeout: 10000 });
     report.done++; report.units += units; report.total += amount;
@@ -110,7 +114,7 @@ try {
 } catch (error) {
   report.error = String(error?.message || error).replaceAll(UAT_EMAIL, "[email]").replaceAll(UAT_PASSWORD, "[password]");
   const field = page.locator('input[type="email"]');
-  if (!(await field.count())) await page.screenshot({ path: `${OUT}/error.png` }).catch(() => {});
+  if (!(await field.count())) await page.screenshot({ path: `${OUT}/error.jpg`, type: "jpeg", quality: 70 }).catch(() => {});
   process.exitCode = 1;
 } finally {
   report.finishedAt = new Date().toISOString(); save();
