@@ -1,0 +1,37 @@
+name: Luna answer check
+# Temporary, branch only. Asks Luna on DEV one app-help question with the DEV_UAT login.
+# The repository is public: only the answer about the app's screens is printed.
+on:
+  push:
+    branches: [claude/luna-answer-check]
+    paths: ['.github/workflows/luna-answer-check.yml']
+permissions:
+  contents: read
+jobs:
+  ask:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Ask one question
+        env:
+          EMAIL: ${{ secrets.DEV_UAT_EMAIL }}
+          PASSWORD: ${{ secrets.DEV_UAT_PASSWORD }}
+        run: |
+          cat > ask.mjs <<'JS'
+          const U='https://juhcypzoacauzmtzqnwd.supabase.co', K='sb_publishable_DhG0QdJY7ffQHa8xJNia-g_0SxrFWgI';
+          const need=async(r,what)=>{if(!r.ok)throw Error(what+' failed '+r.status);return r.json();};
+          const s=await need(await fetch(U+'/auth/v1/token?grant_type=password',{method:'POST',headers:{apikey:K,'Content-Type':'application/json'},body:JSON.stringify({email:process.env.EMAIL,password:process.env.PASSWORD})}),'sign in');
+          const h={apikey:K,Authorization:'Bearer '+s.access_token};
+          const [p]=await need(await fetch(U+'/rest/v1/profiles?select=shop_id&id=eq.'+s.user.id,{headers:h}),'shop lookup');
+          const r=await fetch(U+'/functions/v1/saksh-dev',{method:'POST',headers:{...h,'Content-Type':'application/json'},body:JSON.stringify({mode:'voice_help',message:'How do I use the Counter Mic?',language:'en-IN',selected_shop_id:p.shop_id,scope:'SHOP',history:[]})});
+          const events=(await r.text()).split('\n').filter(Boolean).map(JSON.parse);
+          console.log('HTTP',r.status);
+          console.log('ANSWER:',events.filter(e=>e.type==='delta').map(e=>e.text).join(''));
+          const end=events.find(e=>e.type!=='delta'&&e.type!=='usage');
+          console.log('END:',end?.type??'',end?.provider??'',end?.message??end?.error??'');
+          if(end?.type!=='done')process.exit(1);
+          JS
+          node ask.mjs
