@@ -1757,8 +1757,10 @@ From then on Luna uses the shop's own account first, on all PCs and phones of th
 
 The key to the account is stored encrypted on the server and is never shown in the app. **Disconnect** removes it from Luna. To remove the key completely, also delete it on openrouter.ai under Settings, Keys. Only the shop's admin can connect or disconnect.
 
-### DEV: Counter mic test (always-on microphone)
-Settings → **Printers, Scanners & Cameras** → **Counter Mic Test** is a trial page for a microphone that stays on at the counter. It listens to the customer and the cashier and shows the order it understood. **It cannot open, change or save a bill**, and it is not part of Luna.
+### DEV: Counter Mic (always-on microphone)
+Settings → **Printers, Scanners & Cameras** → **Counter Mic** is a trial screen for a microphone that stays on at the counter. It listens to the customer and the cashier and lists the order it understood. **It cannot open, change or save a bill**, and it is not part of Luna.
+
+The top bar shows whether the microphone is on and moves its level bars when someone speaks. **Current order** lists each bottle with its quantity. **This session** shows how many orders you marked correct and the last five of them.
 
 1. Press **Start listening** and allow the microphone. The first start downloads about 200 MB and keeps it on this PC, so use a good connection.
 2. Serve customers as usual, in Hindi, Marathi or English. Repeat each order aloud, for example "दो Tuborg strong". A line heard twice is much safer than a line heard once.
@@ -1767,8 +1769,8 @@ Settings → **Printers, Scanners & Cameras** → **Counter Mic Test** is a tria
    - Prices ("दो सौ का है") are not taken as quantities.
    - Customers can change their mind: "टुबोर्ग नहीं", "तीन कर दो" or "एक और टुबोर्ग".
 3. A line marked **Not sure** needs to be repeated. Do not count on it.
-4. After each customer press **All right**, **Wrong** or **Not a customer**. If it was wrong, first write what was really ordered. The next customer starts empty.
-5. **Save test report** keeps the words it heard and your marks in a file, to improve the microphone.
+4. After each customer press **Order is correct**, **Not correct** or **Not a customer**. After **Not correct**, write what was actually ordered and press **Save and next customer**. The next customer starts empty.
+5. **Download report** keeps the words it heard and your marks in a file, to improve the microphone.
 
 The sound is understood on this PC. It is not recorded and not sent anywhere, and it costs nothing. Tell staff that the microphone is on. Press **Stop** or leave the page to switch it off.
 

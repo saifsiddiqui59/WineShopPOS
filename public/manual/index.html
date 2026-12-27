@@ -1495,8 +1495,9 @@ an end-of-day issue that needs attention.</p>
 <p>If the shop already has the app, or skipped this step: open Luna settings → <strong>This shop&#39;s own free AI account</strong> and press <strong>Connect free AI account</strong>. It opens the same step in a new tab, and your open bill stays.</p>
 <p>From then on Luna uses the shop&#39;s own account first, on all PCs and phones of the shop. It asks for free models only. When the free questions of the day are used up, or the account does not answer, Luna uses the shared free AI. <strong>Test OpenRouter (free)</strong> in Luna settings checks the shop&#39;s own account if there is one.</p>
 <p>The key to the account is stored encrypted on the server and is never shown in the app. <strong>Disconnect</strong> removes it from Luna. To remove the key completely, also delete it on openrouter.ai under Settings, Keys. Only the shop&#39;s admin can connect or disconnect.</p>
-<h3 id="dev-counter-mic-test-always-on-microphone">DEV: Counter mic test (always-on microphone)</h3>
-<p>Settings → <strong>Printers, Scanners &amp; Cameras</strong> → <strong>Counter Mic Test</strong> is a trial page for a microphone that stays on at the counter. It listens to the customer and the cashier and shows the order it understood. <strong>It cannot open, change or save a bill</strong>, and it is not part of Luna.</p>
+<h3 id="dev-counter-mic-always-on-microphone">DEV: Counter Mic (always-on microphone)</h3>
+<p>Settings → <strong>Printers, Scanners &amp; Cameras</strong> → <strong>Counter Mic</strong> is a trial screen for a microphone that stays on at the counter. It listens to the customer and the cashier and lists the order it understood. <strong>It cannot open, change or save a bill</strong>, and it is not part of Luna.</p>
+<p>The top bar shows whether the microphone is on and moves its level bars when someone speaks. <strong>Current order</strong> lists each bottle with its quantity. <strong>This session</strong> shows how many orders you marked correct and the last five of them.</p>
 <ol>
 <li>Press <strong>Start listening</strong> and allow the microphone. The first start downloads about 200 MB and keeps it on this PC, so use a good connection.</li>
 <li>Serve customers as usual, in Hindi, Marathi or English. Repeat each order aloud, for example &quot;दो Tuborg strong&quot;. A line heard twice is much safer than a line heard once.<ul>
@@ -1507,8 +1508,8 @@ an end-of-day issue that needs attention.</p>
 </ul>
 </li>
 <li>A line marked <strong>Not sure</strong> needs to be repeated. Do not count on it.</li>
-<li>After each customer press <strong>All right</strong>, <strong>Wrong</strong> or <strong>Not a customer</strong>. If it was wrong, first write what was really ordered. The next customer starts empty.</li>
-<li><strong>Save test report</strong> keeps the words it heard and your marks in a file, to improve the microphone.</li>
+<li>After each customer press <strong>Order is correct</strong>, <strong>Not correct</strong> or <strong>Not a customer</strong>. After <strong>Not correct</strong>, write what was actually ordered and press <strong>Save and next customer</strong>. The next customer starts empty.</li>
+<li><strong>Download report</strong> keeps the words it heard and your marks in a file, to improve the microphone.</li>
 </ol>
 <p>The sound is understood on this PC. It is not recorded and not sent anywhere, and it costs nothing. Tell staff that the microphone is on. Press <strong>Stop</strong> or leave the page to switch it off.</p>
 <p>It is a trial. In tests with computer voices it got about 9 of 10 customers fully right in light shop noise and about 2 of 3 when other people were talking loudly nearby. Real customers and your own microphone have not been tested yet. If the page says the PC is some seconds behind, wait before you judge the customer.</p>

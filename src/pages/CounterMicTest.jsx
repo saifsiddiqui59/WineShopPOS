@@ -1,23 +1,35 @@
 import { useEffect, useRef, useState } from "react";
-import { Check, Download, Mic, Square, UserRoundX, X } from "lucide-react";
+import { Check, Download, Mic, Square, X } from "lucide-react";
 import PageHeader from "../components/ui/PageHeader";
 import "../components/vision/vision.css";
 import { useShop } from "../context/ShopContext";
 import { openMicrophone } from "../lib/counterMic/microphone.mjs";
 
-// A test bench for the always-on counter microphone. It only shows what it would have put
-// on a bill and counts how often that was right. It has no way to open or change a bill.
+// The always-on counter microphone, on trial. It only shows what it would have put on a bill
+// and counts how often the cashier agreed. It has no way to open or change a bill.
 const STATES = {
-  off: "Off",
+  off: "Microphone off",
   starting: "Starting…",
-  preparing: "Preparing. This can take a minute on an older PC.",
-  listening: "Listening. The microphone stays on until you press Stop.",
+  preparing: "Getting ready. This can take a minute on an older PC.",
+  listening: "Listening",
 };
+const LEVELS = [0.01, 0.04, 0.09, 0.18, 0.3];
 
-function productText(line) {
-  if (line.products.length === 1) return line.products[0];
-  const said = [line.family, ...line.details].join(" ").replace(/(^| )[a-z]/gu, (c) => c.toUpperCase());
-  return `${said} (${line.products.length} kinds: ${line.products.slice(0, 3).join(", ")}${line.products.length > 3 ? "…" : ""})`;
+const capital = (text) => text.replace(/(^| )[a-z]/gu, (c) => c.toUpperCase());
+const summary = (lines) => lines.map((l) => `${l.qty ?? "?"} ${capital([l.family, ...l.details].join(" "))}`).join(", ") || "Nothing on the order";
+
+function OrderLine({ line }) {
+  const many = line.products.length > 1;
+  const name = many ? capital(line.family) : line.products[0];
+  const size = line.details.map((d) => (/^\d+$/u.test(d) ? `${d} ml` : capital(d))).join(" · ");
+  return <li className={line.sure ? "" : "unsure"}>
+    <span className="counter-mic-qty">{line.qty ?? "?"}<small>×</small></span>
+    <span className="counter-mic-item"><strong>{name}</strong>
+      {size ? <span>{size}</span> : null}
+      {many ? <span>{line.products.length} possible: {line.products.slice(0, 3).join(", ")}{line.products.length > 3 ? "…" : ""}</span> : null}
+    </span>
+    {line.sure ? null : <em>Not sure. Say it again.</em>}
+  </li>;
 }
 
 export default function CounterMicTest() {
@@ -30,6 +42,7 @@ export default function CounterMicTest() {
   const [customers, setCustomers] = useState([]);
   const [note, setNote] = useState("");
   const [level, setLevel] = useState(0);
+  const [fixing, setFixing] = useState(false);
   const worker = useRef(null), closeMicrophone = useRef(null), turn = useRef(0);
 
   function stop(message = "") {
@@ -42,7 +55,7 @@ export default function CounterMicTest() {
   useEffect(() => () => { closeMicrophone.current?.(); worker.current?.terminate(); }, []);
 
   function start() {
-    setState("starting"); setError(""); setHeard([]); setLines([]);
+    setState("starting"); setError(""); setHeard([]); setLines([]); setFixing(false);
     turn.current = 0;
     const mine = new Worker(new URL("../lib/counterMic/counterMic.worker.js", import.meta.url), { type: "module" });
     worker.current = mine;
@@ -75,7 +88,7 @@ export default function CounterMicTest() {
     if (result !== "skipped") setCustomers((old) => [...old, { result, note: note.trim(), at: new Date().toISOString(), lines, heard }]);
     turn.current += 1;
     worker.current?.postMessage({ type: "customer", turn: turn.current });
-    setHeard([]); setLines([]); setNote("");
+    setHeard([]); setLines([]); setNote(""); setFixing(false);
   }
 
   function saveReport() {
@@ -86,40 +99,45 @@ export default function CounterMicTest() {
   }
 
   const right = customers.filter((c) => c.result === "right").length, last = heard.at(-1), on = state !== "off";
-  return <div className="vision-page">
-    <PageHeader title="Counter mic test" subtitle="Listens at the counter and shows the order it understood. It cannot open, change or save a bill."/>
+  return <div className="vision-page counter-mic">
+    <PageHeader title="Counter Mic" subtitle="Lists the bottles ordered at the counter. On trial: it does not add them to a bill."
+      actions={on ? <button type="button" className="secondary-button" onClick={() => stop()}><Square size={15}/> Stop</button>
+        : <button type="button" className="primary-button" onClick={start} disabled={!products.length}><Mic size={15}/> Start listening</button>}/>
     {error ? <div className="purchase-message error" role="alert">{error}</div> : null}
-    <section className="panel">
-      <div className="button-row">
-        {on ? <button type="button" className="secondary-button" onClick={() => stop()}><Square size={15}/> Stop</button>
-          : <button type="button" className="primary-button" onClick={start} disabled={!products.length}><Mic size={15}/> Start listening</button>}
-        <span role="status">{percent === null ? STATES[state] : `Downloading the speech model, first time only: ${percent}%`}</span>
-      </div>
-      {state === "listening" ? <label className="counter-mic-level">Microphone <meter min={0} max={0.5} value={level}/> <small className="muted-text">It should move when someone speaks.</small></label> : null}
-      <p className="muted-text">The first start downloads about 200 MB and keeps it on this PC. The sound is understood on this PC. It is not recorded or sent anywhere.</p>
-      {last?.behind > 4 ? <p className="purchase-message info">This PC is {Math.round(last.behind)} seconds behind. Wait before you judge this customer.</p> : null}
-    </section>
+    <div className={`counter-mic-status ${state}`}>
+      <i aria-hidden="true"/>
+      <strong role="status">{percent === null ? STATES[state] : `Downloading the speech model, first time only: ${percent}%`}</strong>
+      {percent === null ? null : <progress max={100} value={percent} aria-label="Download"/>}
+      {state === "listening" ? <span className="counter-mic-level" role="img" aria-label="Microphone level">{LEVELS.map((t) => <b key={t} className={level > t ? "on" : ""}/>)}</span> : null}
+      <small>Sound stays on this PC and is not recorded. The first start downloads about 200 MB.</small>
+    </div>
+    {last?.behind > 4 ? <p className="purchase-message info">This PC is {Math.round(last.behind)} seconds behind. Wait a moment before you confirm.</p> : null}
 
-    <section className="panel">
-      <h3>This customer</h3>
-      <p className="muted-text">Press one of the three buttons after each customer. The next one starts empty.</p>
-      {lines.length ? <ul className="counter-mic-lines" aria-live="polite">{lines.map((l) => <li key={l.family} className={l.sure ? "" : "unsure"}>
-        <strong>{l.qty ?? "?"} ×</strong> <span>{productText(l)}</span>{l.sure ? null : <em>Not sure. Repeat it aloud.</em>}
-      </li>)}</ul> : <p className="muted-text">{on ? "Nothing ordered yet." : "Press Start listening, then serve customers as usual. Repeat each order aloud, for example \"do Tuborg strong\"."}</p>}
-      <label className="counter-mic-note">If it is wrong, what was really ordered?<input value={note} onChange={(e) => setNote(e.target.value)} placeholder="For example: 2 Tuborg strong, 1 Old Monk quarter" maxLength={200}/></label>
-      <div className="button-row">
-        <button type="button" className="primary-button" onClick={() => nextCustomer("right")} disabled={!heard.length}><Check size={15}/> All right, next customer</button>
-        <button type="button" className="secondary-button" onClick={() => nextCustomer("wrong")} disabled={!heard.length}><X size={15}/> Wrong, next customer</button>
-        <button type="button" className="secondary-button" onClick={() => nextCustomer("skipped")} disabled={!heard.length}><UserRoundX size={15}/> Not a customer</button>
-      </div>
-      {heard.length ? <details><summary>What it heard ({heard.length})</summary><ul>{heard.slice(-10).map((h, i) => <li key={heard.length - i}>{h.text || "(unclear)"} <small className="muted-text">{h.seconds.toFixed(1)} s, understood in {h.took.toFixed(1)} s</small></li>)}</ul></details> : null}
-    </section>
+    <div className="counter-mic-grid">
+      <section className="panel">
+        <div className="panel-header"><h3>Current order</h3>{lines.length ? <span className="muted-text">{lines.length === 1 ? "1 item" : `${lines.length} items`}</span> : null}</div>
+        {lines.length ? <ul className="counter-mic-lines" aria-live="polite">{lines.map((l) => <OrderLine key={l.family} line={l}/>)}</ul>
+          : <div className="counter-mic-empty"><Mic size={28} aria-hidden="true"/><strong>{on ? "Waiting for an order" : "Press Start listening"}</strong><span>Serve as usual and repeat each order aloud, for example "do Tuborg strong".</span></div>}
+        {fixing ? <form className="counter-mic-note" onSubmit={(e) => { e.preventDefault(); nextCustomer("wrong"); }}>
+          <label>What was actually ordered?<input autoFocus value={note} onChange={(e) => setNote(e.target.value)} placeholder="For example: 2 Tuborg strong, 1 Old Monk quarter" maxLength={200}/></label>
+          <div className="button-row"><button type="submit" className="primary-button">Save and next customer</button><button type="button" className="secondary-button" onClick={() => setFixing(false)}>Back</button></div>
+        </form> : <div className="button-row counter-mic-actions">
+          <button type="button" className="primary-button" onClick={() => nextCustomer("right")} disabled={!heard.length}><Check size={15}/> Order is correct</button>
+          <button type="button" className="secondary-button" onClick={() => setFixing(true)} disabled={!heard.length}><X size={15}/> Not correct</button>
+          <button type="button" className="counter-mic-skip" onClick={() => nextCustomer("skipped")} disabled={!heard.length}>Not a customer</button>
+        </div>}
+        {heard.length ? <details className="counter-mic-heard"><summary>Transcript</summary><ul>{heard.slice(-10).map((h, i) => <li key={heard.length - i}>{h.text || "(unclear)"}</li>)}</ul></details> : null}
+      </section>
 
-    <section className="panel">
-      <h3>Score</h3>
-      <p>{customers.length ? `${right} of ${customers.length} customers right (${Math.round((right / customers.length) * 100)}%)` : "No customers marked yet."}</p>
-      <div className="button-row"><button type="button" className="secondary-button" onClick={saveReport} disabled={!customers.length}><Download size={15}/> Save test report</button></div>
-      <p className="muted-text">The report has the words it heard and your marks, not the sound. The score is cleared when you leave this page.</p>
-    </section>
+      <aside className="panel">
+        <div className="panel-header"><h3>This session</h3></div>
+        <div className="counter-mic-score"><strong>{customers.length ? `${Math.round((right / customers.length) * 100)}%` : "–"}</strong><span>{customers.length ? `${right} of ${customers.length} orders correct` : "No orders checked yet"}</span></div>
+        {customers.length ? <ul className="counter-mic-recent">{customers.slice(-5).reverse().map((c) => <li key={c.at} className={c.result}>
+          {c.result === "right" ? <Check size={15} aria-label="Correct"/> : <X size={15} aria-label="Not correct"/>}<span>{summary(c.lines)}</span>
+        </li>)}</ul> : null}
+        <button type="button" className="secondary-button" onClick={saveReport} disabled={!customers.length}><Download size={15}/> Download report</button>
+        <small className="muted-text">The report has the words heard and your marks, not the sound. It is cleared when you leave this page.</small>
+      </aside>
+    </div>
   </div>;
 }
