@@ -1737,6 +1737,20 @@ Say "undo" to take back the last change. Check the draft before **Add to cart**,
 
 With **This browser**, if Indian English or Marathi is not available, Luna listens in Hindi and says so. Spoken replies use the most natural voice installed.
 
+### DEV Luna: this shop's own free AI account
+Luna asks a free online AI only when it does not understand a sentence by itself, and for app help. Billing, prices, stock and Speak do not need it. All shops share one free AI until a shop connects its own account. With its own account a shop gets its own free questions, about 50 a day, and other shops cannot use them up.
+
+To connect, once for each shop, on a computer:
+
+1. Open Luna settings and **This shop's own free AI account**.
+2. Press **Connect free AI account**. OpenRouter, the AI service, opens in a new tab.
+3. Sign in there, or create an account with the shop's own email, and approve Luna.
+4. When the tab says "Connected", close it and go back to Luna. Your open bill is still there.
+
+From then on Luna uses the shop's own account first, on all PCs and phones of the shop. It asks for free models only. When the free questions of the day are used up, or the account does not answer, Luna uses the shared free AI. **Test OpenRouter (free)** in Luna settings checks the shop's own account if there is one.
+
+The key to the account is stored encrypted on the server and is never shown in the app. **Disconnect** removes it from Luna. To remove the key completely, also delete it on openrouter.ai under Settings, Keys. Only the shop's admin can connect or disconnect.
+
 ### DEV: Counter mic test (always-on microphone)
 Settings → **Printers, Scanners & Cameras** → **Counter Mic Test** is a trial page for a microphone that stays on at the counter. It listens to the customer and the cashier and shows the order it understood. **It cannot open, change or save a bill**, and it is not part of Luna.
 

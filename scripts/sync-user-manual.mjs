@@ -8,6 +8,8 @@ const htmlTarget = resolve("public/manual/index.html");
 
 await mkdir(dirname(markdownTarget), { recursive: true });
 await copyFile(source, markdownTarget);
+// Luna's function can only read its own folder, so it gets a copy of the AI Manager's app knowledge.
+await copyFile(resolve("azure-functions/ai-owner-assistant/src/appKnowledge.js"), resolve("supabase/functions/saksh-dev/appKnowledge.mjs"));
 
 const markdown = await readFile(source, "utf8");
 let html = await marked.parse(markdown, { gfm: true, breaks: false });

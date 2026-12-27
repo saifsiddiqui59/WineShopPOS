@@ -1,4 +1,5 @@
 import {test,expect} from '@playwright/test';
+import {createHash} from 'node:crypto';
 // Synthetic HTTP mocks must not be bypassed by the application service worker.
 test.use({trace:'off',video:'off',screenshot:'off',serviceWorkers:'block'});
 const WEB='https://wspv5qa3a5e8018.z29.web.core.windows.net';
@@ -24,6 +25,7 @@ const rpc={
  loss_control_exceptions_v3:[],
  // Verified STABLE read-only demand calendar; normal owner page requests it during mode switch.
  demand_events_v1:[{id:'synthetic-event',title:'Fixture calendar event',event_type:'FESTIVAL',start_date:'2026-12-24',end_date:'2026-12-24'}],
+ ai_shop_account:null,
  vision_samples_v1:[],vision_events_list_v1:[],vision_share_settings_v1:{share_photos:false,use_shared:false},
 };
 const cors={'access-control-allow-origin':'*','access-control-allow-headers':'authorization,apikey,x-client-info,content-type,accept,accept-profile,content-profile,prefer,range,range-unit,x-supabase-api-version,x-retry-count','access-control-allow-methods':'GET,HEAD,POST,DELETE,OPTIONS','access-control-expose-headers':'content-range,content-profile'};
@@ -1961,4 +1963,54 @@ test('synthetic browser: Speak hears with the free model on this PC, sends nothi
  await expect(page.getByText('Listening · live corrections enabled',{exact:true})).toBeVisible();
  expect(await page.evaluate(()=>[window.__pc.started,window.__pc.heard])).toEqual([1,2]);
  expect(online).toEqual([]);expect(aiRequests).toHaveLength(0);expect(errors).toEqual([]);
+});
+test("synthetic browser: the owner connects the shop's own free AI account without leaving Luna",async({page})=>{
+ const {errors}=await setup(page);
+ let connected=null,allow=false;const asked=[],sent=[];
+ await page.route(DB+'/rest/v1/rpc/ai_*shop_account',route=>{
+  if(route.request().method()==='OPTIONS')return route.fulfill({status:200,headers:cors});
+  const clearing=route.request().url().endsWith('ai_set_shop_account');if(clearing)connected=null;
+  return route.fulfill({status:200,headers:cors,contentType:'application/json',body:JSON.stringify(clearing?false:connected)});
+ });
+ await page.route(DB+'/functions/v1/saksh-dev',route=>{
+  if(route.request().method()!=='POST'||route.request().postDataJSON()?.mode!=='connect_ai')return route.fallback();
+  sent.push(route.request().postDataJSON());
+  if(sent.length>1)connected={locked_key:'locked',connected_at:'2026-12-27T10:00:00Z'};
+  return route.fulfill({status:connected?200:400,headers:cors,contentType:'application/json',body:JSON.stringify(connected?{connected:true}:{error:'OpenRouter did not confirm the approval. Press Connect and try again.'})});
+ });
+ await page.context().route('https://openrouter.ai/**',route=>{
+  const ask=new URL(route.request().url()).searchParams;asked.push(ask);
+  return route.fulfill({status:302,headers:{location:ask.get('callback_url')+(allow?'?code=one-time&state='+ask.get('state'):'')}});
+ });
+ await send(page,'prepare bill: 2 x Synthetic Bottle A');
+ await expect(page.getByRole('log')).toContainText('2 × Synthetic Bottle A');
+ await page.getByRole('button',{name:'Luna settings',exact:true}).click();
+ const panel=page.getByLabel('Luna settings panel',{exact:true});
+ await panel.getByText("This shop's own free AI account",{exact:true}).click();
+ await expect(panel).toContainText('Luna uses the free AI that all shops share.');
+ const approve=async()=>{const [tab]=await Promise.all([page.waitForEvent('popup'),panel.getByRole('button',{name:'Connect free AI account',exact:true}).click()]);return tab;};
+ const denied=await approve();
+ await expect(denied.getByRole('status')).toHaveText('Not connected. Go back to Luna and press Connect again.');
+ expect(sent).toHaveLength(0);
+ allow=true;
+ const refused=await approve();
+ await expect(refused.getByRole('status')).toHaveText('Not connected. OpenRouter did not confirm the approval. Press Connect and try again.');
+ await expect(panel).toContainText('OpenRouter did not confirm the approval.');
+ const tab=await approve();
+ await expect(tab.getByRole('status')).toHaveText('Connected. You can close this tab and go back to Luna.');
+ expect(new URL(tab.url()).search).toBe('');
+ expect(await tab.evaluate(()=>window.opener)).toBe(null);
+ await expect(panel).toContainText('Connected on 27 Dec 2026');
+ expect(sent[1]).toEqual({selected_shop_id:shop,mode:'connect_ai',code:'one-time',verifier:expect.stringMatching(/^[\w-]{43}$/)});
+ const digest=createHash('sha256').update(sent[1].verifier).digest('base64url'),ask=asked[2];
+ expect([ask.get('code_challenge'),ask.get('code_challenge_method'),ask.get('limit'),ask.get('callback_url')]).toEqual([digest,'S256','0.01',WEB+'/luna-connect.html']);
+ expect(ask.toString()).not.toContain(sent[1].verifier);
+ expect(await page.evaluate(()=>JSON.stringify({...localStorage,...sessionStorage}))).not.toContain(sent[1].verifier);
+ page.once('dialog',d=>d.accept());
+ await panel.getByRole('button',{name:'Disconnect',exact:true}).click();
+ await expect(panel).toContainText('Disconnected. To remove');
+ await expect(panel).toContainText('Luna uses the free AI that all shops share.');
+ await page.keyboard.press('Escape');
+ await expect(page.getByRole('log')).toContainText('2 × Synthetic Bottle A');
+ expect(errors).toEqual([]);
 });

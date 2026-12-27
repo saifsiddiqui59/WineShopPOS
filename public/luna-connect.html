@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Connect Luna</title>
+<style>body{font:18px/1.5 system-ui,sans-serif;max-width:32rem;margin:20vh auto 0;padding:0 1.5rem;color:#1f2933;background:#fff}</style>
+</head>
+<body>
+<h1>Luna</h1>
+<p id="message" role="status">Connecting…</p>
+<script>
+// OpenRouter returns here after the owner approves. The Luna tab does the rest (src/lib/lunaAiAccount.mjs).
+const message=document.getElementById("message"),params=new URLSearchParams(location.search);
+const code=params.get("code"),state=params.get("state"),again=" Go back to Luna and press Connect again.";
+history.replaceState(null,"",location.pathname);
+if(!code||!state)message.textContent="Not connected."+again;
+else{
+  const channel=new BroadcastChannel("luna-connect");
+  const late=setTimeout(()=>{message.textContent="Luna did not answer."+again;},20000);
+  channel.onmessage=e=>{if(e.data?.state===state&&e.data.result){clearTimeout(late);message.textContent=e.data.result;}};
+  channel.postMessage({code,state});
+}
+</script>
+</body>
+</html>

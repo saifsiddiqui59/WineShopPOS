@@ -48,6 +48,7 @@ import "./saksh.css";
 import SakshInkBackground from "../components/SakshInkBackground";
 import {readHomeBackground,saveHomeBackground,visibleHomeBackground} from "../lib/lunaHomeBackground.mjs";
 import SakshUsage from "../components/SakshUsage";
+import LunaAiAccount from "../components/LunaAiAccount";
 import {mergeGroqUsage} from "../../supabase/functions/saksh-dev/usage.mjs";
 import {quotaCacheKey,loadQuota,saveQuota} from "../lib/sakshQuotaCache.mjs";
 import {parseBillDraft,formatBillDraft} from "../lib/sakshBillDraft.mjs";
@@ -1453,6 +1454,13 @@ function SakshWorkspace({active,onCounterState,activity}){
     return()=>{disposed=true;clearInterval(timer);stopBarge();};
   },[active,voiceSession,bargeEnabled,bareStop,enhancedMic,voiceMode,language,thread.id,thread.voiceDraft]);
   useEffect(()=>{if(thread.view!=="billing")setVisionOpen(false);},[thread.view]);
+  async function askLuna(body){
+    const {data}=await supabase.auth.getSession();
+    const res=await fetch(DEV+"/functions/v1/saksh-dev",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+data.session?.access_token},body:JSON.stringify({selected_shop_id:profile.shop_id,...body})});
+    const result=await res.json();
+    if(!res.ok)throw Error(result.error||"Luna's server did not answer. Try again.");
+    return result;
+  }
   async function smoke(id,provider=null){
     if(requests.current.has(id)||!session?.access_token||!profile?.shop_id)return;
     if(requests.current.size>=2){say(id,"Two AI tests are already in progress. Use another local task or retry after one completes.");return;}
@@ -1498,6 +1506,7 @@ function SakshWorkspace({active,onCounterState,activity}){
           </div>}
           {menu==="settings"&&<div className="saksh-popover saksh-settings" aria-label="Luna settings panel">
             <h3>Settings</h3><small role="status">{connection}</small>
+            {profile?.shop_id&&<LunaAiAccount shopId={profile.shop_id} askLuna={askLuna}/>}
             {CONCIERGE_PREVIEW&&<details><summary>Wine Concierge (experimental)</summary><label className="saksh-check"><input type="checkbox" checked={conciergeEnabled} onChange={e=>toggleConcierge(e.target.checked)}/> Show Wine Concierge on home page</label><p>Luna loads automatically on the idle home screen and stops during billing and voice work.</p><label>Optional local model override<input type="file" aria-label="Local concierge model" accept=".glb" onChange={e=>{const f=e.target.files?.[0];if(f){setConciergeFile(f);toggleConcierge(true);}}}/></label>{conciergeFile&&<button type="button" className="secondary-button" onClick={()=>setConciergeFile(null)}>Use built-in character</button>}</details>}
             <label className="luna-background-picker">Home background<select aria-label="Home background" value={homeBackground} onChange={e=>changeHomeBackground(e.target.value)}><option value="ink">Animated ink (classic)</option><option value="none">Plain background</option></select></label>
             <label className="saksh-check"><input type="checkbox" checked={smartSpelling} onChange={e=>{setSmartSpelling(e.target.checked);try{localStorage.setItem("saksh-smart-spelling",e.target.checked?"on":"off");}catch{}}}/> Smart spelling correction (read-only commands)</label>
