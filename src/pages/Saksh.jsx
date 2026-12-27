@@ -906,7 +906,7 @@ function SakshWorkspace({active,onCounterState,activity}){
     }catch(e){if(!controller.signal.aborted)say(id,"I could not interpret that request. "+String(e.message||"AI unavailable").replace(/[.]+$/,"")+". Try “show dashboard”, “show inventory”, or open a workspace from the menu. No transaction was executed.");}
     finally{if(requests.current.get(id)===controller){requests.current.delete(id);if(!controller.signal.aborted)patch(id,{pending:false});}}
   }
-  function useIntent(id,turn){
+  function acceptIntent(id,turn){
     if(turn.draftStatus!=="ready"||!approvedIntentCommand(turn.message))return;
     patch(id,t=>({turns:t.turns.map(x=>x.id===turn.id?{...x,draftStatus:"applied"}:x)}));
     submit(turn.message,id);
@@ -1579,7 +1579,7 @@ function SakshWorkspace({active,onCounterState,activity}){
             </div>}
             {t.kind==="intentDraft"&&<div className="saksh-controls">
               <small>{t.draftStatus==="ready"?"AI suggested command · review first":t.draftStatus==="superseded"?"Replaced":"Submitted to local command engine"}{t.provider?" · "+t.provider:""}</small>
-              {t.draftStatus==="ready"&&<button type="button" className="primary-button" disabled={Boolean(thread.edit)} onClick={()=>useIntent(thread.id,t)}>Use reviewed command</button>}
+              {t.draftStatus==="ready"&&<button type="button" className="primary-button" disabled={Boolean(thread.edit)} onClick={()=>acceptIntent(thread.id,t)}>Use reviewed command</button>}
             </div>}
             {thread.edit?.id===t.id&&<form className="saksh-edit" onSubmit={e=>{e.preventDefault();correctReply(thread.id,thread.edit);}}>
               <label>Correct Luna’s reply<textarea value={thread.edit.text} maxLength={4000} rows={4} onChange={e=>patch(thread.id,{edit:{id:t.id,text:e.target.value}})}/></label>
