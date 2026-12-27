@@ -1730,3 +1730,16 @@ Edge cannot turn speech into text on the PC, and Chrome may offer Hindi only. If
 While you use Speak, what you say is sent to an online service (Groq) to become text. Silence is not sent and Luna does not store recordings, but anyone near the microphone may be heard. The setting is off until you turn it on, on each PC, and stops after 3,000 spoken lines in a day. Untick it to stop sending speech. The microphone still stops by itself as before: Luna does not listen all the time, and waiting for Hey Luna never uses online hearing.
 
 If Indian English or Marathi is not available on the PC, Luna listens in Hindi and says so. Spoken replies use the most natural voice installed.
+
+### DEV: Counter mic test (always-on microphone)
+Settings → **Printers, Scanners & Cameras** → **Counter Mic Test** is a trial page for a microphone that stays on at the counter. It listens to the customer and the cashier and shows the order it understood. **It cannot open, change or save a bill**, and it is not part of Luna.
+
+1. Press **Start listening** and allow the microphone. The first start downloads about 200 MB and keeps it on this PC, so use a good connection.
+2. Serve customers as usual, in Hindi, Marathi or English. Repeat each order aloud, for example "दो Tuborg strong". A line heard twice is much safer than a line heard once.
+3. A line marked **Not sure** needs to be repeated. Do not count on it.
+4. After each customer press **All right**, **Wrong** or **Not a customer**. If it was wrong, first write what was really ordered. The next customer starts empty.
+5. **Save test report** keeps the words it heard and your marks in a file, to improve the microphone.
+
+The sound is understood on this PC. It is not recorded and not sent anywhere, and it costs nothing. Tell staff that the microphone is on. Press **Stop** or leave the page to switch it off.
+
+It is a trial. In tests with computer voices it got about 9 of 10 customers fully right in light shop noise and about 7 of 10 when other people were talking loudly nearby. Real customers and your own microphone have not been tested yet. If the page says the PC is some seconds behind, wait before you judge the customer.
