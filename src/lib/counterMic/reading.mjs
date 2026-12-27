@@ -9,7 +9,7 @@ import { dropCosts, soundCosts, soundWeight, spokenSound, startsWithVowel } from
 // How far a heard word may be from the real one before it is not considered at all.
 const LIMIT = { brand: 0.55, shortBrand: 0.36, detail: 0.42, other: 0.34, cue: 0.3, say: 0.3, soft: 0.34, price: 0.2, number: 0.75 };
 // How much a word may differ and still speak for a reading.
-const TRUST = { brand: 0.362, shortBrand: 0.231, detail: 0.315, other: 0.215, cue: 0.231, say: 0.3, soft: 0.275, price: 0.3 };
+const TRUST = { brand: 0.362, shortBrand: 0.231, detail: 0.315, other: 0.215, cue: 0.231, say: 0.34, soft: 0.275, price: 0.3 };
 const EDGE = 0.5, BRAND_EDGE = 0.35, GLUED_EDGE = 0.35, LINKED = 0.3;
 const GUESS = 0.22, GUESS_MAX = 1.6;
 const BASE = 0.12, EVERYDAY = -0.007, NO_QUANTITY = -0.365, NEAR = 0.548, NEAR_FIT = 0.04, GAP = 0.257, AFTER = 0.183, MAX_GAP = 3;

@@ -28,6 +28,8 @@ test("questions and commands reach Speak in words it knows", () => {
   assert.deepEqual(speak("ओल्ड मंक स्टॉक में है"), ["stock of old monk"]);
   assert.deepEqual(speak("ओल्ड मंक कितनी बची है"), ["stock of old monk"]);
   assert.deepEqual(speak("टोटल कितना हुआ"), ["bill total"]);
+  assert.deepEqual(speak("टोटल बताओ"), ["bill total"]);
+  assert.deepEqual(speak("सब कैंसल कर दो"), ["cancel draft"]);
   assert.deepEqual(speak("तीन कर दो"), ["make it 3"]);
   assert.deepEqual(speak("मेक इट थ्री"), ["make it 3"]);
   assert.deepEqual(speak("एक और टुबोर्ग देना"), ["add 1 tuborg"]);

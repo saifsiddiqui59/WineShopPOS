@@ -13,7 +13,7 @@ const SAY = {
   "stock of": ["स्टॉक में", "का स्टॉक", "स्टॉक है", "कितना स्टॉक", "किती स्टॉक", "स्टॉक मध्ये", "इन स्टॉक", "स्टॉक ऑफ", "कितनी बची", "कितने बचे", "शिल्लक", "अवेलेबल", "डू यू हैव"],
   "bill total": ["कितना हुआ", "टोटल बताओ", "टोटल कितना हुआ", "कितने पैसे हुए", "किती झाले", "एकूण किती झाले", "व्हाट इज द टोटल", "बिल टोटल"],
   undo: ["पिछला बदलाव वापस लो", "मागचा बदल मागे घ्या", "अनडू"],
-  "cancel draft": ["बिल कैंसल करो", "बिल रद्द करो", "बिल कैंसल कर दो", "बिल रद्द करा", "कैंसल बिल", "कैंसल द बिल"],
+  "cancel draft": ["बिल कैंसल करो", "सब कैंसल करो", "सब कैंसल कर दो", "बिल रद्द करो", "बिल कैंसल कर दो", "बिल रद्द करा", "कैंसल बिल", "कैंसल द बिल"],
   "hey luna": ["हे लूना"],
 };
 const COUNTS = [["एक", "वन"], ["दो", "टू", "दोन"], ["तीन", "थ्री"], ["चार", "फोर"], ["पाँच", "फाइव"], ["छह", "सिक्स", "सहा"]];
@@ -64,6 +64,8 @@ export function speakText(pieces, words, everyday) {
     const text = (r.cues.includes("say hey luna") ? "hey luna " : "") + (sentence(r) || heard);
     if (!ways.some((w) => w.text === text)) ways.push({ text, value: r.value });
   }
-  const [best, next] = ways, sure = best.text === heard || !next || best.value - next.value >= CLOSE;
-  return { heard, choices: (sure ? [best] : ways.slice(0, 2)).map((w) => w.text) };
+  // The unread text is no real choice next to a sentence that Speak knows.
+  const [best, next] = ways[0].text === heard ? ways : ways.filter((w) => w.text !== heard);
+  const sure = best.text === heard || !next || best.value - next.value >= CLOSE;
+  return { heard, choices: (sure ? [best] : [best, next]).map((w) => w.text) };
 }
