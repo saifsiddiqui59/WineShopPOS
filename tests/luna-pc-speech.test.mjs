@@ -24,11 +24,15 @@ test("questions and commands reach Speak in words it knows", () => {
   assert.deepEqual(speak("टुबोर्ग स्ट्रॉन्ग कितने का है"), ["price of tuborg strong"]);
   assert.equal(localBillPriceReply(speak("ओल्ड मंक क्वार्टर किंमत किती")[0], emptyLiveBill(), products), "Old Monk: ₹103.00 each.");
   assert.deepEqual(speak("हाउ मच इज जॉनी वॉकर"), ["price of johnnie walker"]);
+  assert.deepEqual(speak("भाई टुबोर्ग स्ट्रॉन्ग कितने में मिलेगी"), ["price of tuborg strong"]);
   assert.deepEqual(speak("ओल्ड मंक स्टॉक में है"), ["stock of old monk"]);
+  assert.deepEqual(speak("ओल्ड मंक कितनी बची है"), ["stock of old monk"]);
   assert.deepEqual(speak("टोटल कितना हुआ"), ["bill total"]);
   assert.deepEqual(speak("तीन कर दो"), ["make it 3"]);
   assert.deepEqual(speak("मेक इट थ्री"), ["make it 3"]);
   assert.deepEqual(speak("एक और टुबोर्ग देना"), ["add 1 tuborg"]);
+  // Sounds like "four more", but it names a product.
+  assert.deepEqual(speak("फोर टुबोर्ग फॉर मी"), ["4 tuborg"]);
   assert.equal(workspaceNavigation(speak("डैश बोर्ड खोलो")[0]), "dashboard");
   assert.equal(workspaceNavigation(speak("गो बैक टू बिलिंग")[0]), "billing");
   assert.deepEqual(speak("हे लूना दो टुबोर्ग"), ["hey luna 2 tuborg"]);

@@ -9,9 +9,9 @@ import { navigationPhrases } from "./sakshWorkspaceNavigation.mjs";
 
 // What Speak understands -> how people say it.
 const SAY = {
-  "price of": ["कितने का है", "कितने की है", "का रेट क्या है", "का दाम क्या है", "की कीमत क्या है", "किंमत किती", "किंमत काय आहे", "केवढ्याला आहे", "व्हाट इज द प्राइस ऑफ", "प्राइस ऑफ", "हाउ मच इज", "हाउ मच"],
-  "stock of": ["स्टॉक में है", "कितना स्टॉक है", "का स्टॉक कितना है", "स्टॉकमध्ये आहे", "किती स्टॉक आहे", "इन स्टॉक", "स्टॉक ऑफ"],
-  "bill total": ["कितना हुआ", "टोटल कितना हुआ", "कितने पैसे हुए", "किती झाले", "एकूण किती झाले", "व्हाट इज द टोटल", "बिल टोटल"],
+  "price of": ["कितने का", "कितने की", "कितने में", "कितने रुपये", "का रेट", "रेट क्या", "का दाम", "का भाव", "की कीमत", "किंमत", "केवढ्याला", "कितीला", "किती रुपयाला", "प्राइस", "व्हाट इज द प्राइस ऑफ", "हाउ मच", "हाउ मच इज"],
+  "stock of": ["स्टॉक में", "का स्टॉक", "स्टॉक है", "कितना स्टॉक", "किती स्टॉक", "स्टॉक मध्ये", "इन स्टॉक", "स्टॉक ऑफ", "कितनी बची", "कितने बचे", "शिल्लक", "अवेलेबल", "डू यू हैव"],
+  "bill total": ["कितना हुआ", "टोटल बताओ", "टोटल कितना हुआ", "कितने पैसे हुए", "किती झाले", "एकूण किती झाले", "व्हाट इज द टोटल", "बिल टोटल"],
   undo: ["पिछला बदलाव वापस लो", "मागचा बदल मागे घ्या", "अनडू"],
   "cancel draft": ["बिल कैंसल करो", "बिल रद्द करो", "बिल कैंसल कर दो", "बिल रद्द करा", "कैंसल बिल", "कैंसल द बिल"],
   "hey luna": ["हे लूना"],
@@ -40,12 +40,13 @@ const name = (l) => [l.family, ...l.details.map((d) => (/^\d+$/u.test(d) ? `${d}
 
 /** One way to read the sentence, in words Speak knows, or "" when it is none of those. */
 function sentence({ lines, cues }) {
-  const say = cues.filter((c) => c.startsWith("say ")).map((c) => c.slice(4)), asked = say.find((s) => s.endsWith(" of")), known = lines.every((l) => l.family);
+  const say = cues.filter((c) => c.startsWith("say ")).map((c) => c.slice(4)), asked = say.find((s) => s === "stock of") || say.find((s) => s === "price of"), known = lines.every((l) => l.family);
   if (asked) return lines.length === 1 && known ? `${asked} ${name(lines[0])}` : asked === "price of" && !lines.length ? "how much is it" : "";
-  const command = say.find((s) => s !== "hey luna");
+  // "फोर टुबोर्ग फॉर मी" sounds like "four more", but it names a product.
+  const command = say.find((s) => s !== "hey luna" && !(lines.length && s.startsWith("add ")));
   if (command) return lines.length ? "" : command;
   if (lines.length === 1 && Number.isInteger(lines[0].qty) && lines[0].instead) return `make it ${lines[0].qty}`;
-  if (lines.length === 1 && known && /^\+/u.test(lines[0].qty)) return `add ${lines[0].qty.slice(1)} ${name(lines[0])}`;
+  if (lines.length === 1 && /^\+/u.test(lines[0].qty)) return `add ${lines[0].qty.slice(1)} ${known ? name(lines[0]) : "more"}`;
   if (lines.length === 1 && known && !lines[0].qty) return name(lines[0]) + (lines[0].qty === 0 ? " नहीं है" : "");
   return lines.length && known && lines.every((l) => Number.isInteger(l.qty) && l.qty > 0) ? lines.map((l) => `${l.qty} ${name(l)}`).join(" and ") : "";
 }
