@@ -17,8 +17,8 @@ const products = [
 ].map(([name, sizeMl]) => ({ name, sizeMl, active: true }));
 const words = counterWords(products);
 
-// Perfect hearing: one sure guess for every letter with its vowel signs.
-const say = (text) => text.split(" ").flatMap((word) => (word.match(/\p{L}\p{M}*/gu) || []).map((part, i) => ({ skip: -9, guesses: [[(i ? "" : "▁") + part, 0]] })));
+// Perfect hearing: one sure guess for every written syllable.
+const say = (text) => text.split(" ").flatMap((word) => (word.match(/(?:\p{L}्)*\p{L}\p{M}*/gu) || []).map((part, i) => ({ skip: -9, guesses: [[(i ? "" : "▁") + part, 0]] })));
 const read = (text) => readUtterance(say(text), words, everyday);
 const sure = (...sentences) => counterBill(sentences.map(read)).filter((l) => l.sure).map((l) => [l.family, l.qty, ...l.details].join(" "));
 
@@ -81,6 +81,37 @@ test("two different numbers for one product leave a question, not a guess", () =
   assert.equal(more.length, 0);
 });
 
+test("one brand can be on the bill twice as two kinds", () => {
+  assert.deepEqual(sure("एक ओल्ड मंक क्वार्टर और दो ओल्ड मंक फुल", "एक ओल्ड मंक क्वार्टर दो ओल्ड मंक फुल").sort(), ["old monk 1 180", "old monk 2 750"]);
+  assert.deepEqual(sure("दो किंगफिशर प्रीमियम देना", "एक किंगफिशर अल्ट्रा भी देना", "दो किंगफिशर प्रीमियम एक अल्ट्रा").sort(), ["kingfisher 1 ultra", "kingfisher 2 premium"]);
+  assert.deepEqual(sure("एक किंगफिशर प्रीमियम और एक अल्ट्रा देना", "एक किंगफिशर प्रीमियम एक अल्ट्रा").sort(), ["kingfisher 1 premium", "kingfisher 1 ultra"], "also when both quantities are the same");
+  assert.deepEqual(sure("एक ओल्ड मंक फुल देना", "एक ओल्ड मंक क्वार्टर देना", "एक ओल्ड मंक फुल एक ओल्ड मंक").sort(), ["old monk 1 180", "old monk 1 750"]);
+  assert.deepEqual(sure("एक ओल्ड मंक फुल देना", "एक क्वार्टर दे दो", "एक ओल्ड मंक फुल एक क्वार्टर").sort(), ["old monk 1 180", "old monk 1 750"]);
+  assert.deepEqual(sure("दो ओल्ड मंक देना", "दो ओल्ड मंक क्वार्टर"), ["old monk 2 180"], "a size said later is the same line");
+  assert.deepEqual(sure("दो किंगफिशर और एक अल्ट्रा", "दो किंगफिशर एक अल्ट्रा").sort(), ["kingfisher 1 ultra", "kingfisher 2"]);
+  assert.deepEqual(sure("एक क्वार्टर ओल्ड मंक", "एक ओल्ड मंक क्वार्टर"), ["old monk 1 180"], "the size can come before the name");
+});
+
+test("dozens, cases and big numbers", () => {
+  const quantity = (words) => sure(`${words} टुबोर्ग देना`, `${words} टुबोर्ग`)[0];
+  assert.deepEqual(["एक दर्जन", "आधा दर्जन", "एक पेटी", "दो केस", "तेरह", "पंद्रह", "अठारह", "बीस", "पच्चीस", "छत्तीस"].map(quantity),
+    [12, 6, "1 case", "2 case", 13, 15, 18, 20, 25, 36].map((n) => `tuborg ${n}`));
+});
+
+test("a price is not a quantity", () => {
+  for (const price of ["टुबोर्ग दो सौ का है", "टुबोर्ग एक सौ बीस रुपये", "ओल्ड मंक पाँच सौ का है", "दो सौ का ओल्ड मंक", "टुबोर्ग तीन सौ पचास"]) assert.deepEqual(sure(price, price), [], price);
+  assert.deepEqual(sure("टुबोर्ग कितने की है", "एक सौ अस्सी रुपये", "ठीक है दो दे दो", "दो टुबोर्ग"), ["tuborg 2"]);
+});
+
+test("the customer changes the order", () => {
+  assert.deepEqual(sure("दो टुबोर्ग देना", "टुबोर्ग नहीं एक कार्ल्सबर्ग देना", "एक कार्ल्सबर्ग"), ["carlsberg 1"]);
+  assert.deepEqual(sure("एक ओल्ड मंक", "ओल्ड मंक खत्म है", "दो हेनिकेन देना", "दो हेनिकेन"), ["heineken 2"]);
+  assert.deepEqual(sure("दो टुबोर्ग देना", "नहीं तीन कर दो", "तीन टुबोर्ग"), ["tuborg 3"]);
+  assert.deepEqual(sure("दो टुबोर्ग देना", "एक और टुबोर्ग देना", "तीन टुबोर्ग"), ["tuborg 3"]);
+  assert.deepEqual(sure("दो ओल्ड मंक फुल एक ओल्ड मंक क्वार्टर", "एक और ओल्ड मंक क्वार्टर", "दो ओल्ड मंक फुल दो क्वार्टर").sort(), ["old monk 2 180", "old monk 2 750"], "one more of one size leaves the other size alone");
+  assert.deepEqual(sure("दो टुबोर्ग देना", "हाँ दो टुबोर्ग पैक कर दो"), ["tuborg 2"], "\"pack it\" is not a change");
+});
+
 test("a real misheard order in shop noise is still understood", () => {
   const { sentences } = json("./fixtures/counter-mic-heard.json");
   assert.ok(!sentences.some((s) => piecesText(s).includes("कार्ल्सबर्ग")), "the plain text never has the brand");
@@ -97,6 +128,7 @@ function talk(...sentences) {
 
 test("a short think between the number and the name is one order", () => {
   assert.deepEqual(talk(["भैया दो", 0], ["टुबोर्ग देना", 0.8]), ["tuborg 2"]);
+  assert.deepEqual(talk(["दो ओल्ड मंक देना", 0], ["एक", 0.8], ["दो ओल्ड मंक", 0.8]), ["old monk 2"], "what was clear stays as it was");
 });
 
 test("a number long before a name does not belong to it", () => {
