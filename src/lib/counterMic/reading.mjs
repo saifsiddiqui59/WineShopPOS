@@ -7,13 +7,14 @@
 import { dropCosts, soundCosts, soundWeight, spokenSound, startsWithVowel } from "./sounds.mjs";
 
 // How far a heard word may be from the real one before it is not considered at all.
-const LIMIT = { brand: 0.55, shortBrand: 0.36, detail: 0.42, other: 0.34, cue: 0.3, soft: 0.34, number: 0.75 };
+const LIMIT = { brand: 0.55, shortBrand: 0.36, detail: 0.42, other: 0.34, cue: 0.3, soft: 0.34, price: 0.2, number: 0.75 };
 // How much a word may differ and still speak for a reading.
-const TRUST = { brand: 0.362, shortBrand: 0.231, detail: 0.315, other: 0.215, cue: 0.231, soft: 0.275 };
+const TRUST = { brand: 0.362, shortBrand: 0.231, detail: 0.315, other: 0.215, cue: 0.231, soft: 0.275, price: 0.3 };
 const EDGE = 0.5, BRAND_EDGE = 0.35, GLUED_EDGE = 0.35, LINKED = 0.3;
 const GUESS = 0.22, GUESS_MAX = 1.6;
 const BASE = 0.12, EVERYDAY = -0.007, NO_QUANTITY = -0.365, NEAR = 0.548, NEAR_FIT = 0.04, GAP = 0.257, AFTER = 0.183, MAX_GAP = 3;
 const NUMBER = { base: -0.292, slope: 0.257, english: 0.182, glued: -0.652 };
+const PRICE = 0.8, SAME_BRAND = 0.3, SAME_PRODUCT = 0.3;
 const KEEP = 10;
 
 /** Turns the model's output into pieces of sound, each with its best few guesses. */
@@ -70,7 +71,7 @@ function costs(piece, word) {
   const known = row.get(piece);
   if (known) return known;
   const n = word.sound.length, width = piece.length + 3, out = new Float64Array((n + 1) * width).fill(9);
-  for (let j = 0; j <= n; j += 1) out.set(soundCosts(piece, word.sound.slice(j, j + width - 1), word.kind === "number"), j * width);
+  for (let j = 0; j <= n; j += 1) out.set(soundCosts(piece, word.sound.slice(j, j + width - 1), word.exact), j * width);
   if (kept += 1, kept > 150000) { table = new Map([[word.key, row = new Map()]]); kept = 1; }
   row.set(piece, out);
   return out;
@@ -104,13 +105,15 @@ function findWord(pieces, word, edge, from = 0, to = pieces.length) {
   return found;
 }
 
+// In numbers and prices the vowels matter more: "दस" is not "दो सौ".
+const isCount = (w) => w.kind === "number" || w.kind === "price";
 const prepared = new WeakMap();
 function listenFor(words) {
   let ready = prepared.get(words);
   if (!ready) {
     const list = words.map((w) => ({ ...w, limit: LIMIT[w.kind === "brand" && w.weight < 2.5 ? "shortBrand" : w.kind], vowel: w.kind === "brand" && startsWithVowel(w.sound),
-      drop: dropCosts(w.sound), key: (w.kind === "number" ? "#" : "") + w.sound }));
-    prepared.set(words, ready = { list, numbers: list.filter((w) => w.kind === "number"), sounds: new Set(words.filter((w) => w.kind !== "other").map((w) => w.sound)), glued: new Map() });
+      drop: dropCosts(w.sound, w.kind === "price"), exact: isCount(w), key: (isCount(w) ? "#" : "") + w.sound }));
+    prepared.set(words, ready = { list, numbers: list.filter((w) => w.kind === "number" && w.value <= 12 && !w.counted), sounds: new Set(words.filter((w) => w.kind !== "other").map((w) => w.sound)), glued: new Map() });
   }
   return ready;
 }
@@ -122,8 +125,10 @@ function findWords(pieces, { list }) {
     for (const f of findWord(pieces, w, { start: edge, end: edge })) {
       const off = f.cost / w.weight;
       if (off > w.limit) continue;
+      const hit = { ...f, word: w, kind: w.kind, value: w.value, details: w.details, weight: w.weight, linked: w.vowel, english: w.english, off };
+      hit.gain = w.kind === "number" ? numberGain(hit) : wordGain(hit);
       const key = `${w.kind}${w.value}@${f.start}-${f.end}`, old = hits.get(key);
-      if (!old || f.cost < old.cost || w.weight > old.weight) hits.set(key, { ...f, word: w, kind: w.kind, value: w.value, details: w.details, weight: w.weight, linked: w.vowel, english: w.english, off });
+      if (!old || hit.gain > old.gain) hits.set(key, hit);
     }
   }
   return [...hits.values()];
@@ -152,7 +157,7 @@ function everydayWords(pieces, { sounds }, everyday) {
   let text = "", start = 0;
   const flush = (end) => {
     const sound = everyday.has(text) ? spokenSound(text) : "", weight = sound ? soundWeight(sound) : 0;
-    if (weight > 1 && !sounds.has(sound)) out.push({ kind: "other", start, end, weight, off: -EVERYDAY });
+    if (weight > 1 && !sounds.has(sound)) out.push({ kind: "other", start, end, gain: (TRUST.other + EVERYDAY + BASE) * weight });
     text = "";
   };
   pieces.forEach((p, i) => { if (!p.text) return; if (p.begins) { flush(i); start = i; } text += p.text; });
@@ -160,6 +165,7 @@ function everydayWords(pieces, { sounds }, everyday) {
   return out;
 }
 
+const isSize = (detail) => /^\d+$/u.test(detail);
 const signature = (lines) => lines.map((l) => `${l.family}*${l.qty}`).join("|");
 const bestFew = (list) => {
   const bySignature = new Map();
@@ -167,7 +173,7 @@ const bestFew = (list) => {
   return [...bySignature.values()].sort((a, b) => b.value - a.value).slice(0, KEEP);
 };
 const numberGain = (n) => NUMBER.base + (NUMBER.slope - n.off) * n.weight + (n.english ? NUMBER.english : 0);
-const wordGain = (h) => (TRUST[h.kind === "brand" && h.weight < 2.5 ? "shortBrand" : h.kind] - h.off + BASE) * h.weight;
+const wordGain = (h) => (TRUST[h.kind === "brand" && h.weight < 2.5 ? "shortBrand" : h.kind] - h.off + BASE) * h.weight + (h.kind === "price" ? PRICE * (1 - h.off / LIMIT.price) : 0);
 
 /**
  * The best few readings of one utterance, best first: { value, lines: [{ family, qty, details, off }], cues }.
@@ -177,7 +183,7 @@ const wordGain = (h) => (TRUST[h.kind === "brand" && h.weight < 2.5 ? "shortBran
 export function readUtterance(rawPieces, words, everyday = new Set()) {
   const pieces = prepare(rawPieces), ready = listenFor(words), found = findWords(pieces, ready), size = pieces.length;
   const glued = gluedNumbers(pieces, found.filter((h) => h.kind === "brand"), ready), endingAt = Array.from({ length: size + 1 }, () => []);
-  for (const h of [...found, ...everydayWords(pieces, ready, everyday)]) { h.gain = h.kind === "number" ? numberGain(h) : wordGain(h); if (h.gain > 0 || h.kind === "number") endingAt[h.end].push(h); }
+  for (const h of [...found, ...everydayWords(pieces, ready, everyday)]) if (h.gain > 0 || h.kind === "number") endingAt[h.end].push(h);
   // done: best readings up to here. numbers: a number that waits for its product. open: a product that may still get a detail or a number.
   const done = [[{ value: 0, key: "", lines: [], cues: [] }]], numbers = Array.from({ length: size + 1 }, () => []), open = Array.from({ length: size + 1 }, () => []);
   for (let end = 1; end <= size; end += 1) {
@@ -185,18 +191,39 @@ export function readUtterance(rawPieces, words, everyday = new Set()) {
     const addLine = (r, value, line) => { const lines = [...r.lines, line]; opened.push({ value, key: signature(lines), lines, cues: r.cues }); };
     for (const h of endingAt[end]) {
       const before = done[h.start];
-      if (h.kind === "number") for (const r of before) numbers[end].push({ r, qty: h.value, gain: h.gain });
+      // "एक सौ बीस": the number after a price is the rest of the price.
+      if (h.kind === "number") for (const r of before) if (r.price === h.start) closed.push({ ...r, value: r.value + PRICE / 2 }); else numbers[end].push({ r, qty: h.value, gain: h.gain });
+      // "एक क्वार्टर ओल्ड मंक": the size can come before the name. Without a name it says nothing.
+      if (h.kind === "detail") {
+        for (const n of numbers[h.start]) numbers[end].push({ ...n, gain: n.gain + h.gain, details: [...n.details || [], h.value] });
+        for (const r of before) closed.push({ ...r, value: r.value + h.gain / 2 });
+      }
       if (h.kind === "soft") for (let gap = 0; gap <= 1; gap += 1) for (const n of numbers[h.start - gap] || []) numbers[end].push({ ...n, gain: n.gain + h.gain });
-      if (h.kind === "other" || h.kind === "cue" || h.kind === "soft") for (const r of before) closed.push({ ...r, value: r.value + h.gain, cues: h.kind === "cue" ? [...r.cues, h.value] : r.cues });
+      // "टुबोर्ग नहीं": none of it (quantity 0).
+      if (h.value === "no") for (let gap = 0; gap <= 1; gap += 1) for (const r of open[h.start - gap] || []) {
+        const line = r.lines.at(-1), lines = [...r.lines.filter((l) => l.family !== line.family), { ...line, qty: 0 }];
+        closed.push({ value: r.value - (line.qty === null ? NO_QUANTITY : 0) + h.gain - GAP * gap, key: signature(lines), lines, cues: [...r.cues, "no"] });
+      }
+      // "दो दे दो", "तीन कर दो": the product was named in an earlier sentence, so the line has no brand yet.
+      if (h.value === "give" || h.value === "make") for (const n of numbers[h.start]) if (!n.r.lines.length) {
+        const lines = [{ family: "", qty: n.qty, details: [], off: 0, instead: h.value === "make" }];
+        closed.push({ value: n.r.value + n.gain + h.gain + SAME_PRODUCT, key: signature(lines), lines, cues: [...n.r.cues, "give"] });
+      }
+      if (["other", "cue", "soft", "price"].includes(h.kind)) for (const r of before) closed.push({ ...r, value: r.value + h.gain, cues: h.kind === "cue" || h.kind === "price" ? [...r.cues, h.value === "make" ? "give" : h.value] : r.cues, price: h.kind === "price" ? end : -1 });
+      // "दो किंगफिशर स्ट्रॉन्ग एक अल्ट्रा": the second one is the same brand.
+      if (h.kind === "detail") for (const n of numbers[h.start]) {
+        const last = n.r.lines.at(-1);
+        if (last?.qty && !last.details.includes(h.value)) addLine(n.r, n.r.value + n.gain + h.gain + (last.details.length ? SAME_BRAND : 0), { family: last.family, qty: n.qty, details: [h.value], off: last.off });
+      }
       if (h.kind === "brand") {
-        const line = (qty) => ({ family: h.value, qty, details: h.details || [], off: h.off }), near = NEAR + NEAR_FIT * (1 - h.off / TRUST.brand) + h.gain;
+        const line = (qty, size = []) => ({ family: h.value, qty, details: [...h.details || [], ...size], off: h.off }), near = NEAR + NEAR_FIT * (1 - h.off / TRUST.brand) + h.gain;
         for (const r of before) addLine(r, r.value + h.gain + NO_QUANTITY, line(null));
-        for (let gap = h.linked ? -1 : 0; gap <= MAX_GAP; gap += 1) for (const n of numbers[h.start - gap] || []) addLine(n.r, n.r.value + n.gain + near - GAP * Math.max(0, gap), line(n.qty));
+        for (let gap = h.linked ? -1 : 0; gap <= MAX_GAP; gap += 1) for (const n of numbers[h.start - gap] || []) addLine(n.r, n.r.value + n.gain + near - GAP * Math.max(0, gap), line(n.qty, n.details));
         for (const g of glued.get(h) || []) for (const r of done[g.start]) addLine(r, r.value + numberGain(g) + NUMBER.glued + near, line(g.value));
       }
       if (h.kind === "detail" || h.kind === "number") for (let gap = 0; gap <= 1; gap += 1) for (const r of open[h.start - gap] || []) {
         const line = r.lines.at(-1), rest = r.lines.slice(0, -1), cost = GAP * gap;
-        if (h.kind === "detail" && !line.details.includes(h.value)) opened.push({ ...r, value: r.value + h.gain - cost, lines: [...rest, { ...line, details: [...line.details, h.value] }] });
+        if (h.kind === "detail" && !line.details.some((d) => d === h.value || isSize(d) && isSize(h.value))) opened.push({ ...r, value: r.value + h.gain - cost, lines: [...rest, { ...line, details: [...line.details, h.value] }] });
         if (h.kind === "number" && line.qty === null) { const lines = [...rest, { ...line, qty: h.value }]; closed.push({ value: r.value - NO_QUANTITY + h.gain + AFTER - cost, key: signature(lines), lines, cues: r.cues }); }
       }
     }

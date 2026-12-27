@@ -43,7 +43,8 @@ async function start(list) {
   const speechModel = await download(`${SPEECH}model.int8.onnx`, (mb) => postMessage({ type: "download", percent: Math.min(99, Math.round((mb / SPEECH_MB) * 100)) }));
   postMessage({ type: "preparing" });
   const [voiceModel, tokens] = await Promise.all([download(VOICE), download(`${SPEECH}tokens.txt`)]);
-  hearing = await createHearing(ort, { speechModel, voiceModel, tokens: new TextDecoder().decode(tokens) });
+  // A damaged download must not stay: the next Start gets a fresh one.
+  hearing = await createHearing(ort, { speechModel, voiceModel, tokens: new TextDecoder().decode(tokens) }).catch(async (error) => { await caches.delete(STORE); throw error; });
   postMessage({ type: "ready" });
 }
 
