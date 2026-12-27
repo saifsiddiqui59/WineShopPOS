@@ -48,7 +48,7 @@ async function setup(page,{catalog=[product],sharedAliases=[],autoConcierge=fals
    if(body?.mode==='voice_help')return route.fulfill({status:200,headers:cors,contentType:'application/x-ndjson',body:[{type:'delta',text:'Open Stock In. '},{type:'delta',text:'Review the receipt.'},{type:'done',provider:'fixture'}].map(x=>JSON.stringify(x)).join('\n')+'\n'});
    if(body?.mode==='intent')return respond({kind:'command',command:'show inventory',provider:'fixture',actions:[],groq_usage:{provider:'groq',model:'openai/gpt-oss-120b',limit:100,remaining:76,observed_at:Date.now(),reset_at:Date.now()+3600000}});
    if(body?.mode==='draft')return respond({kind:'draft',rows:[{query:product.product_name,quantity:2}],provider:'fixture',actions:[]});
-   if(body?.mode==='smoke')return respond(body.test_provider==='free'?{answer:'Groq: works. Mistral: key refused.',provider:'free',synthetic:true,actions:[]}:{answer:'Revenue INR 1234; 7 bills.',synthetic:true});
+   if(body?.mode==='smoke')return respond(body.test_provider==='free'?{answer:'Groq: works. Cloudflare: key refused.',provider:'free',synthetic:true,actions:[]}:{answer:'Revenue INR 1234; 7 bills.',synthetic:true});
   }
   if(url.pathname.startsWith('/rest/v1/rpc/')){
    const name=url.pathname.split('/').at(-1);
@@ -1129,7 +1129,7 @@ test('synthetic browser: the test of the free AI services excludes private histo
  const {mutations,errors,aiRequests}=await setup(page);
  await page.getByRole('button',{name:'Luna settings',exact:true}).click();
  await page.getByRole('button',{name:'Test free AI services',exact:true}).click();
- await expect(page.getByRole('log')).toContainText('Free AI services. Groq: works. Mistral: key refused.');
+ await expect(page.getByRole('log')).toContainText('Free AI services. Groq: works. Cloudflare: key refused.');
  expect(aiRequests).toHaveLength(1);expect(aiRequests[0].mode).toBe('smoke');expect(aiRequests[0].test_provider).toBe('free');expect(aiRequests[0].history||[]).toEqual([]);expect(aiRequests[0].message).toBeUndefined();expect(errors).toEqual([]);
  expect(mutations.filter(x=>/complete_sale|adjust_stock|record_expense/i.test(x))).toEqual([]);
 });

@@ -1742,7 +1742,7 @@ With **This browser**, if Indian English or Marathi is not available, Luna liste
 ### DEV Luna: free online AI
 Luna asks a free online AI only when it does not understand a sentence by itself, and for app help. Billing, prices, stock and Speak do not need it.
 
-**The shop has nothing to set up.** The free AI is already connected on the server, and all shops share it. It joins several free services: Groq, OpenRouter, Cloudflare and Mistral, as far as the software provider has switched them on. When one has used up its free questions for the day, or does not answer, Luna goes on to the next. There is no paid service behind it: when all are used up, Luna says so and everything else keeps working.
+**The shop has nothing to set up.** The free AI is already connected on the server, and all shops share it. It joins several free services: Groq, OpenRouter and Cloudflare, as far as the software provider has switched them on. When one has used up its free questions for the day, or does not answer, Luna goes on to the next. There is no paid service behind it: when all are used up, Luna says so and everything else keeps working.
 
 **Test free AI services** in Luna settings sends one made-up request to each service and says which one works, which free limit is used up and which key was refused.
 

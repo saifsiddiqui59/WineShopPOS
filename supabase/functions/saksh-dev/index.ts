@@ -528,9 +528,6 @@ export function providerConfigs(env,synthetic=false,allowOpenRouter=false,own=nu
   const account=env("CLOUDFLARE_ACCOUNT_ID"),token=env("CLOUDFLARE_API_TOKEN");
   if(env("SAKSH_CLOUDFLARE_FREE_ONLY")==="true"&&/^[a-f0-9]{32}$/i.test(account||"")&&token)
     configs.push({name:"cloudflare",model:"@cf/openai/gpt-oss-120b",key:token,url:"https://api.cloudflare.com/client/v4/accounts/"+account+"/ai/v1/chat/completions"});
-  // Mistral's free plan may learn from what it gets, so it never sees business data.
-  const mistral=env("MISTRAL_API_KEY");
-  if(mistral&&(synthetic||allowOpenRouter))configs.push({name:"mistral",model:"mistral-small-latest",key:mistral,url:"https://api.mistral.ai/v1/chat/completions"});
   if(env("SAKSH_FREELLMAPI_INTERNAL_ONLY")==="true"&&(synthetic||env("SAKSH_FREELLMAPI_BUSINESS_APPROVED")==="true")){
     const key=env("FREELLMAPI_API_KEY"),model=env("FREELLMAPI_MODEL");
     try{
@@ -541,9 +538,8 @@ export function providerConfigs(env,synthetic=false,allowOpenRouter=false,own=nu
   }
   return configs;
 }
-/** What each service calls its answer limit and thinking setting. Every OpenRouter request is free-only and not kept for training. */
+/** The answer limit and what each service needs. Every OpenRouter request is free-only and not kept for training. */
 function serviceOptions({name},limit){
-  if(name==="mistral")return {max_tokens:limit,reasoning_effort:"none"};
   return {max_completion_tokens:limit,...(name==="groq"?{reasoning_effort:"low"}:{}),...(name==="openrouter"?{provider:{data_collection:"deny",require_parameters:true,max_price:{prompt:0,completion:0}}}:{})};
 }
 const refusal=status=>[401,403].includes(status)?"PROVIDER_AUTH":"PROVIDER_REQUEST";
@@ -569,7 +565,7 @@ export function createProviderRouter(configs,send=safeFetch,now=Date.now,cooldow
       if(!selected&&(cooldowns.get(cooldownKey(config))||0)>now()){limited=true;continue;}
       const payload={model:config.model,messages,temperature:0.2,...serviceOptions(config,Number.isInteger(maxTokens)?Math.max(1,Math.min(1600,maxTokens)):json?1200:1600)};
       if(tools.length)Object.assign(payload,{tools,tool_choice:"auto"});
-      if(json&&["groq","openrouter","mistral"].includes(config.name))payload.response_format={type:"json_object"};
+      if(json&&["groq","openrouter"].includes(config.name))payload.response_format={type:"json_object"};
       let r;
       try{r=await send(config.url,{method:"POST",headers:{Authorization:"Bearer "+config.key,"Content-Type":"application/json"},body:JSON.stringify(payload)},config.own?8000:18000);}
       catch{if(selected)throw err(503,"Selected provider unavailable.");continue;}
@@ -705,7 +701,7 @@ async function voiceHelpResponse(req,body,input,log,general=false,usageState,own
   return new Response(output,{headers:{...cors,"Content-Type":"application/x-ndjson; charset=utf-8","X-Content-Type-Options":"nosniff"}});
 }
 
-const SERVICE_NAMES={groq:"Groq",openrouter:"OpenRouter",cloudflare:"Cloudflare",mistral:"Mistral",freellmapi:"FreeLLMAPI"};
+const SERVICE_NAMES={groq:"Groq",openrouter:"OpenRouter",cloudflare:"Cloudflare",freellmapi:"FreeLLMAPI"};
 /** Sends one made-up request to each free AI service, so the owner sees which key or limit is the problem. */
 export async function testFreeServices(configs,send=safeFetch){
  const ask={messages:[{role:"system",content:"Synthetic connectivity check. Reply only with SAKSH_OK."},{role:"user",content:"Return SAKSH_OK."}],maxTokens:256};

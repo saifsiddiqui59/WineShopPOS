@@ -66,29 +66,27 @@ test("one shop's used up account does not pause another shop or the shared accou
   assert.deepEqual(await run(other),[other.key]);
 });
 
-const every=k=>({CLOUDFLARE_ACCOUNT_ID:'0'.repeat(32),CLOUDFLARE_API_TOKEN:'shared-cloudflare',SAKSH_CLOUDFLARE_FREE_ONLY:'true',MISTRAL_API_KEY:'shared-mistral'})[k]||env(k);
+const every=k=>({CLOUDFLARE_ACCOUNT_ID:'0'.repeat(32),CLOUDFLARE_API_TOKEN:'shared-cloudflare',SAKSH_CLOUDFLARE_FREE_ONLY:'true'})[k]||env(k);
 
 test('Luna goes on to the next free service when one is used up, refuses its key or is down',async()=>{
   const configs=providerConfigs(every,false,true),used=[];
-  assert.deepEqual(configs.map(c=>c.name),['groq','openrouter','cloudflare','mistral']);
-  assert.ok(!providerConfigs(every).some(c=>c.name==='mistral'),'its free plan may learn from what it gets, so business data never goes there');
-  const status={'shared-groq':429,'shared-openrouter':503,'shared-cloudflare':401};
-  const router=createProviderRouter(configs,async(url,init)=>{used.push({url,key:keyOf(init),body:JSON.parse(init.body)});return status[keyOf(init)]?new Response(null,{status:status[keyOf(init)]}):says('OK');},()=>1000,new Map());
+  assert.deepEqual(configs.map(c=>c.name),['groq','openrouter','cloudflare']);
+  const status={'shared-groq':429,'shared-openrouter':401};
+  const router=createProviderRouter(configs,async(url,init)=>{used.push(keyOf(init));return status[keyOf(init)]?new Response(null,{status:status[keyOf(init)]}):says('OK');},()=>1000,new Map());
   assert.equal((await router.complete({messages:[],json:true})).content,'OK');
-  assert.deepEqual(used.map(x=>x.key),['shared-groq','shared-openrouter','shared-cloudflare','shared-mistral']);
-  const {url,body}=used[3];
-  assert.equal(url,'https://api.mistral.ai/v1/chat/completions');
-  assert.deepEqual([body.max_tokens,body.max_completion_tokens,body.reasoning_effort,body.response_format],[1200,undefined,'none',{type:'json_object'}]);
+  assert.deepEqual(used,['shared-groq','shared-openrouter','shared-cloudflare']);
+  const down=createProviderRouter(configs,async(url,init)=>keyOf(init)==='shared-cloudflare'?says('OK'):new Response(null,{status:503}),()=>1000,new Map());
+  assert.equal((await down.complete({messages:[]})).content,'OK');
   const refused=createProviderRouter(configs,async()=>new Response(null,{status:401}),()=>1000,new Map());
   await assert.rejects(refused.complete({messages:[]}),e=>e.safeCode==='PROVIDER_AUTH');
 });
 
 test('the test of the free services asks each one once and says which one has a problem',async()=>{
-  const used=[],status={'shared-groq':429,'shared-cloudflare':403,'shared-mistral':500};
+  const used=[],status={'shared-groq':429,'shared-openrouter':500,'shared-cloudflare':403};
   const send=async(url,init)=>{used.push(keyOf(init));return status[keyOf(init)]?new Response(null,{status:status[keyOf(init)]}):says('SAKSH_OK');};
   const result=await testFreeServices(providerConfigs(every,true,false,own),send);
-  assert.deepEqual(used,[KEY,'shared-groq','shared-openrouter','shared-cloudflare','shared-mistral']);
-  assert.equal(result.answer,"OpenRouter (this shop's own account): works. Groq: free limit used up. OpenRouter: works. Cloudflare: key refused. Mistral: no answer.");
+  assert.deepEqual(used,[KEY,'shared-groq','shared-openrouter','shared-cloudflare']);
+  assert.equal(result.answer,"OpenRouter (this shop's own account): works. Groq: free limit used up. OpenRouter: no answer. Cloudflare: key refused.");
   await assert.rejects(testFreeServices([],send));
 });
 
