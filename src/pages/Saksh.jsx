@@ -48,6 +48,7 @@ import "./saksh.css";
 import SakshInkBackground from "../components/SakshInkBackground";
 import {readHomeBackground,saveHomeBackground,visibleHomeBackground} from "../lib/lunaHomeBackground.mjs";
 import SakshUsage from "../components/SakshUsage";
+import LunaAiAccount from "../components/LunaAiAccount";
 import {mergeGroqUsage} from "../../supabase/functions/saksh-dev/usage.mjs";
 import {quotaCacheKey,loadQuota,saveQuota} from "../lib/sakshQuotaCache.mjs";
 import {parseBillDraft,formatBillDraft} from "../lib/sakshBillDraft.mjs";
@@ -905,7 +906,7 @@ function SakshWorkspace({active,onCounterState,activity}){
     }catch(e){if(!controller.signal.aborted)say(id,"I could not interpret that request. "+String(e.message||"AI unavailable").replace(/[.]+$/,"")+". Try “show dashboard”, “show inventory”, or open a workspace from the menu. No transaction was executed.");}
     finally{if(requests.current.get(id)===controller){requests.current.delete(id);if(!controller.signal.aborted)patch(id,{pending:false});}}
   }
-  function useIntent(id,turn){
+  function acceptIntent(id,turn){
     if(turn.draftStatus!=="ready"||!approvedIntentCommand(turn.message))return;
     patch(id,t=>({turns:t.turns.map(x=>x.id===turn.id?{...x,draftStatus:"applied"}:x)}));
     submit(turn.message,id);
@@ -1498,6 +1499,7 @@ function SakshWorkspace({active,onCounterState,activity}){
           </div>}
           {menu==="settings"&&<div className="saksh-popover saksh-settings" aria-label="Luna settings panel">
             <h3>Settings</h3><small role="status">{connection}</small>
+            {profile?.shop_id&&<LunaAiAccount shopId={profile.shop_id}/>}
             {CONCIERGE_PREVIEW&&<details><summary>Wine Concierge (experimental)</summary><label className="saksh-check"><input type="checkbox" checked={conciergeEnabled} onChange={e=>toggleConcierge(e.target.checked)}/> Show Wine Concierge on home page</label><p>Luna loads automatically on the idle home screen and stops during billing and voice work.</p><label>Optional local model override<input type="file" aria-label="Local concierge model" accept=".glb" onChange={e=>{const f=e.target.files?.[0];if(f){setConciergeFile(f);toggleConcierge(true);}}}/></label>{conciergeFile&&<button type="button" className="secondary-button" onClick={()=>setConciergeFile(null)}>Use built-in character</button>}</details>}
             <label className="luna-background-picker">Home background<select aria-label="Home background" value={homeBackground} onChange={e=>changeHomeBackground(e.target.value)}><option value="ink">Animated ink (classic)</option><option value="none">Plain background</option></select></label>
             <label className="saksh-check"><input type="checkbox" checked={smartSpelling} onChange={e=>{setSmartSpelling(e.target.checked);try{localStorage.setItem("saksh-smart-spelling",e.target.checked?"on":"off");}catch{}}}/> Smart spelling correction (read-only commands)</label>
@@ -1570,7 +1572,7 @@ function SakshWorkspace({active,onCounterState,activity}){
             </div>}
             {t.kind==="intentDraft"&&<div className="saksh-controls">
               <small>{t.draftStatus==="ready"?"AI suggested command · review first":t.draftStatus==="superseded"?"Replaced":"Submitted to local command engine"}{t.provider?" · "+t.provider:""}</small>
-              {t.draftStatus==="ready"&&<button type="button" className="primary-button" disabled={Boolean(thread.edit)} onClick={()=>useIntent(thread.id,t)}>Use reviewed command</button>}
+              {t.draftStatus==="ready"&&<button type="button" className="primary-button" disabled={Boolean(thread.edit)} onClick={()=>acceptIntent(thread.id,t)}>Use reviewed command</button>}
             </div>}
             {thread.edit?.id===t.id&&<form className="saksh-edit" onSubmit={e=>{e.preventDefault();correctReply(thread.id,thread.edit);}}>
               <label>Correct Luna’s reply<textarea value={thread.edit.text} maxLength={4000} rows={4} onChange={e=>patch(thread.id,{edit:{id:t.id,text:e.target.value}})}/></label>

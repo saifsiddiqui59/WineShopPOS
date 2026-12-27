@@ -73,7 +73,7 @@ jobs:
         run: npm run lint
 
       - name: Run offline, read-only regression tests
-        run: node --test tests/pos_clear_bill_state_reset.test.mjs tests/v5EnvironmentBadgeProdSafety.test.mjs tests/login_brand_orbit.test.mjs tests/adminSettingsDataGuards.test.mjs tests/bulkProductEntry.test.mjs tests/posQuickSnacks.test.mjs tests/platformInfraCosts.test.mjs tests/invoiceProfit.test.mjs tests/counterFloat.test.mjs tests/wineshopTheme.test.mjs tests/accountThemeAndReview.test.mjs tests/payroll.test.mjs tests/declutter.test.mjs tests/shopAlerts.test.mjs tests/smartPurchaseAlerts.test.mjs tests/predictivePurchasePlan.test.mjs tests/azureCostLines.test.mjs tests/f04PeriodCompare.test.mjs tests/profitGroups.test.mjs tests/staffPerformance.test.mjs tests/exciseRegister.test.mjs tests/lossGuide.test.mjs tests/lazyPages.test.mjs tests/uiConsistency.test.mjs tests/visionCheckoutCamera.test.mjs tests/appErrorSource.test.mjs tests/purchaseDailyEmail.test.mjs tests/visionCounterWatch.test.mjs tests/visionPhotoToBill.test.mjs tests/manualUpdatedCheck.test.mjs
+        run: node --test tests/pos_clear_bill_state_reset.test.mjs tests/v5EnvironmentBadgeProdSafety.test.mjs tests/login_brand_orbit.test.mjs tests/adminSettingsDataGuards.test.mjs tests/bulkProductEntry.test.mjs tests/posQuickSnacks.test.mjs tests/platformInfraCosts.test.mjs tests/invoiceProfit.test.mjs tests/counterFloat.test.mjs tests/wineshopTheme.test.mjs tests/accountThemeAndReview.test.mjs tests/payroll.test.mjs tests/declutter.test.mjs tests/shopAlerts.test.mjs tests/smartPurchaseAlerts.test.mjs tests/predictivePurchasePlan.test.mjs tests/azureCostLines.test.mjs tests/f04PeriodCompare.test.mjs tests/profitGroups.test.mjs tests/staffPerformance.test.mjs tests/exciseRegister.test.mjs tests/lossGuide.test.mjs tests/lazyPages.test.mjs tests/uiConsistency.test.mjs tests/visionCheckoutCamera.test.mjs tests/appErrorSource.test.mjs tests/purchaseDailyEmail.test.mjs tests/visionCounterWatch.test.mjs tests/visionPhotoToBill.test.mjs tests/manualUpdatedCheck.test.mjs tests/saksh-shop-account.test.mjs tests/windowsPackage.test.mjs
 
       - name: Test quick snack financial functions in disposable PostgreSQL
         shell: bash
@@ -166,6 +166,10 @@ jobs:
           docker exec wsp-excise-test-db psql -X -U postgres -v ON_ERROR_STOP=1 -c 'create database logs'
           for file in tests/sql/compactSaleLogsFixture.sql supabase/migrations/20261226140000_compact_sale_logs.sql tests/sql/compactSaleLogsAssertions.sql; do
             docker exec -i wsp-excise-test-db psql -X -U postgres -d logs -v ON_ERROR_STOP=1 < "$file"
+          done
+          docker exec wsp-excise-test-db psql -X -U postgres -v ON_ERROR_STOP=1 -c 'create database shopai'
+          for file in tests/sql/shopAiAccountFixture.sql supabase/migrations/20261227100000_shop_ai_account.sql tests/sql/shopAiAccountAssertions.sql; do
+            docker exec -i wsp-excise-test-db psql -X -U postgres -d shopai -v ON_ERROR_STOP=1 < "$file"
           done
       - name: Test vision counter events in disposable PostgreSQL
         shell: bash

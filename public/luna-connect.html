@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="referrer" content="no-referrer">
+<title>Connect Luna</title>
+</head>
+<body>
+<p role="status">Connecting…</p>
+<script>
+// OpenRouter returns here after the owner approves, and the app does the rest (src/components/LunaAiSetup.jsx).
+// It is a page of its own because the app's sign-in library also looks for ?code= in the address.
+const key="luna-ai-approval",code=new URLSearchParams(location.search).get("code");
+sessionStorage.setItem(key,JSON.stringify({...JSON.parse(sessionStorage.getItem(key)||"null"),back:true,code}));
+location.replace("./?setup=ai");
+</script>
+</body>
+</html>

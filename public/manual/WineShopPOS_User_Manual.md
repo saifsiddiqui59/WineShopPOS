@@ -751,13 +751,17 @@ Windows users can download the official desktop-shortcut package from the Accoun
 2. Open the Account **About** area.
 3. Select **Install WineShopPOS on Windows**.
 4. Extract `WineShopPOS_Customer_Windows_Setup.zip`.
-5. Double-click `WineShopPOS_Windows_App_Setup.cmd`.
-6. Use the new **WineShopPOS** Desktop or Start Menu shortcut.
+5. Double-click `WineShopPOS_Windows_App_Setup.cmd`. The app opens.
+6. Sign in as the shop's Admin.
+7. DEV only for now: the approval page for the shop's own free AI account opens by itself. Sign in there with the shop's own email and approve Luna, once for each shop. See **DEV Luna: this shop's own free AI account**.
+8. From then on use the new Desktop or Start Menu shortcut.
 
 Microsoft Edge must already be installed. Administrator access is not required.
 The package creates shortcuts only and always opens:
 
 `https://wineshoppos.z29.web.core.windows.net/`
+
+The package on the DEV site is separate: its shortcut is called **WineShopPOS DEV** and opens the DEV site, so it does not replace the live shortcut.
 
 Run `WineShopPOS_Windows_App_Remove.cmd` to remove the shortcuts.
 
@@ -1736,6 +1740,22 @@ The choice is saved on each PC. The microphone still stops by itself as before: 
 Say "undo" to take back the last change. Check the draft before **Add to cart**, as always. If the shop is loud, speak close to the microphone.
 
 With **This browser**, if Indian English or Marathi is not available, Luna listens in Hindi and says so. Spoken replies use the most natural voice installed.
+
+### DEV Luna: this shop's own free AI account
+Luna asks a free online AI only when it does not understand a sentence by itself, and for app help. Billing, prices, stock and Speak do not need it. All shops share one free AI until a shop connects its own account. With its own account a shop gets its own free questions, about 50 a day, and other shops cannot use them up.
+
+The one-time Windows package sets this up, once for each shop:
+
+1. Install the app with the package (Account → About → **Install WineShopPOS on Windows**) and sign in as the shop's Admin.
+2. The page of OpenRouter, the free AI service, opens by itself after a few seconds. **Skip for now** goes straight to the app.
+3. Sign in there, or create an account, with the shop's own email, and approve Luna. OpenRouter asks for this approval itself, so the app cannot give it for you.
+4. The app says "Connected". Press **Open WineShopPOS**.
+
+If the shop already has the app, or skipped this step: open Luna settings → **This shop's own free AI account** and press **Connect free AI account**. It opens the same step in a new tab, and your open bill stays.
+
+From then on Luna uses the shop's own account first, on all PCs and phones of the shop. It asks for free models only. When the free questions of the day are used up, or the account does not answer, Luna uses the shared free AI. **Test OpenRouter (free)** in Luna settings checks the shop's own account if there is one.
+
+The key to the account is stored encrypted on the server and is never shown in the app. **Disconnect** removes it from Luna. To remove the key completely, also delete it on openrouter.ai under Settings, Keys. Only the shop's admin can connect or disconnect.
 
 ### DEV: Counter mic test (always-on microphone)
 Settings → **Printers, Scanners & Cameras** → **Counter Mic Test** is a trial page for a microphone that stays on at the counter. It listens to the customer and the cashier and shows the order it understood. **It cannot open, change or save a bill**, and it is not part of Luna.

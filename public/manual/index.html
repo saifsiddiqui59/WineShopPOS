@@ -681,12 +681,15 @@ navigation.</p>
 <li>Open the Account <strong>About</strong> area.</li>
 <li>Select <strong>Install WineShopPOS on Windows</strong>.</li>
 <li>Extract <code>WineShopPOS_Customer_Windows_Setup.zip</code>.</li>
-<li>Double-click <code>WineShopPOS_Windows_App_Setup.cmd</code>.</li>
-<li>Use the new <strong>WineShopPOS</strong> Desktop or Start Menu shortcut.</li>
+<li>Double-click <code>WineShopPOS_Windows_App_Setup.cmd</code>. The app opens.</li>
+<li>Sign in as the shop&#39;s Admin.</li>
+<li>DEV only for now: the approval page for the shop&#39;s own free AI account opens by itself. Sign in there with the shop&#39;s own email and approve Luna, once for each shop. See <strong>DEV Luna: this shop&#39;s own free AI account</strong>.</li>
+<li>From then on use the new Desktop or Start Menu shortcut.</li>
 </ol>
 <p>Microsoft Edge must already be installed. Administrator access is not required.
 The package creates shortcuts only and always opens:</p>
 <p><code>https://wineshoppos.z29.web.core.windows.net/</code></p>
+<p>The package on the DEV site is separate: its shortcut is called <strong>WineShopPOS DEV</strong> and opens the DEV site, so it does not replace the live shortcut.</p>
 <p>Run <code>WineShopPOS_Windows_App_Remove.cmd</code> to remove the shortcuts.</p>
 <h2 id="supplier-master-and-ocr-supplier-review">Supplier Master and OCR Supplier Review</h2>
 <p>ADMIN and MANAGER can open <strong>Stock In → Suppliers</strong> to create, edit, deactivate or reactivate suppliers. While creating a Purchase Order, use <strong>+ New Supplier</strong> to create a supplier without leaving the PO, or <strong>Edit Selected Supplier</strong> to correct the selected supplier.</p>
@@ -1480,6 +1483,18 @@ an end-of-day issue that needs attention.</p>
 <p>The choice is saved on each PC. The microphone still stops by itself as before: Luna does not listen all the time. Waiting for Hey Luna always uses the browser&#39;s own hearing.</p>
 <p>Say &quot;undo&quot; to take back the last change. Check the draft before <strong>Add to cart</strong>, as always. If the shop is loud, speak close to the microphone.</p>
 <p>With <strong>This browser</strong>, if Indian English or Marathi is not available, Luna listens in Hindi and says so. Spoken replies use the most natural voice installed.</p>
+<h3 id="dev-luna-this-shop-39-s-own-free-ai-account">DEV Luna: this shop&#39;s own free AI account</h3>
+<p>Luna asks a free online AI only when it does not understand a sentence by itself, and for app help. Billing, prices, stock and Speak do not need it. All shops share one free AI until a shop connects its own account. With its own account a shop gets its own free questions, about 50 a day, and other shops cannot use them up.</p>
+<p>The one-time Windows package sets this up, once for each shop:</p>
+<ol>
+<li>Install the app with the package (Account → About → <strong>Install WineShopPOS on Windows</strong>) and sign in as the shop&#39;s Admin.</li>
+<li>The page of OpenRouter, the free AI service, opens by itself after a few seconds. <strong>Skip for now</strong> goes straight to the app.</li>
+<li>Sign in there, or create an account, with the shop&#39;s own email, and approve Luna. OpenRouter asks for this approval itself, so the app cannot give it for you.</li>
+<li>The app says &quot;Connected&quot;. Press <strong>Open WineShopPOS</strong>.</li>
+</ol>
+<p>If the shop already has the app, or skipped this step: open Luna settings → <strong>This shop&#39;s own free AI account</strong> and press <strong>Connect free AI account</strong>. It opens the same step in a new tab, and your open bill stays.</p>
+<p>From then on Luna uses the shop&#39;s own account first, on all PCs and phones of the shop. It asks for free models only. When the free questions of the day are used up, or the account does not answer, Luna uses the shared free AI. <strong>Test OpenRouter (free)</strong> in Luna settings checks the shop&#39;s own account if there is one.</p>
+<p>The key to the account is stored encrypted on the server and is never shown in the app. <strong>Disconnect</strong> removes it from Luna. To remove the key completely, also delete it on openrouter.ai under Settings, Keys. Only the shop&#39;s admin can connect or disconnect.</p>
 <h3 id="dev-counter-mic-test-always-on-microphone">DEV: Counter mic test (always-on microphone)</h3>
 <p>Settings → <strong>Printers, Scanners &amp; Cameras</strong> → <strong>Counter Mic Test</strong> is a trial page for a microphone that stays on at the counter. It listens to the customer and the cashier and shows the order it understood. <strong>It cannot open, change or save a bill</strong>, and it is not part of Luna.</p>
 <ol>

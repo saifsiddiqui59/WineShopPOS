@@ -2,9 +2,11 @@ import {providerTextDeltas,generalVoicePromptAllowed} from "./voiceStream.mjs";
 import {validateIntentReply} from "./intent.mjs";
 import {parseContextIds,responseContext,sanitizeModelHistory} from "./context.mjs";
 import {groqUsage,mergeGroqUsage} from "./usage.mjs";
+import {searchAppKnowledge} from "./appKnowledge.mjs";
+import {exchangeCode,lockKey,openKey} from "./shopAccount.mjs";
 import {MAX_AUDIO,allowSpeech,transcribe,validWav} from "./transcribe.mjs";
 // DEV-only SAKSH read-only milestone. Production modules copied from main unchanged.
-// No service-role credentials, no production access, no paid fallback.
+// No service-role access, no production access, no paid fallback. The service-role key only locks shop AI keys.
 // Live business-data chat remains opt-in until DEV schema and data review.
 const periodProperty = {
   type: "string",
@@ -413,556 +415,6 @@ if (first.includes("app_help")) return "APP_HELP";
   return "GENERAL";
 }
 
-
-const USER_MANUAL_REFERENCE = {
-  title: "WineShopPOS User Manual — Master Reconsolidation",
-  app_route: "/help",
-  public_path: "/manual/WineShopPOS_User_Manual.md",
-  canonical_repo_path: "docs/manual/WineShopPOS_User_Manual_Master_Reconsolidation.md",
-  note: "For complete instructions, open Help & Manual in WineShopPOS."
-};
-
-const TOPICS = [
-  {
-    id: "user_manual",
-    title: "Open the WineShopPOS User Manual",
-    route: "/help",
-    area: "Help & Manual",
-    roles: ["ADMIN","MANAGER","CASHIER"],
-    keywords: ["manual","user manual","help","documentation","guide","instructions"],
-    summary: "Open Help & Manual for the current WineShopPOS user guide (updated December 2026).",
-    steps: ["Open Help & Manual from the main navigation.", "Open the full User Manual."],
-    cautions: ["Role and shop authorization still control available actions."]
-  },
-  {
-    id: "login_access_status",
-    title: "Understand login account status messages",
-    route: "/login",
-    area: "Login & Access",
-    roles: ["ADMIN","MANAGER","CASHIER"],
-    keywords: ["account disabled","shop access suspended","unable to verify account","jwt issued at future","login refresh","cannot login"],
-    summary: "WineShopPOS separates verified disabled/suspended states from temporary account-verification failures.",
-    steps: [
-      "Account Disabled means the verified profile is explicitly inactive.",
-      "Shop Access Suspended means verified shop access is explicitly disallowed.",
-      "Temporary authorization verification failures are retried before an error is shown.",
-      "A valid active user should not need a browser refresh after login."
-    ],
-    cautions: ["Do not describe a transient verification failure as a disabled account."]
-  },
-  {
-    id: "receive_bulk_inventory",
-    title: "Receive multiple / bulk inventory lines",
-    route: "/purchasing/receive",
-    area: "Stock In → Receive Stock",
-    roles: ["ADMIN","MANAGER"],
-    keywords: ["bulk inventory","bulk stock","receive stock","add inventory","multiple products","purchase receipt","grn","goods receipt"],
-    summary: "Use controlled purchase receipt with multiple product lines. Do not directly edit inventory for normal incoming stock.",
-    steps: [
-      "Open Stock In → Receive Stock.",
-      "Select supplier and invoice details.",
-      "Add all product lines required for the receipt.",
-      "Confirm cases, bottles per case, loose bottles and final bottle quantity.",
-      "Review purchase price, optional batch/expiry and landed-cost adjustments.",
-      "Confirm receipt so WineShopPOS posts stock transactionally."
-    ],
-    cautions: [
-      "There is no recommendation to bypass the purchase receipt workflow with arbitrary direct inventory edits.",
-      "For invoice extraction, use Invoice OCR in Purchase Intelligence."
-    ]
-  },
-  {
-    id: "invoice_ocr",
-    title: "Receive supplier invoice with OCR",
-    route: "/purchasing/ocr",
-    area: "Stock In → Scan Invoice Photo",
-    roles: ["ADMIN","MANAGER"],
-    keywords: ["ocr","invoice scan","scan invoice","supplier invoice","invoice image","invoice pdf","product alias","unmatched product"],
-    summary: "OCR is review-first. Every extracted line must resolve to a product before receipt.",
-    steps: [
-      "Open Stock In → Scan Invoice Photo.",
-      "Review each extracted description and quantity interpretation.",
-      "Strong matches may be preselected; verify them.",
-      "For uncertain/unmatched lines choose Select Existing Product or Create New Product.",
-      "Confirm the mapping so the invoice description can be reused as a product alias.",
-      "Confirm cases, bottles/case, loose bottles and final bottle quantity.",
-      "Continue to controlled Receive Stock."
-    ],
-    cautions: ["Unresolved OCR lines must not post inventory."]
-  },
-  {
-    id: "invoice_inbox_workflow",
-    title: "Understand Invoice Inbox statuses and actions",
-    route: "/purchasing/invoices",
-    area: "Stock In → Saved Invoices",
-    roles: ["ADMIN","MANAGER"],
-    keywords: ["invoice inbox","resume draft","resume review","continue receive stock","cancel review","completed invoice","received invoice","ready for stock","needs review","reopen review"],
-    summary: "Invoice Inbox uses shop-friendly labels while preserving the database workflow underneath.",
-    steps: [
-      "Needs Review means OCR/human checking is still required.",
-      "Ready for Stock means review is complete; use Continue Receive Stock.",
-      "Completed means the invoice is linked to a received purchase; use View Receipt and View Original.",
-      "Resume Review returns to a saved OCR review. Continue Receive Stock returns to a saved receiving draft.",
-      "Cancel Review closes only the review. The original invoice remains stored and inventory is not changed.",
-      "Use Reopen Review to continue a cancelled review that has not been received."
-    ],
-    cautions: [
-      "A received/completed invoice cannot be cancelled through the review workflow.",
-      "Cancelling a review is not deletion and does not reverse inventory.",
-      "Confirmed duplicates must not be received again."
-    ]
-  },
-  {
-    id: "add_product",
-    title: "Add a new product",
-    route: "/products/new",
-    area: "Products → New Product",
-    roles: ["ADMIN","MANAGER"],
-    keywords: ["add product","new product","create product","new barcode","product master","barcode product"],
-    summary: "Create the product master first when an item is not already in the shop catalog.",
-    steps: [
-      "Open Products → New Product.",
-      "Enter barcode/SKU, product identity, category and commercial fields.",
-      "Save the product.",
-      "Use Stock In → Receive Stock for incoming stock quantity."
-    ],
-    cautions: ["Creating a product master is different from receiving inventory."]
-  },
-  {
-    id: "stock_ageing_fifo",
-    title: "View stock ageing and FIFO rotation",
-    route: "/reports/stock-health",
-    area: "Reports & Insights → Stock Health",
-    roles: ["ADMIN","MANAGER"],
-    keywords: ["ageing","aging","fifo","old stock","stock age","receipt lot","batch age","old inventory"],
-    summary: "Receipt-lot based ageing and FIFO analytical rotation are available for tracked V2 receipts.",
-    steps: [
-      "Open Reports & Insights → Stock Health.",
-      "Review receipt-based ageing buckets and tracked lots.",
-      "Use the FIFO rotation view to see oldest remaining tracked receipt lots first."
-    ],
-    cautions: ["Legacy/opening stock without a tracked V2 receipt can appear UNTRACKED rather than receiving a fake age."]
-  },
-  {
-    id: "stock_history",
-    title: "View old stock / product movement history",
-    route: "/inventory",
-    area: "Stock → Current Stock",
-    roles: ["ADMIN","MANAGER"],
-    keywords: ["history","old data","stock history","movement history","how old","previous stock","past inventory","730"],
-    summary: "Use inventory movement/history views for retained production records. The Owner AI stock-history tool accepts a maximum query window of 730 days.",
-    steps: [
-      "Open Inventory for product and movement history.",
-      "Use the available product/date filters.",
-      "For AI stock-history questions, identify the product by name, SKU or barcode."
-    ],
-    cautions: [
-      "The 730-day value is the AI tool query cap, not a promise that every record exists for 730 days.",
-      "Availability depends on retained production records; deleted or never-retained data cannot be recovered by AI."
-    ]
-  },
-  {
-    id: "sales_history",
-    title: "View sales and past bills",
-    route: "/pos/sales",
-    area: "Sell → Bills",
-    roles: ["ADMIN","MANAGER","CASHIER"],
-    keywords: ["sales history","old bill","past bill","invoice history","previous sales","find invoice","sales data"],
-    summary: "Use Sell → Bills for retained bills and sale details.",
-    steps: ["Open Sell → Bills.", "Use available filters/search.", "Open a sale to view bill details and receipt."]
-  },
-  {
-    id: "add_user",
-    title: "Add or manage a user",
-    route: "/admin/users",
-    area: "Settings → Users",
-    roles: ["ADMIN"],
-    keywords: ["add user","new user","invite user","create cashier","create manager","employee login","user management"],
-    summary: "User creation/membership management is an ADMIN workflow.",
-    steps: [
-      "Open Settings → Users.",
-      "Create/invite the user using the available workflow.",
-      "Assign the intended shop membership and role.",
-      "Verify the user's access with the intended role."
-    ],
-    cautions: ["Do not share another person's login. CASHIER/MANAGER cannot grant themselves ADMIN access."]
-  },
-  {
-    id: "roles_access",
-    title: "Understand roles and shop access",
-    route: "/admin/access",
-    area: "Settings → Role Permissions",
-    roles: ["ADMIN"],
-    keywords: ["role","permission","admin","manager","cashier","access","shop access","membership"],
-    summary: "WineShopPOS uses ADMIN, MANAGER and CASHIER roles with shop membership authorization.",
-    steps: ["Open Settings → Role Permissions.", "Review memberships and assigned roles.", "Use least-privilege access appropriate to the employee."]
-  },
-  {
-    id: "stock_count",
-    title: "Perform physical stock count",
-    route: "/inventory/count",
-    area: "Stock → Physical Count",
-    roles: ["ADMIN","MANAGER"],
-    keywords: ["stock count","physical count","inventory count","count bottles","stock take","stocktake"],
-    summary: "Use the controlled stock-count workflow rather than direct stock edits.",
-    steps: ["Open Stock → Physical Count.", "Create/open the count.", "Enter physical quantities.", "Submit for the configured approval/reconciliation workflow."]
-  },
-  {
-    id: "stock_transfer",
-    title: "Transfer stock between shops",
-    route: "/inventory/transfers",
-    area: "Stock → Shop-to-Shop Transfer",
-    roles: ["ADMIN","MANAGER"],
-    keywords: ["transfer","stock transfer","move stock","another shop","shop transfer","in transit"],
-    summary: "Advanced transfer follows a controlled lifecycle.",
-    steps: [
-      "Open Stock → Shop-to-Shop Transfer.",
-      "Create/request the transfer.",
-      "Follow the available status actions through approval, dispatch, transit and receipt."
-    ],
-    cautions: ["Lifecycle: REQUESTED → APPROVED → DISPATCHED → IN_TRANSIT → RECEIVED → COMPLETED."]
-  },
-  {
-    id: "approvals",
-    title: "Review pending approvals",
-    route: "/operations/approvals",
-    area: "Day & Staff → Waiting for Approval",
-    roles: ["ADMIN","MANAGER"],
-    keywords: ["approval","approve","reject","discount approval","price override","purchase order approval","return approval"],
-    summary: "Approval Center centralizes sensitive operational requests.",
-    steps: ["Open Day & Staff → Waiting for Approval.", "Review request detail/reason.", "Approve or reject using the available action."]
-  },
-  {
-    id: "discount_override",
-    title: "Discount or item-price override at POS",
-    route: "/pos",
-    area: "Sell → Billing",
-    roles: ["ADMIN","MANAGER","CASHIER"],
-    keywords: ["discount","price override","change price","manager approval","override reason"],
-    summary: "Manual discounts and item-price changes are controlled and backend-authorized.",
-    steps: [
-      "Build the bill in POS.",
-      "Enter the required discount or item price.",
-      "Select a standardized reason.",
-      "If cashier policy requires approval, request it.",
-      "Manager/Admin reviews in Day & Staff → Waiting for Approval.",
-      "Complete sale after approval."
-    ],
-    cautions: ["Changing controlled pricing after approval requires a new approval."]
-  },
-  {
-    id: "customer_rewards",
-    title: "Loyalty, coupon, store credit and gift voucher",
-    route: "/pos/customers",
-    area: "Sell → Customer Credit",
-    roles: ["ADMIN","MANAGER"],
-    keywords: ["loyalty","points","coupon","promotion","promo","gift voucher","voucher","store credit","customer rewards"],
-    summary: "Customer commercial benefits are managed by authorized roles and revalidated during checkout.",
-    steps: [
-      "Use Sell → Customer Credit to manage promotions, loyalty adjustments, store credit or gift vouchers.",
-      "At POS select the customer where required.",
-      "Enter/preview the applicable benefit.",
-      "Complete checkout; the database revalidates balances and eligibility."
-    ]
-  },
-  {
-    id: "accountant_export",
-    title: "Export accountant / Tally-ready ledger",
-    route: "/reports",
-    area: "Reports & Insights → Reports & Downloads",
-    roles: ["ADMIN","MANAGER"],
-    keywords: ["tally","accountant","export ledger","accounting export","csv","debit credit","voucher"],
-    summary: "Reports provides a balanced ledger-oriented CSV for accountant/Tally mapping.",
-    steps: ["Open Reports & Exports.", "Choose From/To dates.", "Select Export Accountant / Tally-ready Ledger.", "Give the file to the accountant for final ledger-name/import mapping."],
-    cautions: ["WineShopPOS does not claim one universal one-click Tally import configuration."]
-  },
-  {
-    id: "supplier_score_purchase_coach",
-    title: "Supplier score and Purchase Coach",
-    route: "/reports/supplier-trends",
-    area: "Reports & Insights → Supplier & Cost Trends",
-    roles: ["ADMIN","MANAGER"],
-    keywords: ["supplier score","supplier performance","purchase coach","reorder","overstock","margin risk","no movement","best supplier"],
-    summary: "Purchase Intelligence combines supplier evidence and stock/demand signals for decision support.",
-    steps: ["Open Reports & Insights → Supplier & Cost Trends.", "Review Supplier Performance Score.", "Review Purchase Coach flags such as REORDER, NO_MOVEMENT, OVERSTOCK and MARGIN_RISK."]
-  },
-  {
-    id: "leakage_shield",
-    title: "Review Leakage Shield exceptions",
-    route: "/owner/exceptions",
-    area: "Owner Center → Losses & Red Flags",
-    roles: ["ADMIN"],
-    keywords: ["leakage","loss","exception","fraud","unusual discount","cash variance","audit exception"],
-    summary: "Leakage Shield surfaces neutral review signals; it does not accuse employees.",
-    steps: ["Open Owner Center → Losses & Red Flags.", "Review severity/type/amount/context.", "Open the linked source record before taking action."]
-  },
-  {
-    id: "scanner_printer",
-    title: "Set up barcode scanner or receipt printer",
-    route: "/admin/hardware",
-    area: "Settings → Printers, Scanners & Cameras",
-    roles: ["ADMIN"],
-    keywords: ["scanner","barcode scanner","printer","receipt printer","80mm","58mm","hardware"],
-    summary: "Hardware setup and diagnostics are under Settings → Printers, Scanners & Cameras.",
-    steps: ["Open Settings → Printers, Scanners & Cameras.", "Use Scanner Test for barcode input.", "Use Printer setup/test for receipt printing."]
-  },
-  {
-    id: "backup_audit",
-    title: "Backup and audit history",
-    route: "/admin/audit",
-    area: "Settings",
-    roles: ["ADMIN"],
-    keywords: ["backup","audit","activity log","who changed","security history","audit history"],
-    summary: "Admin contains backup/recovery controls and audit activity views.",
-    steps: ["Use Settings → Backup & Recovery for the available backup workflow.", "Use Settings → Change History for retained audit activity."]
-  },
-  {
-    id: "ai_manager_changes",
-    title: "Let AI Manager make a change (stock, price, expense, purchase order, message)",
-    route: "/owner/ask",
-    area: "Owner Center → AI Manager",
-    roles: ["ADMIN"],
-    keywords: ["ai manager","ai change","ai update stock","ai confirm","confirm card","ask ai to change","ai make purchase order","ai send telegram","ai expense"],
-    summary: "Tell AI Manager what to change in plain words. It shows a card; nothing changes until you tap Confirm (and type the Telegram code for stock, prices, products, expenses and purchase orders).",
-    steps: [
-      "Open Owner Center → AI Manager.",
-      "Type the change, for example \"Add 12 Old Monk\", \"3 Kingfisher broken\", \"Change Old Monk price to 430\", \"Electricity bill 2400 paid by UPI\", \"Make a PO for Sai from the planner\" or \"Send today's summary to my Telegram\".",
-      "Check the card (before → after, items and totals).",
-      "Tap Confirm. For stock, prices, products, expenses and purchase orders, type the 6-digit code sent to your Telegram and tap Apply change.",
-      "Cards expire after 30 minutes. Purchase orders are saved as DRAFT and never sent automatically."
-    ],
-    cautions: ["AI Manager cannot do refunds, voids, payments, users/roles, shift closing or delete data."]
-  },
-  {
-    id: "ai_approval_code",
-    title: "AI Manager approval code on Telegram",
-    route: "/owner/telegram",
-    area: "Owner Center → Telegram Alerts",
-    roles: ["ADMIN"],
-    keywords: ["approval code","otp","6 digit code","verification code","approves ai changes","code not received","ai code"],
-    summary: "Changes to stock, prices, products, expenses and purchase orders made through AI Manager need a 6-digit code sent to the approver Telegram chats.",
-    steps: [
-      "Open Owner Center → Telegram Alerts and tap Connect Telegram on your phone (your own chat approves automatically).",
-      "To let another person approve, tick Approves AI changes on their chat. Existing approvers are told.",
-      "On the AI Manager card tap Confirm, then type the code from Telegram and tap Apply change.",
-      "The code is valid 5 minutes. Use Send new code if it expired. 5 wrong codes cancel the change."
-    ],
-    cautions: ["Suppliers can never approve changes.", "If no approver chat is connected, changes apply on Confirm without a code."]
-  },
-  {
-    id: "purchase_planner",
-    title: "Use the Purchase Planner (what to order and when)",
-    route: "/purchasing/planner",
-    area: "Stock In → What to Order",
-    roles: ["ADMIN","MANAGER"],
-    keywords: ["purchase planner","what to order","when to order","reorder","order now","stock will run out","order everything short","dry day","festival demand"],
-    summary: "Stock today against the next 14 days of expected sales, with order quantity and order-by date per product, counting supplier delivery time, open POs, festivals, dry days and payday week.",
-    steps: [
-      "Open Stock In → What to Order.",
-      "Review Order now, within 7 days, within 14 days and Later.",
-      "Add a local dry day with Add dry day in Dry days & festivals.",
-      "Use Order everything short to build a draft order, then share it on WhatsApp or Telegram."
-    ],
-    cautions: ["Planner numbers are forecasts from your sales history; check them before ordering."]
-  },
-  {
-    id: "telegram_alerts",
-    title: "Set up Telegram alerts, recipients and supplier orders",
-    route: "/owner/telegram",
-    area: "Owner Center → Telegram Alerts",
-    roles: ["ADMIN"],
-    keywords: ["telegram","telegram alerts","connect telegram","shift summary telegram","purchase summary telegram","invite supplier telegram","send message telegram"],
-    summary: "Free automatic alerts and messages on Telegram: shift summaries, 9 AM purchase summary, messages and purchase orders to suppliers.",
-    steps: [
-      "Open Owner Center → Telegram Alerts.",
-      "Tap Connect Telegram and press Start in Telegram on your phone.",
-      "Add a person, group or supplier with an invite link; they tap it once.",
-      "Choose per recipient: Shift summaries, 9 AM purchase summary, Approves AI changes.",
-      "Use Send a message to message chosen recipients."
-    ]
-  },
-  {
-    id: "payroll",
-    title: "Pay staff salaries and advances (Payroll)",
-    route: "/operations/payroll",
-    area: "Day & Staff → Payroll",
-    roles: ["ADMIN"],
-    keywords: ["payroll","salary","staff salary","advance","absence","payslip"],
-    summary: "Staff salaries, absences and advances. Paid salary and advances are recorded as Salary expenses.",
-    steps: ["Open Day & Staff → Payroll.", "Add staff with their monthly salary.", "Record absences and advances.", "Pay salary for the month and print the payslip."]
-  },
-  {
-    id: "staff_performance",
-    title: "See staff / cashier performance",
-    route: "/operations/staff",
-    area: "Day & Staff → Staff",
-    roles: ["ADMIN"],
-    keywords: ["staff performance","cashier performance","cashier sales","who sold","voids by cashier","cash difference by cashier"],
-    summary: "Sales, returns, voids and cash differences per cashier for the selected dates.",
-    steps: ["Open Day & Staff → Staff.", "Choose the dates.", "Review sales, returns, voids and cash difference for each cashier."]
-  },
-  {
-    id: "invoice_profit",
-    title: "See profit on every bill (Invoice Profit)",
-    route: "/owner/invoice-profit",
-    area: "Owner Center → Profit per Bill",
-    roles: ["ADMIN"],
-    keywords: ["invoice profit","bill profit","profit per bill","profit on invoice"],
-    summary: "Profit on every invoice: net sale after bill discounts and approved returns, minus the cost of the items sold.",
-    steps: ["Open Owner Center → Profit per Bill.", "Choose the dates.", "Open an invoice to see the items and their profit."]
-  },
-  {
-    id: "excise_register",
-    title: "Print the excise stock register (Maharashtra FL/BR-II)",
-    route: "/reports/excise-register",
-    area: "Reports & Insights → Excise Register",
-    roles: ["ADMIN","MANAGER"],
-    keywords: ["excise register","excise","fl br ii","stock register","bulk litres","brand wise register"],
-    summary: "Brand- and pack-wise stock account in bottles and bulk litres, from your stock records.",
-    steps: ["Open Reports & Insights → Excise Register.", "Choose the dates (daily or for the period).", "Print or export the register."]
-  },
-  {
-    id: "vision_cctv",
-    title: "See CCTV and counter alerts in WineShopPOS (Vision Checkout)",
-    route: "/admin/hardware/cameras",
-    area: "Settings → Printers, Scanners & Cameras → Cameras",
-    roles: ["ADMIN"],
-    keywords: ["cctv","camera","camera wall","vision checkout","no bill alert","counter watch","counter clips","camera offline"],
-    summary: "Live CCTV inside the app through the camera relay on the billing PC, camera wall, no-bill and camera-offline alerts, and counter clips.",
-    steps: [
-      "Run the camera relay setup on the billing PC (one time).",
-      "Open Settings → Printers, Scanners & Cameras → Cameras and add your cameras (Add all channels for a DVR).",
-      "Open Camera wall to watch every channel.",
-      "Turn on counter watch alerts and choose a folder for counter clips if wanted."
-    ],
-    cautions: ["Cameras must send H.264 video for the billing PC."]
-  },
-  {
-    id: "photo_bill",
-    title: "Bill from a product photo (Photo bill)",
-    route: "/admin/hardware/product-photos",
-    area: "Settings → Printers, Scanners & Cameras → Product photos",
-    roles: ["ADMIN"],
-    keywords: ["photo bill","product photos","photo to bill","teach product photo","bill by photo"],
-    summary: "Teach products from phone photos so billing can suggest the product from a photo. The cashier always confirms; prices come from WineShopPOS.",
-    steps: ["Open Settings → Printers, Scanners & Cameras → Product photos.", "Teach products by adding photos.", "Turn on Photo bill for this PC.", "At billing, take a photo and tap the suggested product."]
-  },
-  {
-    id: "add_stock_manual",
-    title: "How bottles get into stock (purchases only) and how to correct stock",
-    route: "/purchasing/receive",
-    area: "Stock In → Receive Stock / Stock → Current Stock",
-    roles: ["ADMIN","MANAGER"],
-    keywords: ["add stock","increase stock","opening stock","new product stock","stock shows 0","stock zero","stock adjustment","stock correction","broken bottles","damaged stock","correct stock","minimum stock","low-stock alert"],
-    summary: "New bottles come in only through Stock In → Receive Stock (a supplier purchase). Creating or editing a product never changes stock, so a new product shows 0 until its purchase is received. Stock → Current Stock is for corrections: damage, broken, missing, customer/supplier return or a count correction.",
-    steps: [
-      "New product: after Create Product the app opens Stock In → Receive Stock with a line for that product; enter supplier, invoice, cases/bottles and cost, then receive.",
-      "Existing product: open Stock In → Receive Stock (or Products → Edit → Receive purchase).",
-      "Correction: open Stock → Current Stock, pick the product in Stock Adjustment, choose Damage / Broken / Missing / Stock Correction / return, enter the quantity (negative removes bottles) and a reason.",
-      "To match the shelf, use Stock → Physical Count.",
-      "Or ask AI Manager for a correction, for example \"3 Kingfisher broken\". AI Manager never adds bought stock."
-    ],
-    cautions: [
-      "\"Low-stock alert at\" on the product form (formerly Minimum Stock) is only the warning level, not the stock count.",
-      "Bought stock must go through Receive Stock so cost and FIFO are correct."
-    ]
-  },
-  {
-    id: "sell_billing_float",
-    title: "Billing screen, Quick Add buttons and the floating bill",
-    route: "/pos",
-    area: "Sell → Billing",
-    roles: ["ADMIN","MANAGER","CASHIER"],
-    keywords: ["billing","complete sale","quick add","snack","cigarette","5 rupees","10 rupees","20 rupees","floating bill","floater","float window","not set up","camera scan","this device camera","auto print","clear bill","bill panel"],
-    summary: "Sell → Billing: scan or search, pick CASH / UPI / CARD and Complete Sale. The bill panel keeps Quick Add, Amount to collect, payment buttons and Complete Sale visible while the item list scrolls. Quick Add ₹5 / ₹10 / ₹15 / ₹20 bills one real stocked product (name contains snack or cigarette) at exactly that price; it says Not set up when none matches. The Floating bill window stays on top of other apps and, after the first item, offers +₹5/10/15/20, CASH / UPI / CARD and Complete sale.",
-    steps: [
-      "Scan with the USB scanner (always on) or use the camera button next to the search box.",
-      "Pick CASH, UPI or CARD and select Complete Sale; switch on Auto Print to print every receipt.",
-      "To set up a Quick Add button, create the snack or cigarette product at that exact price and receive its stock in Stock In → Receive Stock.",
-      "Select Floating bill to open the small always-on-top window; finish the sale there with Complete sale."
-    ],
-    cautions: ["If two products match a Quick Add price the button refuses to guess.", "Discounts or price changes that need a reason must be done in the main app, not the floating bill.", "The floating bill needs Microsoft Edge or Chrome."]
-  },
-  {
-    id: "menu_map_2026_12",
-    title: "Where pages are in the menu (new names, December 2026)",
-    route: "/pos",
-    area: "Main menu",
-    roles: ["ADMIN","MANAGER","CASHIER"],
-    keywords: ["where is","menu","find page","renamed","moved","operations","purchases & suppliers","inventory","settings & admin","reports & compliance","pos & billing","invoice ocr","invoice inbox","purchase planner","procurement","purchase intelligence","inventory intelligence","ageing & fifo","stock count","shop import","manual / ocr add","loss & exceptions","profit intelligence","invoice profit","recommendations","offline queue","phone scanner","customer & credit","access control","audit log","product cleanup","shift"],
-    summary: "The menu is grouped by job. Sell: Billing, Bills (was Sales), Returns & Voids, Cashier Shift, Customer Credit, Offline Bills, Use Phone as Scanner. Products: Product Master, Add Many Products (was Manual / OCR Add), Barcode Labels, Import from Old Software (was Shop Import). Stock In (was Purchases & Suppliers): Receive Stock, Scan Invoice Photo (was Invoice OCR), Saved Invoices (was Invoice Inbox), What to Order (was Purchase Planner), Purchase Orders (was Procurement), Suppliers. Stock (was Inventory): Current Stock, Physical Count (was Stock Count), Shop-to-Shop Transfer. Reports & Insights: Reports & Downloads, Excise Register, License Details (was Liquor Compliance), Stock Health (was Inventory Intelligence), Old Stock & Ageing (was Ageing & FIFO), Supplier & Cost Trends (was Purchase Intelligence). Day & Staff (was Operations): Daily Closing, Expenses, Waiting for Approval, Staff, Payroll. Owner Center: Overview, Profit (was Profit Intelligence), Profit per Bill (was Invoice Profit), Losses & Red Flags (was Loss & Exceptions), Suggested Actions (was Recommendations), AI Manager, WhatsApp Summary, Telegram Alerts. Settings (was Settings & Admin): Shop Settings, Users, Role Permissions (was Access Control), Change History (was Audit Log), Printers, Scanners & Cameras (was Hardware), Backup & Recovery, Delete Test Products (was Product Cleanup).",
-    steps: ["Use the main menu section for the job (Sell, Products, Stock In, Stock, Reports & Insights, Day & Staff, Owner Center, Settings).", "Each page shows a one-line \"what this page is for\" under the tabs.", "Old links still open the new page."],
-    cautions: ["Who can open each page did not change."]
-  }
-];
-
-function normalize(value) {
-  return String(value || "")
-    .toLowerCase()
-    .replace(/[^a-z0-9₹]+/g, " ")
-    .trim();
-}
-
-function tokens(value) {
-  return new Set(normalize(value).split(/\s+/).filter((t) => t.length > 1));
-}
-
-function scoreTopic(topic, question) {
-  const q = normalize(question);
-  const qTokens = tokens(question);
-  let score = 0;
-
-  for (const phrase of topic.keywords) {
-    const p = normalize(phrase);
-    if (q.includes(p)) score += p.includes(" ") ? 10 : 5;
-    for (const token of tokens(phrase)) {
-      if (qTokens.has(token)) score += 1;
-    }
-  }
-
-  const searchable = tokens(`${topic.title} ${topic.area} ${topic.summary}`);
-  for (const token of qTokens) {
-    if (searchable.has(token)) score += 1;
-  }
-  return score;
-}
-
-export function searchAppKnowledge(question) {
-  const cleaned = String(question || "").trim().slice(0, 500);
-  if (!cleaned) throw new Error("A functionality help question is required.");
-
-  const ranked = TOPICS
-    .map((topic) => ({ topic, score: scoreTopic(topic, cleaned) }))
-    .sort((a,b) => b.score - a.score || a.topic.title.localeCompare(b.topic.title));
-
-  const positive = ranked.filter((x) => x.score > 0).slice(0, 4);
-  const selected = positive.length ? positive : [];
-
-  return {
-    question: cleaned,
-    knowledge_version: "2026-12-20-v9",
-    read_only: true,
-    manual_reference: USER_MANUAL_REFERENCE,
-    found: selected.length > 0,
-    matches: selected.map(({topic,score}) => ({
-      id: topic.id,
-      title: topic.title,
-      area: topic.area,
-      route: topic.route,
-      roles: topic.roles,
-      summary: topic.summary,
-      steps: topic.steps,
-      cautions: topic.cautions || [],
-      relevance_score: score
-    })),
-    fallback: selected.length ? null :
-      "This workflow is not in the verified WineShopPOS functionality knowledge set. Do not invent steps; tell the user you do not have verified app guidance for it."
-  };
-}
-
-export const APP_KNOWLEDGE_TOPICS = TOPICS;
-
-
 const DEV_URL = "https://juhcypzoacauzmtzqnwd.supabase.co";
 const DEV_ORIGIN = "https://wspv5qa3a5e8018.z29.web.core.windows.net";
 const MODEL = "openai/gpt-oss-120b";
@@ -1064,8 +516,11 @@ export async function runModel({complete,tools,instructions,question,execute,max
 }
 // All provider settings are server-side. Free plan flags are operator attestations,
 // not proof of a provider's billing state. Internal business use is an explicit opt-in.
-export function providerConfigs(env,synthetic=false,allowOpenRouter=false){
+// own = {key,shop}: the shop's own free OpenRouter account, used before the shared ones.
+export function providerConfigs(env,synthetic=false,allowOpenRouter=false,own=null){
   const configs=[];
+  if(own?.key&&(synthetic||allowOpenRouter))for(const model of [MODEL+":free","openrouter/free"])
+    configs.push({name:"openrouter",own:own.shop,model,key:own.key,url:"https://openrouter.ai/api/v1/chat/completions"});
   const groq=env("GROQ_API_KEY");
   if(groq)configs.push({name:"groq",model:MODEL,key:groq,url:"https://api.groq.com/openai/v1/chat/completions"});
   const openrouter=env("OPENROUTER_API_KEY");
@@ -1084,31 +539,45 @@ export function providerConfigs(env,synthetic=false,allowOpenRouter=false){
   return configs;
 }
 const providerCooldown=new Map();
+const cooldownKey=config=>config.own?config.own+config.model:config.name;
+// shortcut: shop keys are locked with the project's own server secret; if that is ever replaced, shops press Connect again.
+const keySecret=()=>Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")||"";
+/** The shop's own account, or null. A problem with it never stops Luna. */
+async function shopAccount(caller){
+  const shop=caller.trusted.anchor_shop_id;
+  try{
+    const saved=await caller.rpc("ai_shop_account",{p_anchor_shop_id:shop});
+    const key=saved&&await openKey(saved.locked_key,keySecret(),shop);
+    return key?{key,shop}:null;
+  }catch{return null;}
+}
 export function createProviderRouter(configs,send=safeFetch,now=Date.now,cooldowns=providerCooldown,onUsage=()=>{}){
   let selected=null;
   async function complete({messages,tools=[],json=false,maxTokens=null}){
     const candidates=selected?[selected]:configs;
     let limited=false;
     for(const config of candidates){
-      if(!selected&&(cooldowns.get(config.name)||0)>now()){limited=true;continue;}
+      if(!selected&&(cooldowns.get(cooldownKey(config))||0)>now()){limited=true;continue;}
       const payload={model:config.model,messages,max_completion_tokens:Number.isInteger(maxTokens)?Math.max(1,Math.min(1600,maxTokens)):json?1200:1600,temperature:0.2};
       if(config.name==="groq")payload.reasoning_effort="low";
       if(tools.length)Object.assign(payload,{tools,tool_choice:"auto"});
       if(json&&(config.name==="groq"||config.name==="openrouter"))payload.response_format={type:"json_object"};
       if(config.name==="openrouter")Object.assign(payload,{provider:{data_collection:"deny",require_parameters:true,max_price:{prompt:0,completion:0}}});
       let r;
-      try{r=await send(config.url,{method:"POST",headers:{Authorization:"Bearer "+config.key,"Content-Type":"application/json"},body:JSON.stringify(payload)},18000);}
+      try{r=await send(config.url,{method:"POST",headers:{Authorization:"Bearer "+config.key,"Content-Type":"application/json"},body:JSON.stringify(payload)},config.own?8000:18000);}
       catch{if(selected)throw err(503,"Selected provider unavailable.");continue;}
       if(config.name==="groq"){const usage=groqUsage(r.headers,config.model,now());if(usage)onUsage(usage);}
       if(r.status===429||r.status===402){
         const retry=r.headers.get("Retry-After");
         const seconds=retry&&Number.isFinite(Number(retry))?Number(retry)*1000:retry?Date.parse(retry)-now():60000;
-        cooldowns.set(config.name,now()+Math.max(1000,Number.isFinite(seconds)?seconds:60000));
+        cooldowns.set(cooldownKey(config),now()+Math.max(1000,Number.isFinite(seconds)?seconds:60000));
         limited=true;
         if(selected)throw err(429,"Selected provider quota exhausted. Start a new request.");
         continue;
       }
       if(r.status>=500){if(selected)throw err(503,"Selected provider unavailable.");continue;}
+      // A key the shop has revoked must not stop Luna: the shared account answers.
+      if(!r.ok&&config.own){if(selected)throw err(503,"Selected provider unavailable.");continue;}
       // Credentials, invalid requests and policy failures are not retryable.
       if(!r.ok)throw err(503,"AI provider rejected the request.",[401,403].includes(r.status)?"PROVIDER_AUTH":"PROVIDER_REQUEST");
       const data=await jsonResult(r);
@@ -1165,7 +634,7 @@ async function openHelpStream(configs,messages,signal,onUsage=()=>{}){
   let limited=false;
   for(const config of configs.filter(c=>c.name==="groq"||c.name==="cloudflare"||c.name==="openrouter")){
     if(signal.aborted)throw err(503,"Request cancelled.");
-    if((providerCooldown.get(config.name)||0)>Date.now()){limited=true;continue;}
+    if((providerCooldown.get(cooldownKey(config))||0)>Date.now()){limited=true;continue;}
     const payload={model:config.model,messages,stream:true,max_completion_tokens:900,temperature:0.2,...(config.name==="groq"?{reasoning_effort:"low"}:{})};
     if(config.name==="openrouter")Object.assign(payload,{provider:{data_collection:"deny",require_parameters:true,max_price:{prompt:0,completion:0}}});
     let upstream;
@@ -1175,11 +644,11 @@ async function openHelpStream(configs,messages,signal,onUsage=()=>{}){
     if(upstream.status===429||upstream.status===402){
       const retry=upstream.headers.get("Retry-After");
       const ms=retry&&Number.isFinite(Number(retry))?Number(retry)*1000:retry?Date.parse(retry)-Date.now():60000;
-      providerCooldown.set(config.name,Date.now()+Math.max(1000,Number.isFinite(ms)?ms:60000));limited=true;
+      providerCooldown.set(cooldownKey(config),Date.now()+Math.max(1000,Number.isFinite(ms)?ms:60000));limited=true;
       await upstream.body?.cancel().catch(()=>{});continue;
     }
     if(upstream.status>=500){await upstream.body?.cancel().catch(()=>{});continue;}
-    if(!upstream.ok){await upstream.body?.cancel().catch(()=>{});throw err(503,"Streaming provider rejected request.");}
+    if(!upstream.ok){await upstream.body?.cancel().catch(()=>{});if(config.own)continue;throw err(503,"Streaming provider rejected request.");}
     if(!upstream.body||!upstream.headers.get("Content-Type")?.includes("text/event-stream")){
       await upstream.body?.cancel().catch(()=>{});throw err(503,"Streaming provider unavailable.");
     }
@@ -1187,7 +656,7 @@ async function openHelpStream(configs,messages,signal,onUsage=()=>{}){
   }
   throw err(limited?429:503,limited?"Available streaming provider quota exhausted.":"No streaming provider available.");
 }
-async function voiceHelpResponse(req,body,input,log,general=false,usageState){
+async function voiceHelpResponse(req,body,input,log,general=false,usageState,own=null){
   if(body.scope!=="SHOP")throw err(400,"Voice help requires one shop.");
   if(general&&!generalVoicePromptAllowed(body.message))throw err(400,"General chat must not contain shop records or sensitive information.");
   const knowledge=general?null:searchAppKnowledge(body.message);
@@ -1204,7 +673,7 @@ async function voiceHelpResponse(req,body,input,log,general=false,usageState){
     {role:"system",content:"Summarize the supplied static WineShopPOS app guidance in "+language+". Use short natural spoken sentences. Only describe documented app steps; never claim that you executed anything or know actual shop data. No tools, no fabricated facts, no financial or transaction instructions beyond the supplied guidance."},
     {role:"user",content:JSON.stringify(knowledge.matches.slice(0,2).map(({title,area,summary,steps,cautions})=>({title,area,summary,steps,cautions})))}
   ];
-  const upstream=(general||knowledge?.found)?await openHelpStream(providerConfigs(k=>Deno.env.get(k),false,true),messages,signal,usageState.observe):null;
+  const upstream=(general||knowledge?.found)?await openHelpStream(providerConfigs(k=>Deno.env.get(k),false,true,own),messages,signal,usageState.observe):null;
   const output=new ReadableStream({
     async start(controller){
       let length=0;
@@ -1232,8 +701,8 @@ async function voiceHelpResponse(req,body,input,log,general=false,usageState){
 }
 
 export async function testOpenRouter(configs,send=safeFetch){
- const selected=configs.filter(c=>c.name==="openrouter"&&c.model==="openrouter/free");
- if(selected.length!==1)throw err(503,"OpenRouter Free is not configured.","NO_PROVIDER");
+ const found=configs.filter(c=>c.name==="openrouter"),own=found.filter(c=>c.own),selected=own.length?own:found;
+ if(!selected.length)throw err(503,"OpenRouter Free is not configured.","NO_PROVIDER");
  const router=createProviderRouter(selected,send,Date.now,new Map());
  const reply=await router.complete({messages:[{role:"system",content:"Synthetic connectivity check. Reply only with SAKSH_OK."},{role:"user",content:"Return SAKSH_OK."}],maxTokens:256});
  if(reply.tool_calls?.length||typeof reply.content!=="string"||reply.content.trim()!=="SAKSH_OK")throw err(503,"Unexpected diagnostic response.","PROVIDER_RESPONSE");
@@ -1261,19 +730,27 @@ Deno.serve(async req=>{
     if(Number(req.headers.get("Content-Length")||0)>16000)throw err(413,"Request too large.");
     const raw=await req.text();if(raw.length>16000)throw err(413,"Request too large.");
     let input;try{input=JSON.parse(raw);}catch{throw err(400,"Invalid request.");}
+    if(input?.mode==="connect_ai"){
+      const caller=await callerContext(config,authorization,normalizeChatBody({message:"account",selected_shop_id:input.selected_shop_id,scope:"SHOP",history:[]}));
+      const shop=caller.trusted.anchor_shop_id,key=await exchangeCode(input.code,input.verifier,safeFetch);
+      if(!key)throw err(400,"OpenRouter did not confirm the approval. Press Connect and try again.");
+      await caller.rpc("ai_set_shop_account",{p_anchor_shop_id:shop,p_locked_key:await lockKey(key,keySecret(),shop)});
+      return response(200,{connected:true});
+    }
     const smoke=input?.mode==="smoke",draft=input?.mode==="draft",intent=input?.mode==="intent",voiceHelp=input?.mode==="voice_help",voiceChat=input?.mode==="voice_chat";
     if(!smoke&&!draft&&!intent&&!voiceHelp&&!voiceChat&&Deno.env.get("SAKSH_DEV_ALLOW_BUSINESS_DATA")!=="true")throw err(503,"DEV business chat is disabled pending data review.");
     const testOpenRouterOnly=smoke&&input?.test_provider==="openrouter";
     if(smoke&&input?.test_provider!==undefined&&!testOpenRouterOnly)throw err(400,"Unsupported diagnostic provider.");
     const body=normalizeChatBody(smoke?{...input,message:"What are today's synthetic sales?",scope:"SHOP",history:[]}:input);
     const caller=await callerContext(config,authorization,body);
+    const own=await shopAccount(caller);
     const requestId=crypto.randomUUID();
     const log=(status,tools=[])=>caller.rpc("ai_log_activity",{p_request_id:requestId,...caller.scope,p_question_category:smoke?"SAKSH_SMOKE":draft?"SAKSH_DRAFT":intent?"SAKSH_INTENT":voiceHelp?"SAKSH_VOICE_HELP":voiceChat?"SAKSH_VOICE_CHAT":classifyQuestion(tools),p_tools_called:tools,p_status:status,p_latency_ms:null});
     await log("STARTED");
     try{
-      if(testOpenRouterOnly){const result=await testOpenRouter(providerConfigs(k=>Deno.env.get(k),true));await log("SUCCEEDED").catch(()=>{});return response(200,{...result,...responseContext(body),request_id:requestId});}
-      if(voiceHelp||voiceChat)return await voiceHelpResponse(req,body,input,log,voiceChat,usageState);
-      const router=createProviderRouter(providerConfigs(k=>Deno.env.get(k),smoke,intent||draft),safeFetch,Date.now,providerCooldown,usageState.observe);
+      if(testOpenRouterOnly){const result=await testOpenRouter(providerConfigs(k=>Deno.env.get(k),true,false,own));await log("SUCCEEDED").catch(()=>{});return response(200,{...result,...responseContext(body),request_id:requestId});}
+      if(voiceHelp||voiceChat)return await voiceHelpResponse(req,body,input,log,voiceChat,usageState,own);
+      const router=createProviderRouter(providerConfigs(k=>Deno.env.get(k),smoke,intent||draft,own),safeFetch,Date.now,providerCooldown,usageState.observe);
       if(intent){
         if(body.scope!=="SHOP")throw err(400,"Interpretation requires one shop.");
         const proposal=await interpretCommand(router,body.message,body.history);
