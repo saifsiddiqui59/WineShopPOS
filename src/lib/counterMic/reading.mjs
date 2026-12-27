@@ -206,7 +206,7 @@ export function readUtterance(rawPieces, words, everyday = new Set()) {
       }
       // "दो दे दो", "तीन कर दो": the product was named in an earlier sentence, so the line has no brand yet.
       if (h.value === "give" || h.value === "make") for (const n of numbers[h.start]) if (!n.r.lines.length) {
-        const lines = [{ family: "", qty: n.qty, details: [], off: 0, instead: h.value === "make" }];
+        const lines = [{ family: "", qty: n.qty, details: n.details || [], off: 0, instead: h.value === "make" }];
         closed.push({ value: n.r.value + n.gain + h.gain + SAME_PRODUCT, key: signature(lines), lines, cues: [...n.r.cues, "give"] });
       }
       if (["other", "cue", "soft", "price"].includes(h.kind)) for (const r of before) closed.push({ ...r, value: r.value + h.gain, cues: h.kind === "cue" || h.kind === "price" ? [...r.cues, h.value === "make" ? "give" : h.value] : r.cues, price: h.kind === "price" ? end : -1 });

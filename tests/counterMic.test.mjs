@@ -84,6 +84,9 @@ test("two different numbers for one product leave a question, not a guess", () =
 test("one brand can be on the bill twice as two kinds", () => {
   assert.deepEqual(sure("एक ओल्ड मंक क्वार्टर और दो ओल्ड मंक फुल", "एक ओल्ड मंक क्वार्टर दो ओल्ड मंक फुल").sort(), ["old monk 1 180", "old monk 2 750"]);
   assert.deepEqual(sure("दो किंगफिशर प्रीमियम देना", "एक किंगफिशर अल्ट्रा भी देना", "दो किंगफिशर प्रीमियम एक अल्ट्रा").sort(), ["kingfisher 1 ultra", "kingfisher 2 premium"]);
+  assert.deepEqual(sure("एक किंगफिशर प्रीमियम और एक अल्ट्रा देना", "एक किंगफिशर प्रीमियम एक अल्ट्रा").sort(), ["kingfisher 1 premium", "kingfisher 1 ultra"], "also when both quantities are the same");
+  assert.deepEqual(sure("एक ओल्ड मंक फुल देना", "एक ओल्ड मंक क्वार्टर देना", "एक ओल्ड मंक फुल एक ओल्ड मंक").sort(), ["old monk 1 180", "old monk 1 750"]);
+  assert.deepEqual(sure("एक ओल्ड मंक फुल देना", "एक क्वार्टर दे दो", "एक ओल्ड मंक फुल एक क्वार्टर").sort(), ["old monk 1 180", "old monk 1 750"]);
   assert.deepEqual(sure("दो ओल्ड मंक देना", "दो ओल्ड मंक क्वार्टर"), ["old monk 2 180"], "a size said later is the same line");
   assert.deepEqual(sure("दो किंगफिशर और एक अल्ट्रा", "दो किंगफिशर एक अल्ट्रा").sort(), ["kingfisher 1 ultra", "kingfisher 2"]);
   assert.deepEqual(sure("एक क्वार्टर ओल्ड मंक", "एक ओल्ड मंक क्वार्टर"), ["old monk 1 180"], "the size can come before the name");

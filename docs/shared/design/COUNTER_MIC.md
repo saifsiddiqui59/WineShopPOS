@@ -31,7 +31,7 @@ How customers really talk, and what happens (since 2026-12-27, tests in `tests/c
 | Light noise (15 dB) | 88.5% | 87% | 0.7% | 48% |
 | Loud, others talking nearby (9 dB) | 67.5% | 65% | 3.0% | 38.5% |
 
-Two kinds of one brand is the weakest: 31 of 40 in quiet. An earlier set of 200 simple orders gave the first version 94.5%, 92% and 73.5%; that number said nothing about dozens, prices, changes or two kinds, because the set had none.
+Two kinds of one brand was the weakest: 31 of 40 in quiet. Looking at those mistakes showed that the same number of two kinds ("एक स्ट्रॉन्ग एक अल्ट्रा") became one line. With that fixed the same customers give 94% in quiet, but they are now practice customers and no longer a fair test. An earlier set of 200 simple orders gave the first version 94.5%, 92% and 73.5%; that number said nothing about dozens, prices, changes or two kinds, because the set had none.
 
 - If the cashier does not repeat the order, far more lines stay "Not sure".
 - A microphone 20 times quieter gave the same score on the practice recordings.

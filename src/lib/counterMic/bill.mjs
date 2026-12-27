@@ -4,9 +4,10 @@
 // the order) is hardly ever wrong. A line heard once can be side talk that sounds like a
 // name, so the less it sounds like the name, the more it needs; until then it is a "?".
 const SPREAD = 0.137, LINE = 0.664, LOST = 3.624, SURE_AGAIN = 0.944, SURE_ONCE = 1.2, UNLIKE = 4;
-// What it costs when the quantity was not heard, or another kind of the same brand was.
+// What it costs when the quantity was not heard, when another kind of the same brand was
+// heard, or when a kind was heard and the line has none.
 // (A brand named only to ask or tell its price, or to say no to it, needs no line.)
-const UNCOUNTED = 0.3, OTHER_KIND = 1;
+const UNCOUNTED = 0.3, OTHER_KIND = 1, NO_KIND = 0.5;
 // A reading this likely (1 = the best one) counts as having been said.
 const HEARD = 0.4, ABOUT = 0.6;
 // Quantities people rarely buy need better evidence.
@@ -19,10 +20,23 @@ const rare = (qty) => RARE[qty] ?? (qty > 12 || typeof qty === "string" ? 0.25 :
 const otherKind = (a, b) => !a.details.every((d) => b.details.includes(d)) && !b.details.every((d) => a.details.includes(d));
 const sameLine = (a, b) => a.family === b.family && a.qty === b.qty && !otherKind(a, b);
 
-function lineCost(line, bill) {
-  let cost = Infinity;
-  for (const b of bill) if (b.family === line.family && (line.qty === null || line.qty === b.qty)) cost = Math.min(cost, (line.qty === null ? UNCOUNTED : 0) + (otherKind(line, b) ? OTHER_KIND : 0));
-  return cost;
+/** What it costs to find all lines of a reading on the bill. Two kinds in one sentence need two lines. */
+function linesCost(r, bill) {
+  const used = new Map(), talk = r.cues.some((c) => c !== "give");
+  let sum = 0;
+  for (const line of r.lines) {
+    if (line.qty === null && talk) continue;
+    let cost = Infinity, found = null;
+    for (const b of bill) if (b.family === line.family && (line.qty === null || line.qty === b.qty)) {
+      const other = otherKind(line, b) || (used.has(b) && `${used.get(b)}` !== `${line.details}`);
+      const c = (line.qty === null ? UNCOUNTED : 0) + (other ? OTHER_KIND : line.details.length && !b.details.length ? NO_KIND : 0);
+      if (c < cost) { cost = c; found = b; }
+    }
+    if (!found) return Infinity;
+    used.set(found, line.details);
+    sum += cost;
+  }
+  return sum;
 }
 const named = (line) => `${line.family}*${line.qty}*${line.details}`;
 function explained(u, whole) {
@@ -30,7 +44,7 @@ function explained(u, whole) {
   const bill = whole.filter((l) => u.brands.has(l.family)), key = bill.map(named).join("|"), known = u.known.get(key);
   if (known !== undefined) return known;
   let sum = 0;
-  for (const r of u.readings) sum += likely(u, r) * Math.exp(-r.lines.reduce((cost, l) => cost + (l.qty === null && r.cues.some((c) => c !== "give") ? 0 : lineCost(l, bill)), 0));
+  for (const r of u.readings) sum += likely(u, r) * Math.exp(-linesCost(r, bill));
   const fit = Math.max(-LOST, Math.log(sum + 1e-9) - u.total);
   u.known.set(key, fit);
   return fit;
@@ -69,7 +83,7 @@ function settle(utterances) {
   const out = [], quantity = new Map();
   let last = null;
   for (const readings of utterances) {
-    const now = readings.map((r) => ({ ...r, lines: r.lines.map((l) => (l.family ? l : { ...l, ...last })).filter((l) => l.family)
+    const now = readings.map((r) => ({ ...r, lines: r.lines.map((l) => (l.family ? l : { ...l, family: last?.family, details: l.details.length ? l.details : last?.details })).filter((l) => l.family)
       .map((l) => (String(l.qty)[0] === "+" ? { ...l, qty: Number(l.qty) + (Number(quantity.get(l.family)) || 0), instead: true } : l)) }));
     for (const l of now[0].lines) {
       // From here on, what was said about this product before no longer counts.
