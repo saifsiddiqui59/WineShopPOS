@@ -47,7 +47,5 @@ if errorlevel 1 (
 
 echo.
 echo Setup complete. Opening %APP_NAME% now...
-echo Sign in as the shop's Admin. If the free AI approval page opens, use the shop's own email.
-rem setup=ai makes the app open that page once. App versions without Luna ignore it.
-start "" "%EDGE_EXE%" --app="%APP_URL%?setup=ai" --start-maximized
+start "" "%EDGE_EXE%" --app="%APP_URL%" --start-maximized
 exit /b 0

@@ -6,7 +6,7 @@ import {exchangeCode,lockKey,openKey} from '../supabase/functions/saksh-dev/shop
 const KEY='sk-or-v1-'+'a1'.repeat(32),SHOP='00000000-0000-4000-8000-00000000000a',SECRET='server-secret',VERIFIER='v'.repeat(43);
 let handler;
 globalThis.Deno={serve:h=>{handler=h;},env:{get:k=>({SUPABASE_URL:'https://juhcypzoacauzmtzqnwd.supabase.co',SUPABASE_ANON_KEY:'test-key',GROQ_API_KEY:'shared-groq',OPENROUTER_API_KEY:'shared-openrouter',SUPABASE_SERVICE_ROLE_KEY:SECRET})[k]}};
-const {providerConfigs,createProviderRouter,testOpenRouter}=await import('../supabase/functions/saksh-dev/index.ts');
+const {providerConfigs,createProviderRouter,testFreeServices}=await import('../supabase/functions/saksh-dev/index.ts');
 const own={key:KEY,shop:SHOP},env=k=>Deno.env.get(k);
 const says=text=>Response.json({choices:[{message:{role:'assistant',content:text}}]});
 const keyOf=init=>init.headers.Authorization.slice(7);
@@ -66,12 +66,30 @@ test("one shop's used up account does not pause another shop or the shared accou
   assert.deepEqual(await run(other),[other.key]);
 });
 
-test('the OpenRouter test checks the own account when there is one',async()=>{
-  const used=[],send=async(url,init)=>{used.push(keyOf(init));return says('SAKSH_OK');};
-  await testOpenRouter(providerConfigs(env,true,false,own),send);
-  await testOpenRouter(providerConfigs(env,true),send);
-  assert.deepEqual(used,[KEY,'shared-openrouter']);
-  await assert.rejects(testOpenRouter(providerConfigs(env,true,false,own),async()=>new Response(null,{status:401})));
+const every=k=>({CLOUDFLARE_ACCOUNT_ID:'0'.repeat(32),CLOUDFLARE_API_TOKEN:'shared-cloudflare',SAKSH_CLOUDFLARE_FREE_ONLY:'true',MISTRAL_API_KEY:'shared-mistral'})[k]||env(k);
+
+test('Luna goes on to the next free service when one is used up, refuses its key or is down',async()=>{
+  const configs=providerConfigs(every,false,true),used=[];
+  assert.deepEqual(configs.map(c=>c.name),['groq','openrouter','cloudflare','mistral']);
+  assert.ok(!providerConfigs(every).some(c=>c.name==='mistral'),'its free plan may learn from what it gets, so business data never goes there');
+  const status={'shared-groq':429,'shared-openrouter':503,'shared-cloudflare':401};
+  const router=createProviderRouter(configs,async(url,init)=>{used.push({url,key:keyOf(init),body:JSON.parse(init.body)});return status[keyOf(init)]?new Response(null,{status:status[keyOf(init)]}):says('OK');},()=>1000,new Map());
+  assert.equal((await router.complete({messages:[],json:true})).content,'OK');
+  assert.deepEqual(used.map(x=>x.key),['shared-groq','shared-openrouter','shared-cloudflare','shared-mistral']);
+  const {url,body}=used[3];
+  assert.equal(url,'https://api.mistral.ai/v1/chat/completions');
+  assert.deepEqual([body.max_tokens,body.max_completion_tokens,body.reasoning_effort,body.response_format],[1200,undefined,'none',{type:'json_object'}]);
+  const refused=createProviderRouter(configs,async()=>new Response(null,{status:401}),()=>1000,new Map());
+  await assert.rejects(refused.complete({messages:[]}),e=>e.safeCode==='PROVIDER_AUTH');
+});
+
+test('the test of the free services asks each one once and says which one has a problem',async()=>{
+  const used=[],status={'shared-groq':429,'shared-cloudflare':403,'shared-mistral':500};
+  const send=async(url,init)=>{used.push(keyOf(init));return status[keyOf(init)]?new Response(null,{status:status[keyOf(init)]}):says('SAKSH_OK');};
+  const result=await testFreeServices(providerConfigs(every,true,false,own),send);
+  assert.deepEqual(used,[KEY,'shared-groq','shared-openrouter','shared-cloudflare','shared-mistral']);
+  assert.equal(result.answer,"OpenRouter (this shop's own account): works. Groq: free limit used up. OpenRouter: works. Cloudflare: key refused. Mistral: no answer.");
+  await assert.rejects(testFreeServices([],send));
 });
 
 test('connecting stores a locked key for the owner, and Luna then uses it',async()=>{

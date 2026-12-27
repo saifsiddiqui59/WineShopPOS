@@ -1,7 +1,7 @@
 const KEY="luna-ai-approval"; // also written by public/luna-connect.html
 const url64=bytes=>btoa(String.fromCharCode(...bytes)).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
 
-/** True when the one-time Windows package (or Luna settings) opened the app to set up the shop's AI account. */
+/** True when Luna settings opened the app to set up the shop's own AI account. */
 export const setupWanted=()=>new URLSearchParams(location.search).get("setup")==="ai";
 export function endSetup(){
   sessionStorage.removeItem(KEY);

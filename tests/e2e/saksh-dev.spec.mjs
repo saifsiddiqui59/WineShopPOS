@@ -48,7 +48,7 @@ async function setup(page,{catalog=[product],sharedAliases=[],autoConcierge=fals
    if(body?.mode==='voice_help')return route.fulfill({status:200,headers:cors,contentType:'application/x-ndjson',body:[{type:'delta',text:'Open Stock In. '},{type:'delta',text:'Review the receipt.'},{type:'done',provider:'fixture'}].map(x=>JSON.stringify(x)).join('\n')+'\n'});
    if(body?.mode==='intent')return respond({kind:'command',command:'show inventory',provider:'fixture',actions:[],groq_usage:{provider:'groq',model:'openai/gpt-oss-120b',limit:100,remaining:76,observed_at:Date.now(),reset_at:Date.now()+3600000}});
    if(body?.mode==='draft')return respond({kind:'draft',rows:[{query:product.product_name,quantity:2}],provider:'fixture',actions:[]});
-   if(body?.mode==='smoke')return respond(body.test_provider==='openrouter'?{answer:'Synthetic connectivity confirmed.',provider:'openrouter',synthetic:true,actions:[]}:{answer:'Revenue INR 1234; 7 bills.',synthetic:true});
+   if(body?.mode==='smoke')return respond(body.test_provider==='free'?{answer:'Groq: works. Mistral: key refused.',provider:'free',synthetic:true,actions:[]}:{answer:'Revenue INR 1234; 7 bills.',synthetic:true});
   }
   if(url.pathname.startsWith('/rest/v1/rpc/')){
    const name=url.pathname.split('/').at(-1);
@@ -1125,12 +1125,12 @@ test('synthetic browser: natural payroll, order and count corrections are local 
  expect(aiRequests).toHaveLength(0);expect(errors).toEqual([]);
  expect(mutations.filter(x=>/payroll_pay|create_purchase_order|stock_count|adjust_stock/i.test(x))).toEqual([]);
 });
-test('synthetic browser: explicit OpenRouter diagnostic excludes private history',async({page})=>{
+test('synthetic browser: the test of the free AI services excludes private history',async({page})=>{
  const {mutations,errors,aiRequests}=await setup(page);
  await page.getByRole('button',{name:'Luna settings',exact:true}).click();
- await page.getByRole('button',{name:'Test OpenRouter (free)',exact:true}).click();
- await expect(page.getByRole('log')).toContainText('Synthetic OpenRouter test: Synthetic connectivity confirmed.');
- expect(aiRequests).toHaveLength(1);expect(aiRequests[0].mode).toBe('smoke');expect(aiRequests[0].test_provider).toBe('openrouter');expect(aiRequests[0].history||[]).toEqual([]);expect(aiRequests[0].message).toBeUndefined();expect(errors).toEqual([]);
+ await page.getByRole('button',{name:'Test free AI services',exact:true}).click();
+ await expect(page.getByRole('log')).toContainText('Free AI services. Groq: works. Mistral: key refused.');
+ expect(aiRequests).toHaveLength(1);expect(aiRequests[0].mode).toBe('smoke');expect(aiRequests[0].test_provider).toBe('free');expect(aiRequests[0].history||[]).toEqual([]);expect(aiRequests[0].message).toBeUndefined();expect(errors).toEqual([]);
  expect(mutations.filter(x=>/complete_sale|adjust_stock|record_expense/i.test(x))).toEqual([]);
 });
 test('real DEV: one synthetic AI inference using dedicated test credentials',async({page})=>{
@@ -1152,10 +1152,10 @@ test('real DEV: one synthetic AI inference using dedicated test credentials',asy
  expect(data.answer).toMatch(/1[,\s]?234/);
 });
 
-test('real DEV: explicit OpenRouter Free inference with dedicated credentials',async({page})=>{
+test('real DEV: every free AI service answers, with dedicated credentials',async({page})=>{
  const email=process.env.DEV_E2E_EMAIL,password=process.env.DEV_E2E_PASSWORD;
  test.skip(!email||!password,'Dedicated DEV test account secrets are missing.');
- // One explicitly selected free-provider request. No automatic fallback, screenshots,
+ // One made-up request to each free service. No screenshots,
  // traces, shop data sent to the model, or execution of a proposed action.
  await page.route('**/*',route=>{
   const url=new URL(route.request().url());
@@ -1168,19 +1168,18 @@ test('real DEV: explicit OpenRouter Free inference with dedicated credentials',a
  await page.waitForURL(u=>u.hash!=='#/login',{timeout:20000});
  await page.goto(WEB+'/#/saksh');
  await expect(page.getByRole('heading',{name:'LUNA',exact:true})).toBeVisible({timeout:20000});
- const result=page.waitForResponse(r=>r.url()===DB+'/functions/v1/saksh-dev'&&r.request().method()==='POST'&&r.request().postDataJSON()?.test_provider==='openrouter',{timeout:25000});
+ const result=page.waitForResponse(r=>r.url()===DB+'/functions/v1/saksh-dev'&&r.request().method()==='POST'&&r.request().postDataJSON()?.test_provider==='free',{timeout:25000});
  await page.getByRole('button',{name:'Luna settings',exact:true}).click();
- await page.getByRole('button',{name:'Test OpenRouter (free)',exact:true}).click();
+ await page.getByRole('button',{name:'Test free AI services',exact:true}).click();
  const res=await result;
  // Assert sanitized response properties only; never print request headers or bodies.
  expect(res.status()).toBe(200);
  const data=await res.json();
  expect(data.synthetic).toBe(true);
- expect(data.provider).toBe('openrouter');
- expect(data.answered_by).toBe('openrouter/free');
- expect(data.answer).toBe('Synthetic connectivity confirmed.');
+ expect(data.provider).toBe('free');
+ expect(data.answer).toMatch(/: works\./);
  expect(data.actions).toEqual([]);
- await expect(page.getByRole('log')).toContainText('Synthetic OpenRouter test: Synthetic connectivity confirmed.');
+ await expect(page.getByRole('log')).toContainText('Free AI services. '+data.answer);
 });
 
 test('synthetic browser: shared short names can be created, refreshed and removed across devices',async({page,browser})=>{
@@ -1983,7 +1982,7 @@ async function shopAccount(page){
  });
  return state;
 }
-test("synthetic browser: the one-time package opens the shop's own free AI approval by itself",async({page})=>{
+test("synthetic browser: a shop can add its own free AI account in one step",async({page})=>{
  const {errors}=await setup(page),account=await shopAccount(page);
  const title=page.getByRole('heading',{name:"This shop's own free AI account",exact:true}),luna=page.getByRole('heading',{name:'LUNA',exact:true});
  const note=page.locator('.wsp-legal-content');
@@ -2002,7 +2001,7 @@ test("synthetic browser: the one-time package opens the shop's own free AI appro
  account.refuse=true;
  await page.getByRole('button',{name:'Connect again',exact:true}).click();
  await expect(note).toContainText('Not connected. OpenRouter did not confirm the approval.',{timeout:15000});
- // From the package to "Connected" without pressing anything in the app.
+ // From the start to "Connected" without pressing anything in the app.
  account.refuse=false;
  await page.goto(WEB+'/?setup=ai');
  await expect(note).toContainText("Connected. Luna now uses this shop's own free AI account",{timeout:20000});
@@ -2032,7 +2031,7 @@ test("synthetic browser: Luna settings show the shop's own free AI account and k
  await page.getByRole('button',{name:'Luna settings',exact:true}).click();
  const panel=page.getByLabel('Luna settings panel',{exact:true});
  await panel.getByText("This shop's own free AI account",{exact:true}).click();
- await expect(panel).toContainText('Not connected yet, so Luna uses the free AI that all shops share.');
+ await expect(panel).toContainText("You don't need to do anything: Luna uses the free AI that is already set up for all shops.");
  const [tab]=await Promise.all([page.waitForEvent('popup'),panel.getByRole('link',{name:'Connect free AI account',exact:true}).click()]);
  expect(tab.url()).toBe(WEB+'/?setup=ai');
  await tab.close();
@@ -2042,7 +2041,7 @@ test("synthetic browser: Luna settings show the shop's own free AI account and k
  page.once('dialog',d=>d.accept());
  await panel.getByRole('button',{name:'Disconnect',exact:true}).click();
  await expect(panel).toContainText('Disconnected. To remove');
- await expect(panel).toContainText('Not connected yet');
+ await expect(panel).toContainText("You don't need to do anything");
  await page.keyboard.press('Escape');
  await expect(page.getByRole('log')).toContainText('2 × Synthetic Bottle A');
  expect(errors).toEqual([]);
