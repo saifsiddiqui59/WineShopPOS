@@ -105,6 +105,7 @@ test("the customer changes the order", () => {
   assert.deepEqual(sure("एक ओल्ड मंक", "ओल्ड मंक खत्म है", "दो हेनिकेन देना", "दो हेनिकेन"), ["heineken 2"]);
   assert.deepEqual(sure("दो टुबोर्ग देना", "नहीं तीन कर दो", "तीन टुबोर्ग"), ["tuborg 3"]);
   assert.deepEqual(sure("दो टुबोर्ग देना", "एक और टुबोर्ग देना", "तीन टुबोर्ग"), ["tuborg 3"]);
+  assert.deepEqual(sure("दो ओल्ड मंक फुल एक ओल्ड मंक क्वार्टर", "एक और ओल्ड मंक क्वार्टर", "दो ओल्ड मंक फुल दो क्वार्टर").sort(), ["old monk 2 180", "old monk 2 750"], "one more of one size leaves the other size alone");
   assert.deepEqual(sure("दो टुबोर्ग देना", "हाँ दो टुबोर्ग पैक कर दो"), ["tuborg 2"], "\"pack it\" is not a change");
 });
 

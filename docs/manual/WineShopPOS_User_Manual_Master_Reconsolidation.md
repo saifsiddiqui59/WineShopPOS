@@ -1736,10 +1736,14 @@ Settings → **Printers, Scanners & Cameras** → **Counter Mic Test** is a tria
 
 1. Press **Start listening** and allow the microphone. The first start downloads about 200 MB and keeps it on this PC, so use a good connection.
 2. Serve customers as usual, in Hindi, Marathi or English. Repeat each order aloud, for example "दो Tuborg strong". A line heard twice is much safer than a line heard once.
+   - Two kinds of one brand become two lines: "दो किंगफिशर स्ट्रॉन्ग एक अल्ट्रा".
+   - A dozen counts as 12 bottles. A case is shown as "1 case", because cases hold different numbers of bottles.
+   - Prices ("दो सौ का है") are not taken as quantities.
+   - Customers can change their mind: "टुबोर्ग नहीं", "तीन कर दो" or "एक और टुबोर्ग".
 3. A line marked **Not sure** needs to be repeated. Do not count on it.
 4. After each customer press **All right**, **Wrong** or **Not a customer**. If it was wrong, first write what was really ordered. The next customer starts empty.
 5. **Save test report** keeps the words it heard and your marks in a file, to improve the microphone.
 
 The sound is understood on this PC. It is not recorded and not sent anywhere, and it costs nothing. Tell staff that the microphone is on. Press **Stop** or leave the page to switch it off.
 
-It is a trial. In tests with computer voices it got about 9 of 10 customers fully right in light shop noise and about 7 of 10 when other people were talking loudly nearby. Real customers and your own microphone have not been tested yet. If the page says the PC is some seconds behind, wait before you judge the customer.
+It is a trial. In tests with computer voices it got about 9 of 10 customers fully right in light shop noise and about 2 of 3 when other people were talking loudly nearby. Real customers and your own microphone have not been tested yet. If the page says the PC is some seconds behind, wait before you judge the customer.

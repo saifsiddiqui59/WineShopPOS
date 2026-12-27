@@ -73,7 +73,7 @@ function settle(utterances) {
       .map((l) => (String(l.qty)[0] === "+" ? { ...l, qty: Number(l.qty) + (Number(quantity.get(l.family)) || 0), instead: true } : l)) }));
     for (const l of now[0].lines) {
       // From here on, what was said about this product before no longer counts.
-      if (l.qty === 0 || l.instead) for (const before of out) for (const r of before) r.lines = r.lines.filter((x) => x.family !== l.family);
+      if (l.qty === 0 || l.instead) for (const before of out) for (const r of before) r.lines = r.lines.filter((x) => x.family !== l.family || otherKind(x, l));
       if (l.qty !== null) quantity.set(l.family, l.qty);
     }
     // "किंगफिशर कितने का है" ... "दो दे दो": in a question the name may be only the second best reading.
