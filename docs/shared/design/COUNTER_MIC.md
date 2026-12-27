@@ -8,7 +8,7 @@ Everything runs in the browser, in `src/lib/counterMic/`. No sound leaves the PC
 
 1. `microphone.mjs`: 16 kHz sound, browser clean-up off.
 2. `hearing.mjs`: a small voice detector plus a loudness check (people further away are quieter) cut the sound into sentences. Each sentence gets 0.6 s of silence before and after it, because the speech model otherwise loses short ones.
-3. The speech model gives several guesses for every sound. Plain text would throw all but the first away.
+3. The speech model (loaded by `model.js`, also used by Luna's Speak) gives several guesses for every sound. Plain text would throw all but the first away.
 4. `reading.mjs`: those guesses are matched to the shop's product names, numbers, details and everyday words, by how alike they sound. The ten best readings of the sentence are kept.
 5. `customer.mjs` and `bill.mjs`: the order is the one that best explains all sentences of the customer and the cashier. A line heard twice is hardly ever wrong. A line heard once must sound very much like the name, otherwise it is shown as "Not sure".
 
@@ -36,6 +36,7 @@ Two kinds of one brand was the weakest: 31 of 40 in quiet. Looking at those mist
 - If the cashier does not repeat the order, far more lines stay "Not sure".
 - A microphone 20 times quieter gave the same score on the practice recordings.
 - A pause of about a second between the number and the name, in both hearings: about 74% right.
+- A free LLM (gpt-oss-20b, short thinking) as a second check on 24 customers the page was unsure about: it fixed 3, broke 6 and took about 38 s each. It counted the cashier's repeat as more bottles. Not used.
 - About 0.9 s per sentence on one cloud core. **Not tested:** real customers, a real microphone, the shop's billing PC.
 - Both sets of 200 customers have now been used to score. Tuning on them would make the numbers above worthless; make new ones first.
 

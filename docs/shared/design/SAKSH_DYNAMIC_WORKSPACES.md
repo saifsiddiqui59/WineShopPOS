@@ -37,8 +37,9 @@ Audit baseline before documentation: DEV commit `a65e789d414946d566cf1fe10503a43
 | Past sales loading beyond 625 bills | #138 merged; PR reports 1,000-bill DEV experiment exposed long request failure. Not proof of completed 10,000-bill experiment |
 | Brands split or misspelled by the microphone | #145 merged and released to DEV (run 52011794888, `5e4bd0f`). The whole spoken name is compared by sound with how catalogue names start; suggestions only. 76 computer-voice Hindi orders written down by whisper-large-v3-turbo (the model behind online hearing), quiet: right brand offered in 57, against 28 before. With other voices behind the order: 14 of 40, against 7. A catalogue of about 80 brands, no real speech |
 | Always-on counter listening inside Luna | #137 open draft, PARKED; author reports missed orders in synthetic noisy speech and no real microphone test |
-| Counter mic test page, separate from Luna | Released to DEV in #146: Settings → Counter Mic Test, DEV and ADMIN only, no path to a bill. Follow-up candidate on `mobile-dev/counter-mic-real-orders-20261227`: two kinds of one brand, dozens, cases, prices, cancelled and changed items. 200 new made-up customers who talk like that, computer voices: 92% fully right in quiet, 88.5% in light noise, 67.5% in loud noise (released version on the same customers: 52.5%, 48%, 38.5%). No real customers yet. See `COUNTER_MIC.md` |
+| Counter mic test page, separate from Luna | Released to DEV in #146: Settings → Counter Mic Test, DEV and ADMIN only, no path to a bill. Follow-up #147 merged and released to DEV (run 52078406308, `5834978`): two kinds of one brand, dozens, cases, prices, cancelled and changed items. 200 new made-up customers who talk like that, computer voices: 92% fully right in quiet, 88.5% in light noise, 67.5% in loud noise (first version on the same customers: 52.5%, 48%, 38.5%). No real customers yet. See `COUNTER_MIC.md` |
 | Online hearing, Hindi fallback, better reply voice | #139 merged, released to DEV (run 51919515169) and the `saksh-dev` function deployed (version 15, same files as DEV). Default off. No real voice, microphone or Groq speech call has been tested |
+| Speak with the free model on the PC (no Groq) | Candidate on `mobile-dev/luna-speak-pc-hearing-20261227`. A third choice under Luna settings → How Speak hears; the browser stays the default. New sentences, computer voices, quiet, each set scored once: 76 of 98 right at once and 6 more after Luna asks; after teaching it more ways to ask for price and stock, 45 of 57 and 5 more. No real voice, no shop PC yet. See "Speak with the free model on the PC" below |
 | Windows installer / local provider authorization | #126 open draft, non-mergeable at audit; prior build/security smoke only; current integration, shop binding and credential transfer unverified |
 | Real shop acoustics, speaker differentiation and authenticated provider diagnostics | Pending or parked; synthetic browser evidence does not certify these |
 
@@ -176,3 +177,30 @@ Always-on counter listening (phase 2) is deliberately not part of Luna. The owne
 - `supabase/functions/saksh-dev/transcribe.mjs` passes audio to Groq `whisper-large-v3-turbo` using the existing DEV key. Audio is neither stored nor logged. Limits: owner sign-in, 400 KB per clip, 30 clips a minute per server instance, 3,000 a day per PC.
 - No product-name hint is sent: in tests with synthetic voices, a hint made the recogniser write brands into unrelated speech.
 - Not yet tested with a real microphone, real voices or the shop PC. Requires the `saksh-dev` function to be deployed separately from the frontend.
+
+## Speak with the free model on the PC (DEV)
+
+The owner approved this on 2026-12-27, so that Speak does not depend on Groq's free limit. Speak is still press-to-talk with the same time limits. Always-on listening stays out of Luna.
+
+- Luna settings → **How Speak hears**: This browser (default), Free model on this PC, Online with Groq. Stored per PC in `luna-online-hearing` (`browser`, `pc`, `on`; the old `off` means browser).
+- `src/lib/lunaPcHearing.js` puts the counter mic's speech model behind the browser recogniser's interface. `available()` and `install()` are the existing language-pack flow, so the 197 MB download, its progress and its errors use the screens that were already there. The model runs in `lunaPcSpeech.worker.js` and is released when Luna closes or another choice is made. Download and start-up are shared with the counter mic (`counterMic/model.js`), so both use one stored copy.
+- The model writes Hindi letters only and spells brands its own way: as plain text Speak did the right thing with about half of the practice sentences. `src/lib/lunaPcSpeech.mjs` therefore matches its guesses by sound with the shop's products, numbers and Speak's own sentences, and hands Speak its own words ("2 tuborg strong", "price of old monk", "make it 3"). Anything else is passed on as heard. The billing rules in `sakshLiveBill.mjs` are unchanged.
+- When two readings are close, Speak gets both with low confidence and shows its existing "which one did you mean" choice.
+- A slow download renews the five-minute limit; the 30-minute hard limit stays.
+
+### Evidence (2026-12-27, computer voices, about 80 products)
+
+Sentences the shop could say, in Hindi, Marathi and English: orders, price and stock questions, bill changes, opening pages and side talk. "Right" means that Speak's own rules did what was meant. "Asked" means that Luna showed two choices with the right one among them.
+
+| Sentences, first try | Orders | Questions | Changes and pages | Side talk ignored | All |
+| --- | --- | --- | --- | --- | --- |
+| Set 1 (98), quiet, `223b30e` | 41 of 48, asked 5 | 12 of 25 | 13 of 15, asked 1 | 10 of 10 | 76, asked 6 |
+| Set 1, loud (voices nearby, 10 dB) | 30 of 48, asked 8 | 11 of 25 | 7 of 15, asked 3 | 9 of 10 | 57, asked 11 |
+| Set 2 (57), quiet, `9a53d85` | 13 of 15, asked 2 | 19 of 23, asked 1 | 5 of 11, asked 2 | 8 of 8 | 45, asked 5 |
+| Set 2, loud | 9 of 15, asked 3 | 13 of 23, asked 4 | 3 of 11, asked 1 | 6 of 8 | 31, asked 8 |
+
+- Set 1 showed that only whole question phrases were known. `9a53d85` listens for the question words instead ("कितने में", "का रेट", "कितनी बची").
+- Set 2 led to one more change: a sentence Speak knows beats the same words heard one by one, and the unread text is no longer offered as a choice. With it, quiet gives 89 of 98 and 52 of 57, but both sets are now practice and no longer a fair test. Make new sentences before the next claim.
+- `whisper-large-v3-turbo`, the model behind online hearing, run locally on set 1 in quiet: 26 of 98 (orders 10 of 48, questions 1 of 25). It often wrote the words well. Most misses are ordinary sentences that Speak's text rules do not know, such as "भाई साहब दो … दे दीजिए". So a large part of the gain is matching by sound, not the speech model.
+- Side talk in the counter recordings started something in 2 of 459 sentences in quiet and 6 of 480 in light noise.
+- About 0.3 s per sentence on one cloud core, about 5 s to start from the stored copy. **Not tested:** real voices, a real microphone, the shop's billing PC (it needs roughly 1 GB of memory while Luna is open).
