@@ -9,6 +9,7 @@ import HomeRedirect from "./components/HomeRedirect";
 import SaaSAccessBoundary from "./components/SaaSAccessBoundary";
 import RequirePlatformAdmin from "./components/RequirePlatformAdmin";
 import LegalNoticeBoundary from "./components/LegalNoticeBoundary";
+import LunaAiSetup from "./components/LunaAiSetup";
 import { MODULE_TABS } from "./config/navigation";
 import Login from "./pages/Login";
 import { lazyPage } from "./lib/lazyPage";
@@ -95,6 +96,7 @@ export default function App() {
         <Route path="demo" element={<DemoWorkspace/>}/>
         <Route element={<RequirePlatformAdmin/>}><Route path="platform-admin" element={<PlatformAdmin/>}/><Route path="platform-admin/infra-costs" element={<PlatformInfraCosts/>}/></Route>
         <Route element={<LegalNoticeBoundary/>}>
+        <Route element={<LunaAiSetup/>}>
         <Route element={<Layout/>}>
         <Route index element={<HomeRedirect/>}/>
         <Route path="account" element={<Account/>}/>
@@ -232,6 +234,7 @@ export default function App() {
         <Route path="settings" element={<Navigate to="/admin/settings" replace/>}/>
 
         <Route path="*" element={<HomeRedirect/>}/>
+        </Route>
         </Route>
         </Route>
       </Route>

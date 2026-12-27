@@ -7,6 +7,7 @@ import UserAvatar from "../components/ui/UserAvatar";
 import StatusBadge from "../components/ui/StatusBadge";
 import { APP_VERSION } from "../config/featureCatalog";
 import { notifyThemePreference } from "../lib/theme";
+import { sakshAvailable } from "../lib/sakshMode";
 
 export default function Account() {
   const { profile, user, refreshAccess } = useAuth();
@@ -69,6 +70,6 @@ export default function Account() {
 
     {tab === "security" ? <form className="panel compact-form" onSubmit={changePassword}><h3>Change Password</h3><label>New Password<input type="password" minLength="8" value={password.next} onChange={(e)=>setPassword({...password,next:e.target.value})} required/></label><label>Confirm Password<input type="password" minLength="8" value={password.confirm} onChange={(e)=>setPassword({...password,confirm:e.target.value})} required/></label><button className="primary-button" disabled={busy}>Change Password</button><p className="muted-text">Role changes remain Admin/Platform-controlled. Never share passwords or service keys.</p></form> : null}
 
-    {tab === "about" ? <section className="panel"><h3>WineShopPOS</h3><p><strong>Version:</strong> {APP_VERSION}</p><p className="about-faith-line"><strong>Trust the GOD.</strong></p><p><strong>Created by:</strong> Almighty sa_f</p><p><strong>Support:</strong> Contact your WineShopPOS software provider for account, subscription or database support.</p><p className="muted-text">Windows users can download the official WineShopPOS desktop-shortcut package here. The setup opens the production WineShopPOS site in Microsoft Edge app mode and does not require administrator access.</p><p><a className="secondary-button" href="/downloads/WineShopPOS_Customer_Windows_Setup.zip" download>Install WineShopPOS on Windows</a></p></section> : null}
+    {tab === "about" ? <section className="panel"><h3>WineShopPOS</h3><p><strong>Version:</strong> {APP_VERSION}</p><p className="about-faith-line"><strong>Trust the GOD.</strong></p><p><strong>Created by:</strong> Almighty sa_f</p><p><strong>Support:</strong> Contact your WineShopPOS software provider for account, subscription or database support.</p><p className="muted-text">Windows users can download the official WineShopPOS desktop-shortcut package here. The setup opens WineShopPOS in Microsoft Edge app mode and does not require administrator access.{sakshAvailable ? " When the shop's Admin signs in after it, the approval page for this shop's own free AI account opens by itself, once." : null}</p><p><a className="secondary-button" href="/downloads/WineShopPOS_Customer_Windows_Setup.zip" download>Install WineShopPOS on Windows</a></p></section> : null}
   </div>;
 }

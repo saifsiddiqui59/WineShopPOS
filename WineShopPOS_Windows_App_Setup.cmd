@@ -1,7 +1,7 @@
 @echo off
 setlocal EnableExtensions
 
-rem WineShopPOS Production - one-time Windows app launcher setup.
+rem WineShopPOS - one-time Windows app setup. scripts/build-windows-package.sh makes the download from this file.
 rem Creates Desktop + Start Menu shortcuts that launch Edge in app mode.
 rem No administrator rights required. No browser policies are changed.
 
@@ -46,6 +46,8 @@ if errorlevel 1 (
 )
 
 echo.
-echo Setup complete. Opening WineShopPOS now...
-start "" "%EDGE_EXE%" --app="%APP_URL%" --start-maximized
+echo Setup complete. Opening %APP_NAME% now...
+echo Sign in as the shop's Admin. If the free AI approval page opens, use the shop's own email.
+rem setup=ai makes the app open that page once. App versions without Luna ignore it.
+start "" "%EDGE_EXE%" --app="%APP_URL%?setup=ai" --start-maximized
 exit /b 0
