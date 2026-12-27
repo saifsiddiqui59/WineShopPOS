@@ -15,6 +15,7 @@ const localNavigationGroups={
  home:["चैट पर वापस जाओ","चॅटवर परत जा","chat par wapas jao","chat var parat ja"]
 };
 const localNavigation=new Map(Object.entries(localNavigationGroups).flatMap(([view,phrases])=>phrases.map(p=>[p.normalize("NFKC"),view])));
+export const navigationPhrases=()=>[...localNavigation.keys()];
 export function workspaceNavigation(raw){
  const s=String(raw||"").normalize("NFKC").trim().toLowerCase().replace(/^(?:hey|हे|हेय)\s+(?:luna|loona|लूना|लुना|saksh|saaksh|साक्ष|सक्ष|साक्श)[\s,।.!?]+/iu,"").replace(/[.!?।]+$/u,"").replace(/\s+/g," ").trim();
  const local=s.replace(/^(?:कृपया|please)\s+/iu,"");

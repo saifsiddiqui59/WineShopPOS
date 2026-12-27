@@ -1725,11 +1725,17 @@ During active Luna billing, ask **what is the price of [product]** for a uniquel
 During active billing, ask **is [product] available**, **stock of [product]**, or supported Hindi/Marathi stock questions for the current shop inventory snapshot. An absent inventory record is reported as unverified rather than zero. Luna identifies unconfirmed live synchronization; a snapshot is not a reservation or guarantee of availability. Stock enquiries do not modify the bill, inventory, cart or order, and make no model calls. A statement that a product is unavailable still requires explicit draft correction.
 
 ### DEV Luna: hearing in Microsoft Edge, and reply voice
-Edge cannot turn speech into text on the PC, and Chrome may offer Hindi only. If Luna cannot hear, open Luna settings while the microphone is off, tick **Online hearing for billing** and accept the message. Then press **Speak** as usual.
+Edge cannot turn speech into text by itself, and Chrome may offer Hindi only. If Luna cannot hear, open Luna settings while the microphone is off and choose under **How Speak hears**:
 
-While you use Speak, what you say is sent to an online service (Groq) to become text. Silence is not sent and Luna does not store recordings, but anyone near the microphone may be heard. The setting is off until you turn it on, on each PC, and stops after 3,000 spoken lines in a day. Untick it to stop sending speech. The microphone still stops by itself as before: Luna does not listen all the time, and waiting for Hey Luna never uses online hearing.
+- **This browser**: what Luna used until now. It works in Chrome if the language pack is there.
+- **Free model on this PC**: works in Edge, costs nothing and has no daily limit. What you say stays on this PC. The first time you press **Speak**, it downloads 197 MB and keeps it on this PC, so use a good connection. After opening Luna again, the first **Speak** takes some seconds, on an older PC up to a minute. It knows your own products and understands orders, prices, stock questions, bill changes and opening pages, in Hindi, Marathi and English. When it is not sure, Luna shows two choices and waits for you.
+- **Online with Groq**: works in Edge. While you use Speak, what you say is sent to an online service (Groq) to become text, so you accept a message first. Silence is not sent and Luna does not store recordings, but anyone near the microphone may be heard. It uses the free Groq limit and stops after 3,000 spoken lines in a day.
 
-If Indian English or Marathi is not available on the PC, Luna listens in Hindi and says so. Spoken replies use the most natural voice installed.
+The choice is saved on each PC. The microphone still stops by itself as before: Luna does not listen all the time. Waiting for Hey Luna always uses the browser's own hearing.
+
+Say "undo" to take back the last change. Check the draft before **Add to cart**, as always. If the shop is loud, speak close to the microphone.
+
+With **This browser**, if Indian English or Marathi is not available, Luna listens in Hindi and says so. Spoken replies use the most natural voice installed.
 
 ### DEV: Counter mic test (always-on microphone)
 Settings → **Printers, Scanners & Cameras** → **Counter Mic Test** is a trial page for a microphone that stays on at the counter. It listens to the customer and the cashier and shows the order it understood. **It cannot open, change or save a bill**, and it is not part of Luna.

@@ -46,8 +46,8 @@ export function countToday(storage,day){
 }
 const WORKLET=`registerProcessor("luna-frames",class extends AudioWorkletProcessor{constructor(){super();this.f=new Float32Array(${FRAME});this.n=0;}
 process(i){const c=i[0][0];if(c)for(const x of c){this.f[this.n++]=x;if(this.n===${FRAME}){this.port.postMessage(this.f);this.f=new Float32Array(${FRAME});this.n=0;}}return true;}});`;
-/** send(wav, language, signal) resolves to {text, confidence}. */
-export function onlineRecognition(send){
+/** hear(frames, language, signal) resolves to what was said, best first: [{transcript, confidence}], or [] for nothing. */
+export function onlineRecognition(hear){
  return class OnlineRecognition{
    static async available(){return "available";}
    constructor(){this.processLocally=true;this.results=[];this.queue=Promise.resolve();this.waiting=0;this.failures=0;}
@@ -79,11 +79,11 @@ export function onlineRecognition(send){
      this.queue=this.queue.then(async()=>{
        if(!this.active)return;
        try{
-         const {text,confidence}=await send(wavBytes(frames),this.lang,this.controller.signal);
+         const item=(await hear(frames,this.lang,this.controller.signal)).filter(way=>way.transcript);
          this.failures=0;
          if(!this.active)return;
-         if(!text){this.settle();return;}
-         const item=[{transcript:text,confidence}];item.isFinal=true;this.results.push(item);
+         if(!item.length){this.settle();return;}
+         item.isFinal=true;this.results.push(item);
          this.onresult?.({resultIndex:this.results.length-1,results:this.results});
        }catch(e){
          if(!this.active)return;

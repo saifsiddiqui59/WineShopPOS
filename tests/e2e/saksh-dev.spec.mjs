@@ -1876,17 +1876,18 @@ test('synthetic browser: command microphone start timeout retains draft and igno
  expect(errors).toEqual([]);expect(aiRequests).toEqual([]);
  expect(mutations.filter(x=>/complete_sale|adjust_stock|record_expense/i.test(x))).toEqual([]);
 });
-test('synthetic browser: online hearing needs consent, sends only speech and works without browser recognition',async({page})=>{
- await page.addInitScript(()=>{
+// No browser recognition, and a tone that stands in for speech.
+const toneMicrophone=()=>{
   for(const name of ['SpeechRecognition','webkitSpeechRecognition'])Object.defineProperty(window,name,{configurable:true,value:undefined});
-  // A tone stands in for speech; silence otherwise.
   navigator.mediaDevices.getUserMedia=async()=>{
    const context=new AudioContext(),tone=context.createOscillator(),gain=context.createGain(),out=context.createMediaStreamDestination();
    gain.gain.value=0;tone.frequency.value=300;tone.connect(gain).connect(out);tone.start();
    window.__say=ms=>{gain.gain.value=0.3;setTimeout(()=>{gain.gain.value=0;},ms);};
    return out.stream;
   };
- });
+};
+test('synthetic browser: online hearing needs consent, sends only speech and works without browser recognition',async({page})=>{
+ await page.addInitScript(toneMicrophone);
  const {errors,aiRequests}=await setup(page);
  const speech=[];
  let answer={text:'दो सिंथेटिक',confidence:0.9};
@@ -1898,10 +1899,10 @@ test('synthetic browser: online hearing needs consent, sends only speech and wor
  });
  await send(page,'show billing');
  await expect(page.getByRole('button',{name:'Speak',exact:true})).toBeDisabled();
- const option=page.getByLabel('Online hearing for billing (works in Edge; sends speech to Groq)',{exact:true});
+ const option=page.getByLabel('How Speak hears',{exact:true});
  await page.getByRole('button',{name:'Luna settings',exact:true}).click();
- page.once('dialog',d=>d.dismiss());await option.click();await expect(option).not.toBeChecked();
- page.once('dialog',d=>d.accept());await option.click();await expect(option).toBeChecked();
+ page.once('dialog',d=>d.dismiss());await option.selectOption('on');await expect(option).toHaveValue('browser');
+ page.once('dialog',d=>d.accept());await option.selectOption('on');await expect(option).toHaveValue('on');
  // Waiting for Hey Luna must never send speech online.
  await expect(page.getByRole('button',{name:'Enable Hey Luna (optional local wake word)',exact:true})).toBeDisabled();
  await page.keyboard.press('Escape');
@@ -1922,4 +1923,42 @@ test('synthetic browser: online hearing needs consent, sends only speech and wor
  await expect(page.getByLabel('Live billing draft',{exact:true})).toContainText('2 × Synthetic Bottle A');
  await expect(page.getByRole('button',{name:'Speak',exact:true})).toBeVisible();
  expect(aiRequests).toHaveLength(0);expect(errors).toEqual([]);
+});
+test('synthetic browser: Speak hears with the free model on this PC, sends nothing out and asks when in doubt',async({page})=>{
+ await page.addInitScript(toneMicrophone);
+ await page.addInitScript(()=>{
+  const Real=window.Worker;window.__pc={started:0,products:[],heard:0,choices:['2 synthetic bottle a']};
+  window.Worker=class{
+   constructor(url,options){if(!String(url).includes('lunaPcSpeech'))return new Real(url,options);}
+   postMessage(m){
+    const reply=data=>setTimeout(()=>this.onmessage?.({data}));
+    if(m.type==='start'){window.__pc.started++;window.__pc.products=m.products.map(p=>p.name);reply({type:'download',percent:40});setTimeout(()=>reply({type:'ready'}),1500);}
+    if(m.type==='sentence'){window.__pc.heard++;reply({type:'text',id:m.id,choices:window.__pc.choices});}
+   }
+   terminate(){}
+  };
+ });
+ const {errors,aiRequests}=await setup(page);
+ const online=[];page.on('request',r=>{if(r.url().includes('/functions/v1/saksh-dev?'))online.push(r.url());});
+ await send(page,'show billing');
+ await page.getByRole('button',{name:'Luna settings',exact:true}).click();
+ await page.getByLabel('How Speak hears',{exact:true}).selectOption('pc');
+ await page.keyboard.press('Escape');
+ expect(await page.evaluate(()=>window.__pc.started)).toBe(0);
+ await page.getByRole('button',{name:'Speak',exact:true}).click();
+ await expect(page.getByText('Downloading the free speech model, only this once: 40% of 197 MB. No audio is being recorded.')).toBeVisible();
+ await expect(page.getByText('Listening · live corrections enabled',{exact:true})).toBeVisible();
+ expect(await page.evaluate(()=>window.__pc.products)).toContain('Synthetic Bottle A');
+ await page.evaluate(()=>window.__say(700));
+ const draft=page.getByLabel('Live billing draft',{exact:true});
+ await expect(draft).toContainText('2 × Synthetic Bottle A');
+ await page.evaluate(()=>{window.__pc.choices=['make it 9','make it 1'];window.__say(700);});
+ await expect(page.getByText('Speech was uncertain. Choose the intended instruction or keep the previous draft.').first()).toBeVisible();
+ await expect(draft).toContainText('2 × Synthetic Bottle A');
+ // Stopping and speaking again uses the model that is already loaded.
+ await page.getByRole('button',{name:'Stop listening',exact:true}).click();
+ await page.getByRole('button',{name:'Speak',exact:true}).click();
+ await expect(page.getByText('Listening · live corrections enabled',{exact:true})).toBeVisible();
+ expect(await page.evaluate(()=>[window.__pc.started,window.__pc.heard])).toEqual([1,2]);
+ expect(online).toEqual([]);expect(aiRequests).toHaveLength(0);expect(errors).toEqual([]);
 });
