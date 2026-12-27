@@ -7,7 +7,7 @@ import {approvalAnswer,approvalUrl,endSetup,setupWanted} from "../lib/lunaAiAcco
 
 const READING_TIME=6000;
 
-/** First-time step after the one-time Windows package: the owner's approval page for the shop's own free AI account opens by itself. */
+/** Optional step from Luna settings (./?setup=ai): the approval page for the shop's own free AI account opens by itself. */
 export default function LunaAiSetup(){
   const {profile}=useAuth(),shop=profile?.shop_id;
   const [wanted,setWanted]=useState(()=>sakshAvailable&&setupWanted());

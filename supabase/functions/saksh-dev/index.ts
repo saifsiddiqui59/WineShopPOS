@@ -538,6 +538,11 @@ export function providerConfigs(env,synthetic=false,allowOpenRouter=false,own=nu
   }
   return configs;
 }
+/** The answer limit and what each service needs. Every OpenRouter request is free-only and not kept for training. */
+function serviceOptions({name},limit){
+  return {max_completion_tokens:limit,...(name==="groq"?{reasoning_effort:"low"}:{}),...(name==="openrouter"?{provider:{data_collection:"deny",require_parameters:true,max_price:{prompt:0,completion:0}}}:{})};
+}
+const refusal=status=>[401,403].includes(status)?"PROVIDER_AUTH":"PROVIDER_REQUEST";
 const providerCooldown=new Map();
 const cooldownKey=config=>config.own?config.own+config.model:config.name;
 // shortcut: shop keys are locked with the project's own server secret; if that is ever replaced, shops press Connect again.
@@ -555,14 +560,12 @@ export function createProviderRouter(configs,send=safeFetch,now=Date.now,cooldow
   let selected=null;
   async function complete({messages,tools=[],json=false,maxTokens=null}){
     const candidates=selected?[selected]:configs;
-    let limited=false;
+    let limited=false,refused=null;
     for(const config of candidates){
       if(!selected&&(cooldowns.get(cooldownKey(config))||0)>now()){limited=true;continue;}
-      const payload={model:config.model,messages,max_completion_tokens:Number.isInteger(maxTokens)?Math.max(1,Math.min(1600,maxTokens)):json?1200:1600,temperature:0.2};
-      if(config.name==="groq")payload.reasoning_effort="low";
+      const payload={model:config.model,messages,temperature:0.2,...serviceOptions(config,Number.isInteger(maxTokens)?Math.max(1,Math.min(1600,maxTokens)):json?1200:1600)};
       if(tools.length)Object.assign(payload,{tools,tool_choice:"auto"});
-      if(json&&(config.name==="groq"||config.name==="openrouter"))payload.response_format={type:"json_object"};
-      if(config.name==="openrouter")Object.assign(payload,{provider:{data_collection:"deny",require_parameters:true,max_price:{prompt:0,completion:0}}});
+      if(json&&["groq","openrouter"].includes(config.name))payload.response_format={type:"json_object"};
       let r;
       try{r=await send(config.url,{method:"POST",headers:{Authorization:"Bearer "+config.key,"Content-Type":"application/json"},body:JSON.stringify(payload)},config.own?8000:18000);}
       catch{if(selected)throw err(503,"Selected provider unavailable.");continue;}
@@ -576,16 +579,15 @@ export function createProviderRouter(configs,send=safeFetch,now=Date.now,cooldow
         continue;
       }
       if(r.status>=500){if(selected)throw err(503,"Selected provider unavailable.");continue;}
-      // A key the shop has revoked must not stop Luna: the shared account answers.
-      if(!r.ok&&config.own){if(selected)throw err(503,"Selected provider unavailable.");continue;}
-      // Credentials, invalid requests and policy failures are not retryable.
-      if(!r.ok)throw err(503,"AI provider rejected the request.",[401,403].includes(r.status)?"PROVIDER_AUTH":"PROVIDER_REQUEST");
+      // One bad key must not stop Luna: the next service answers.
+      if(!r.ok){if(selected)throw err(503,"Selected provider unavailable.");refused=refusal(r.status);continue;}
       const data=await jsonResult(r);
       const message=data?.choices?.[0]?.message||data?.result?.choices?.[0]?.message;
       if(message?.role!=="assistant")throw err(503,"Invalid AI provider response.","PROVIDER_RESPONSE");
       selected=config;
       return message;
     }
+    if(refused&&!limited)throw err(503,"AI provider rejected the request.",refused);
     throw err(limited?429:503,limited?"Available free provider quota exhausted. Manual operations remain available.":"No configured AI provider available.",limited?null:configs.length?"PROVIDER_UNAVAILABLE":"NO_PROVIDER");
   }
   return {complete,provider:()=>selected?.name||null,model:()=>selected?.model||null};
@@ -632,11 +634,10 @@ async function interpretCommand(router,question,history=[]){
 // questions, identifiers, financial data and database tools never go upstream.
 async function openHelpStream(configs,messages,signal,onUsage=()=>{}){
   let limited=false;
-  for(const config of configs.filter(c=>c.name==="groq"||c.name==="cloudflare"||c.name==="openrouter")){
+  for(const config of configs.filter(c=>c.name!=="freellmapi")){
     if(signal.aborted)throw err(503,"Request cancelled.");
     if((providerCooldown.get(cooldownKey(config))||0)>Date.now()){limited=true;continue;}
-    const payload={model:config.model,messages,stream:true,max_completion_tokens:900,temperature:0.2,...(config.name==="groq"?{reasoning_effort:"low"}:{})};
-    if(config.name==="openrouter")Object.assign(payload,{provider:{data_collection:"deny",require_parameters:true,max_price:{prompt:0,completion:0}}});
+    const payload={model:config.model,messages,stream:true,temperature:0.2,...serviceOptions(config,900)};
     let upstream;
     try{upstream=await fetch(config.url,{method:"POST",headers:{Authorization:"Bearer "+config.key,"Content-Type":"application/json"},body:JSON.stringify(payload),redirect:"error",signal:AbortSignal.any([signal,AbortSignal.timeout(25000)])});}
     catch{if(signal.aborted)throw err(503,"Request cancelled.");continue;}
@@ -648,7 +649,7 @@ async function openHelpStream(configs,messages,signal,onUsage=()=>{}){
       await upstream.body?.cancel().catch(()=>{});continue;
     }
     if(upstream.status>=500){await upstream.body?.cancel().catch(()=>{});continue;}
-    if(!upstream.ok){await upstream.body?.cancel().catch(()=>{});if(config.own)continue;throw err(503,"Streaming provider rejected request.");}
+    if(!upstream.ok){await upstream.body?.cancel().catch(()=>{});continue;}
     if(!upstream.body||!upstream.headers.get("Content-Type")?.includes("text/event-stream")){
       await upstream.body?.cancel().catch(()=>{});throw err(503,"Streaming provider unavailable.");
     }
@@ -700,13 +701,19 @@ async function voiceHelpResponse(req,body,input,log,general=false,usageState,own
   return new Response(output,{headers:{...cors,"Content-Type":"application/x-ndjson; charset=utf-8","X-Content-Type-Options":"nosniff"}});
 }
 
-export async function testOpenRouter(configs,send=safeFetch){
- const found=configs.filter(c=>c.name==="openrouter"),own=found.filter(c=>c.own),selected=own.length?own:found;
- if(!selected.length)throw err(503,"OpenRouter Free is not configured.","NO_PROVIDER");
- const router=createProviderRouter(selected,send,Date.now,new Map());
- const reply=await router.complete({messages:[{role:"system",content:"Synthetic connectivity check. Reply only with SAKSH_OK."},{role:"user",content:"Return SAKSH_OK."}],maxTokens:256});
- if(reply.tool_calls?.length||typeof reply.content!=="string"||reply.content.trim()!=="SAKSH_OK")throw err(503,"Unexpected diagnostic response.","PROVIDER_RESPONSE");
- return {synthetic:true,provider:"openrouter",answered_by:router.model(),answer:"Synthetic connectivity confirmed.",actions:[]};
+const SERVICE_NAMES={groq:"Groq",openrouter:"OpenRouter",cloudflare:"Cloudflare",freellmapi:"FreeLLMAPI"};
+/** Sends one made-up request to each free AI service, so the owner sees which key or limit is the problem. */
+export async function testFreeServices(configs,send=safeFetch){
+ const ask={messages:[{role:"system",content:"Synthetic connectivity check. Reply only with SAKSH_OK."},{role:"user",content:"Return SAKSH_OK."}],maxTokens:256};
+ const services=configs.filter((c,i)=>configs.findIndex(x=>x.key===c.key)===i);
+ if(!services.length)throw err(503,"No free AI service is configured.","NO_PROVIDER");
+ const results=await Promise.all(services.map(async c=>{
+  const result=await createProviderRouter([c],send,Date.now,new Map()).complete(ask).then(
+   reply=>String(reply.content).includes("SAKSH_OK")?"works":"unusable answer",
+   e=>e.statusCode===429?"free limit used up":({PROVIDER_AUTH:"key refused",PROVIDER_REQUEST:"request refused",PROVIDER_RESPONSE:"unusable answer"})[e.safeCode]||"no answer");
+  return SERVICE_NAMES[c.name]+(c.own?" (this shop's own account)":"")+": "+result+".";
+ }));
+ return {synthetic:true,provider:"free",answer:results.join(" "),actions:[]};
 }
 Deno.serve(async req=>{
   if(req.method==="OPTIONS")return new Response(null,{status:204,headers:cors});
@@ -739,8 +746,8 @@ Deno.serve(async req=>{
     }
     const smoke=input?.mode==="smoke",draft=input?.mode==="draft",intent=input?.mode==="intent",voiceHelp=input?.mode==="voice_help",voiceChat=input?.mode==="voice_chat";
     if(!smoke&&!draft&&!intent&&!voiceHelp&&!voiceChat&&Deno.env.get("SAKSH_DEV_ALLOW_BUSINESS_DATA")!=="true")throw err(503,"DEV business chat is disabled pending data review.");
-    const testOpenRouterOnly=smoke&&input?.test_provider==="openrouter";
-    if(smoke&&input?.test_provider!==undefined&&!testOpenRouterOnly)throw err(400,"Unsupported diagnostic provider.");
+    const testServices=smoke&&input?.test_provider==="free";
+    if(smoke&&input?.test_provider!==undefined&&!testServices)throw err(400,"Unsupported diagnostic provider.");
     const body=normalizeChatBody(smoke?{...input,message:"What are today's synthetic sales?",scope:"SHOP",history:[]}:input);
     const caller=await callerContext(config,authorization,body);
     const own=await shopAccount(caller);
@@ -748,7 +755,7 @@ Deno.serve(async req=>{
     const log=(status,tools=[])=>caller.rpc("ai_log_activity",{p_request_id:requestId,...caller.scope,p_question_category:smoke?"SAKSH_SMOKE":draft?"SAKSH_DRAFT":intent?"SAKSH_INTENT":voiceHelp?"SAKSH_VOICE_HELP":voiceChat?"SAKSH_VOICE_CHAT":classifyQuestion(tools),p_tools_called:tools,p_status:status,p_latency_ms:null});
     await log("STARTED");
     try{
-      if(testOpenRouterOnly){const result=await testOpenRouter(providerConfigs(k=>Deno.env.get(k),true,false,own));await log("SUCCEEDED").catch(()=>{});return response(200,{...result,...responseContext(body),request_id:requestId});}
+      if(testServices){const result=await testFreeServices(providerConfigs(k=>Deno.env.get(k),true,false,own));await log("SUCCEEDED").catch(()=>{});return response(200,{...result,...responseContext(body),request_id:requestId});}
       if(voiceHelp||voiceChat)return await voiceHelpResponse(req,body,input,log,voiceChat,usageState,own);
       const router=createProviderRouter(providerConfigs(k=>Deno.env.get(k),smoke,intent||draft,own),safeFetch,Date.now,providerCooldown,usageState.observe);
       if(intent){

@@ -1,7 +1,7 @@
 import {useEffect,useState} from "react";
 import {supabase} from "../lib/supabase";
 
-/** Shows whether this shop has its own free AI account. The one-time Windows package sets it up (LunaAiSetup.jsx). */
+/** Shows whether this shop has its own free AI account. Optional: LunaAiSetup.jsx sets it up. */
 export default function LunaAiAccount({shopId}){
   const [since,setSince]=useState(null),[notice,setNotice]=useState("Checking…"),[busy,setBusy]=useState(false);
   async function refresh(){
@@ -24,7 +24,7 @@ export default function LunaAiAccount({shopId}){
   }
   return <details><summary>This shop's own free AI account</summary>
     <p>{since?"Connected on "+new Date(since).toLocaleDateString("en-IN",{dateStyle:"medium"})+". Luna uses this shop's own account first, and the shared free AI when its free questions for the day are used up."
-      :"Not connected yet, so Luna uses the free AI that all shops share. The one-time Windows package sets up this shop's own account, with about 50 free questions a day. If the app is already installed, connect it here."}</p>
+      :"You don't need to do anything: Luna uses the free AI that is already set up for all shops. If you want, this shop can add its own free account here, with about 50 more questions a day."}</p>
     {since?<button type="button" className="secondary-button" disabled={busy} onClick={disconnect}>Disconnect</button>
       :<a className="secondary-button" href="./?setup=ai" target="_blank" rel="noopener">Connect free AI account</a>}
     {notice&&<p role="status">{notice}</p>}

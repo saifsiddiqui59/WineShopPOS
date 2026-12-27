@@ -160,7 +160,7 @@ Verified scope: normal/Luna mode switch; independent conversations; editable rep
 Manual acceptance (not a claim of completed real-world testing):
 - On the shop PC, sign into DEV, enable the local microphone/language pack, say Hey Luna and start billing. Use actual spoken English/Hindi/Marathi commands in a realistic shop environment; verify quantities, product variants and correction targets. Check noisy/partial/unrelated conversation and stop/restart behavior. Verify the microphone stops on leaving the active workspace. Use draft review only or a dedicated synthetic test shop; do not create a real sale or adjust actual stock just to test the assistant.
 - Physical USB barcode test was reported completed by the owner; automated tests are synthetic. Real acoustic recognition, language pack support and latency depend on the shop device/browser.
-- In authenticated DEV Luna settings, explicitly select Test OpenRouter (free). Verify the synthetic success response and provider identity openrouter/free. Do not infer success from a configured key, mocked tests or a generic prior intent log. Dedicated test credentials are required for the optional manual acceptance workflow; never weaken authentication or disclose keys. Earlier read-only audit showed no confirmed successful provider-specific smoke. Free-provider expansion remains deferred.
+- In authenticated DEV Luna settings, press Test free AI services. Verify that each switched-on service says "works". Do not infer success from a configured key, mocked tests or a generic prior intent log. Dedicated test credentials are required for the optional manual acceptance workflow; never weaken authentication or disclose keys. Earlier read-only audit showed no confirmed successful provider-specific smoke. Free-provider expansion remains deferred.
 - Follow-on audio work (#125 at the time of review) is separate from the verified #96 baseline. Verify its next DEV deployment before treating named multi-item corrections introduced there as live. No need to duplicate that work or launch another deployment for this documentation-only closeout.
 
 No new infrastructure, scheduled jobs, production changes or live inference are needed for the closeout. Do not expand the scope merely to generate additional tasks.
@@ -179,20 +179,28 @@ Always-on counter listening (phase 2) is deliberately not part of Luna. The owne
 - No product-name hint is sent: in tests with synthetic voices, a hint made the recogniser write brands into unrelated speech.
 - Not yet tested with a real microphone, real voices or the shop PC. Requires the `saksh-dev` function to be deployed separately from the frontend.
 
-## Each shop's own free AI account (DEV)
+## Several free AI services, nothing for the shop to do (DEV)
 
-The owner wants no AI bill and one free limit for each shop, from the shop's own email.
+The owner wants no AI bill, many free questions, and nothing asked of the shop.
 
-- The owner asked for no button: it belongs in the one-time package. `WineShopPOS_Windows_App_Setup.cmd` opens the app with `?setup=ai`. After sign-in and the agreement, `LunaAiSetup.jsx` shows a short explanation to the shop's Admin and opens OpenRouter's approval page by itself (PKCE, S256). A shop that is already connected, another role, or an app without Luna goes straight on. OpenRouter requires the owner's approval, so that part cannot be automated.
+- The shared keys are secrets of the `saksh-dev` function. `providerConfigs` puts the services in order: the shop's own OpenRouter account if it has one, Groq (`GROQ_API_KEY`), OpenRouter (`OPENROUTER_API_KEY`) and Cloudflare (`CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN`, and `SAKSH_CLOUDFLARE_FREE_ONLY=true` once the account is confirmed to be on the Workers Free plan, which stops instead of charging). A service without its secrets is left out. A used up limit, a refused key or an error moves on to the next one.
+- **Test free AI services** in Luna settings (`mode: "smoke"`, `test_provider: "free"`) asks each service once and names the one with a problem.
+- Free limits read on 2026-12-27: Groq's limits page lists 100 requests a day for each model (the plan label on that page is unclear; it was 1,000 until mid-December); OpenRouter 50 a day without bought credit; Cloudflare 10,000 neurons a day, about 300 short questions. More accounts for the same service are not a way around a limit: OpenRouter's terms forbid it.
+- **OmniRoute and FreeLLMAPI are not used.** They join services in the same way, but add no tokens and need a computer that is always on. OmniRoute 3.8.56 took about 400 MB of memory when idle and 2.5 GB of disk in a test on 2026-12-27. FreeLLMAPI's own README says it is not for production.
+- Left out: Mistral (its usage limits page says free keys are refused with HTTP 402, although an old help article still lists 1 billion free tokens a month), Gemini's free plan (its terms let people read what is sent), Cerebras (needs a card), NVIDIA (evaluation only), Cohere (not for business), Hugging Face (free credits ended).
+
+### A shop's own free AI account (optional)
+
+- `LunaAiSetup.jsx` opens OpenRouter's approval page (PKCE, S256) when the app is opened with `?setup=ai`, which only the link in Luna settings does. The one-time Windows package did this for one day; the owner then asked that the shop is asked nothing. A shop that is already connected or another role goes straight on.
 - OpenRouter sends a one-time code to `public/luna-connect.html`, which returns to the same step in the same tab. The code and the verifier go to `saksh-dev` (`mode: "connect_ai"`), and the function swaps them for the key. The browser never sees the key; the verifier stays in the tab's session storage until the code is used.
-- Luna settings show the state, disconnect, and offer the same step in a new tab for shops that already have the app.
+- Luna settings show the state, disconnect, and offer the step in a new tab.
 - `scripts/build-windows-package.sh` makes the package. The DEV release builds its own, "WineShopPOS DEV", so testing never touches the live shortcut. ChatGPT's earlier installer (PR 126: a separate Windows program that kept the key on one PC, not used by Luna) is not needed for this.
 - `shopAccount.mjs` locks the key with AES-GCM, tied to the shop, using a key derived from the function's `SUPABASE_SERVICE_ROLE_KEY`. If that project key is ever replaced, stored keys no longer open: Luna uses the shared AI and each shop connects again.
 - Table `shop_ai_accounts` (migration `20261227100000`) has row security and no policies. Only `ai_shop_account` and `ai_set_shop_account` reach it, and both use the owner check of the other AI functions. The function has no service-role access to the data.
-- Order for Luna's drafts, understanding and help: the shop's `openai/gpt-oss-120b:free`, the shop's `openrouter/free`, shared Groq, shared OpenRouter. Every OpenRouter request has a price limit of 0 and refuses providers that keep prompts for training; the key itself has the lowest spending limit, $0.01. A used up, revoked or slow (8 s) own account hands over to the shared ones. Pauses after a used up limit are kept for each shop.
+- The shop's account is asked first: `openai/gpt-oss-120b:free`, then `openrouter/free`. Every OpenRouter request has a price limit of 0 and refuses providers that keep prompts for training; the key itself has the lowest spending limit, $0.01. A used up, revoked or slow (8 s) own account hands over to the shared ones. Pauses after a used up limit are kept for each shop.
 - OpenRouter's documented free limits (read 2026-12-27): 20 requests a minute, and 50 a day for an account that never bought credit. Several keys of one account share one limit, so every shop needs its own account.
 - `saksh-dev` answered help questions from a copy of the app knowledge dated 20 December. It now imports `appKnowledge.mjs`, which `npm run sync:user-manual` copies from the AI Manager. A test fails when the two differ.
-- **Not tested:** the real approval page. After release, run the DEV package once and approve, then **Test OpenRouter (free)**. The package itself has not been run on a Windows PC since this change.
+- **Not tested:** the real approval page, and the package on a Windows PC since this change.
 
 DEV release order: the migration, then the function, then the app. The function also works without the migration (it then uses the shared AI).
 

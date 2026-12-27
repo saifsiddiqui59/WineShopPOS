@@ -9,14 +9,13 @@ const root=new URL('..',import.meta.url).pathname,LIVE='https://wineshoppos.z29.
 const SETUP='WineShopPOS_Windows_App_Setup.cmd',REMOVE='WineShopPOS_Windows_App_Remove.cmd';
 const inside=(zip,file)=>execFileSync('unzip',['-p',zip,file],{encoding:'utf8'});
 
-test('the live package is built from the current files and opens the live site with the AI step',()=>{
+test('the live package is built from the current files and opens the live site, with no AI step for the owner',()=>{
   const zip=join(root,'public/downloads/WineShopPOS_Customer_Windows_Setup.zip');
   for(const [name,source] of [[SETUP,SETUP],[REMOVE,REMOVE],['README.txt','WineShopPOS_Windows_App_README.txt']])
     assert.equal(inside(zip,name),readFileSync(join(root,source),'utf8').replace(/\n/g,'\r\n'),name);
   const setup=inside(zip,SETUP);
-  assert.ok(setup.includes('set "APP_URL='+LIVE+'"')&&setup.includes('--app="%APP_URL%?setup=ai"'));
-  // The shortcuts open the plain app: only the setup itself starts the AI step.
-  assert.equal(setup.split('?setup=ai').length,2);
+  assert.ok(setup.includes('set "APP_URL='+LIVE+'"')&&setup.includes('--app="%APP_URL%" --start-maximized'));
+  assert.ok(!setup.includes('setup=ai'));
 });
 
 test('the DEV package never opens the live site or replaces the live shortcut',()=>{
