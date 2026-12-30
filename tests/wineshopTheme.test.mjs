@@ -115,3 +115,23 @@ test("large-screen fit only applies at 1700px and wider, and loads before the th
   const imports = [...main.matchAll(/^import\s+"\.\/([^"]+\.css)"/gm)].map((m) => m[1]);
   assert.equal(imports.indexOf("screenFit.css"), imports.length - 2);
 });
+
+
+test("light purchase table actions and footer no longer inherit legacy dark surfaces", () => {
+  assert.match(css, /\.purchase-receiving-table tfoot td\s*\{[^}]*background:\s*var\(--ws-surface-muted\)/);
+  assert.match(css, /\.purchase-receiving-table \.table-action\s*\{[^}]*background:\s*var\(--ws-surface\)[^}]*color:\s*var\(--ws-accent\)/);
+});
+
+test("standalone product save returns to catalogue with visible success feedback and a refresh retry", () => {
+  const add = read("../src/pages/AddProduct.jsx");
+  const products = read("../src/pages/Products.jsx");
+  const receive = read("../src/pages/Purchases.jsx");
+  assert.match(add, /navigate\("\/products",\s*\{[\s\S]*?state:\s*\{\s*createdProduct:/);
+  assert.doesNotMatch(add, /navigate\(`\/purchasing\/receive\?newProduct=/);
+  assert.match(add, /navigate\("\/purchasing\/ocr"\)/);
+  assert.match(products, /saved successfully/);
+  assert.match(products, /retriedProduct\.current = createdProduct\.id/);
+  assert.match(products, /Add another product/);
+  assert.match(receive, /Pack confirmed\. Review any remaining checks/);
+  assert.match(receive, /Stock not received: enter at least one case or loose bottle/);
+});
